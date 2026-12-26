@@ -77,7 +77,7 @@ GEMINI_MODEL=gemini-2.5-flash
 # Opsional: kirim notifikasi live ke Telegram / Webhook
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
-KAWALCAIR_WEBHOOK_URL=
+NUSAWACHE_WEBHOOK_URL=
 ```
 
 ### Akun Demo & Judge Sandbox

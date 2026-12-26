@@ -12,7 +12,7 @@ import {
     type DisputeItem,
     type ReplanNote,
     type SampleFile,
-} from '../data/kawalcairSample';
+} from '../data/nusawacheSample';
 
 interface Props {
     laravelVersion: string;
@@ -380,7 +380,7 @@ export default function Welcome({ laravelVersion }: Props) {
 
     return (
         <>
-            <Head title="Nusawache — AI Agent Forensik Payout, Pajak PMK 37/2025 & Proteksi Margin" />
+            <Head title="Nusawache · Agen AI Forensik Payout, Pajak PMK 37/2025 & Proteksi Margin" />
 
             <div className="min-h-screen bg-slate-50 text-slate-900">
                 {/* Sticky Top Navigation */}
@@ -634,12 +634,12 @@ export default function Welcome({ laravelVersion }: Props) {
                             </p>
                             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
                                 <div
-                                    className="h-full rounded-full bg-linear-to-r from-emerald-500 via-amber-500 to-rose-500 transition-all duration-500"
+                                    className="h-full w-full origin-left rounded-full bg-linear-to-r from-emerald-500 via-amber-500 to-rose-500 transition-transform duration-500 will-change-transform"
                                     style={{
-                                        width:
+                                        transform:
                                             mode === 'empty' || (mode === 'running' && runningStep < 3)
-                                                ? '0%'
-                                                : '93.6%',
+                                                ? 'scaleX(0)'
+                                                : 'scaleX(0.936)',
                                     }}
                                 />
                             </div>
@@ -1198,7 +1198,7 @@ export default function Welcome({ laravelVersion }: Props) {
                                                 <div className="mt-0.5 text-slate-400">
                                                     {gates.A.status === 'approved'
                                                         ? `Berkas Banding PDF (${formatRp(selectedClaimTotal)}) & Telegram terkirim`
-                                                        : 'Terkunci — membutuhkan approval_token Gate A'}
+                                                        : 'Terkunci: membutuhkan approval_token Gate A'}
                                                 </div>
                                             </div>
                                         </div>
@@ -1228,7 +1228,7 @@ export default function Welcome({ laravelVersion }: Props) {
                                                 <div className="mt-0.5 text-slate-400">
                                                     {gates.B.status === 'approved' && gates.C.status === 'approved'
                                                         ? 'Draft harga/COD diperbarui, CSV Coretax diekspor & audit_logs dikunci'
-                                                        : 'Terkunci — membutuhkan approval_token Gate B & Gate C'}
+                                                        : 'Terkunci: membutuhkan approval_token Gate B & Gate C'}
                                                 </div>
                                             </div>
                                         </div>

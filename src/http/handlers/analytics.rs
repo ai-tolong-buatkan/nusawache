@@ -5,6 +5,19 @@ use crate::models::{SettlementRow, User};
 use crate::services::forensics;
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    if !user.can_view_financials() {
+        return Ok(inertia::render(
+            "Analytics/Index",
+            props! {
+                skus => Vec::<forensics::SkuUnitEconomics>::new(),
+                codHeatmap => Vec::<forensics::CodRegionStat>::new(),
+                tariffAlerts => Vec::<forensics::TariffDriftAlert>::new(),
+                isTaxExempt => false,
+                canViewFinancials => false,
+            },
+        ));
+    }
+
     let rows = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(user.id))
         .get()
@@ -22,6 +35,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             codHeatmap => cod_heatmap,
             tariffAlerts => tariff_alerts,
             isTaxExempt => is_exempt,
+            canViewFinancials => true,
         },
     ))
 }

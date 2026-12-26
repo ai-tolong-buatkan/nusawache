@@ -18,7 +18,4 @@ pub use settlement_row::SettlementRow;
 pub use sku_cost::SkuCost;
 pub use store::Store;
 pub use tax_bupot_row::TaxBupotRow;
-pub use user::{
-    ROLE_ACCOUNTANT, ROLE_FINANCE_ADMIN, ROLE_OWNER, ROLE_WAREHOUSE_ADMIN, User, UserFactory,
-    VALID_ROLES,
-};
+pub use user::{ROLE_ACCOUNTANT, ROLE_FINANCE_ADMIN, ROLE_OWNER, ROLE_WAREHOUSE_ADMIN, User, UserFactory, VALID_ROLES};

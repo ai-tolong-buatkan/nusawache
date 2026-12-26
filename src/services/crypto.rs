@@ -32,7 +32,7 @@ pub fn format_idr(amount: i64) -> String {
 }
 
 pub fn sign_approval_token(gate_id: u64, user_id: u64, nonce: &str) -> (String, String) {
-    let signing_secret = std::env::var("APP_KEY").unwrap_or_else(|_| "kawalcair-local-key".into());
+    let signing_secret = std::env::var("APP_KEY").unwrap_or_else(|_| "nusawache-local-key".into());
     let material = format!("{signing_secret}|gate:{gate_id}|user:{user_id}|nonce:{nonce}");
     let raw_token = format!("kc_apr_{}", &sha256_hex(material.as_bytes())[..32]);
     let token_hash = sha256_hex(raw_token.as_bytes());

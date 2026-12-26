@@ -1,11 +1,13 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { CredixCtaBanner } from '../components/CredixCtaBanner';
 import { CredixFooter } from '../components/CredixFooter';
 import { CredixNavbar } from '../components/CredixNavbar';
 import { FaqStackingCards } from '../components/FaqStackingCards';
 import { HeroSandboxPreview } from '../components/HeroSandboxPreview';
+import { RotatingWord } from '../components/RotatingWord';
 import {
     easeOutCubic,
     rangeProgress,
@@ -71,205 +73,274 @@ const MARQUEE_ITEMS = [
     { icon: 'memory', name: 'Laravel Rust' },
 ] as const;
 
-const CORE_CAPABILITIES = [
-    {
-        code: 'F1',
-        icon: 'upload_file',
-        title: 'Ingestor CSV Multi-Kanal',
-        desc: 'Pemetaan skema otomatis untuk mutasi Shopee, TikTok Shop, Tokopedia, dan e-Bupot secara idempoten.',
-    },
-    {
-        code: 'F2',
-        icon: 'receipt_long',
-        title: 'Forensik Payout & COD',
-        desc: 'Menangkap potongan admin berlebih, ongkir retur ganda, paket hilang, serta hitungan mundur SLA banding.',
-    },
-    {
-        code: 'F3',
-        icon: 'account_balance',
-        title: 'Tax Guard PMK 37/2025',
-        desc: 'Memisahkan DPP voucher toko dan platform, sekaligus memantau batas omzet Rp 500 juta lintas toko.',
-    },
-    {
-        code: 'F4',
-        icon: 'trending_down',
-        title: 'Detektor Bleeding SKU',
-        desc: 'Menghitung margin bersih riil per SKU setelah komisi afiliasi, iklan, dan cadangan retur COD.',
-    },
-    {
-        code: 'F5',
-        icon: 'terminal',
-        title: 'Agent Command & Re-Plan',
-        desc: 'Orkestrasi 6 tool calling deterministik melalui jejak SSE langsung dengan penyusunan ulang rencana otomatis.',
-    },
-    {
-        code: 'F8',
-        icon: 'history_edu',
-        title: 'Buku Besar Audit SHA-256',
-        desc: 'Seluruh langkah agen dan keputusan manusia dicatat append-only ber-hash SHA-256 yang tidak dapat diubah.',
-    },
-] as const;
-
-const CAROUSEL_SLIDES = [
-    {
-        code: 'T1',
-        archetype: 'photo' as const,
-        icon: 'map',
-        title: 'Heatmap COD Zona Merah',
-        desc: 'Peta panas rasio retur gagal kirim per provinsi agar toko dapat membatasi COD pada wilayah berisiko tinggi.',
-        metric: '6 Provinsi Terpantau',
-    },
-    {
-        code: 'T2',
-        archetype: 'sand' as const,
-        icon: 'tune',
-        title: 'Simulator Margin What-If',
-        desc: 'Geser diskon promo, biaya admin, komisi afiliasi, dan subsidi ongkir untuk melihat titik impas per SKU.',
-        metric: 'Real-Time Break-Even',
-    },
-    {
-        code: 'T3',
-        archetype: 'forest' as const,
-        icon: 'photo_camera',
-        title: 'Packing Evidence Vault',
-        desc: 'Arsip foto timbangan dan label resi terenkripsi SHA-256 yang otomatis dilampirkan ke PDF Berkas Banding.',
-        metric: 'SHA-256 Terverifikasi',
-    },
-    {
-        code: 'T4',
-        archetype: 'photo' as const,
-        icon: 'notifications_active',
-        title: 'Early-Warning Bot',
-        desc: 'Notifikasi otomatis melalui Telegram, Webhook, atau Resend Email saat SLA < 24 jam atau kuota pajak >= 85%.',
-        metric: 'Telegram · Email · Hook',
-    },
-    {
-        code: 'T5',
-        archetype: 'sand' as const,
-        icon: 'science',
-        title: 'Judge Sandbox & Fallback',
-        desc: 'Simulasi instan 450 order realistis lintas kanal yang tetap berjalan stabil dengan mode deterministik.',
-        metric: 'Siap Tanpa API Key',
-    },
-    {
-        code: 'T6',
-        archetype: 'forest' as const,
-        icon: 'compare_arrows',
-        title: 'Tariff Drift Watcher',
-        desc: 'Mendeteksi kenaikan tarif biaya layanan marketplace antar bulan secara otomatis dari data mutasi historis.',
-        metric: 'Pantau Nov vs Des',
-    },
-] as const;
-
-const HITL_GATES: Record<
-    GateTabKey,
-    { code: string; label: string; impact: string; authority: string; summary: string; output: string }
-> = {
-    GATE_A: {
-        code: 'Gate A',
-        label: 'Banding Payout',
-        impact: 'Rp 2.184.000',
-        authority: 'Owner & Admin Keuangan',
-        summary: 'Tinjau order selisih & bukti timbangan SHA-256 sebelum PDF resmi dibuat.',
-        output: 'PDF Banding + Webhook',
-    },
-    GATE_B: {
-        code: 'Gate B',
-        label: 'Harga & COD',
-        impact: '3 SKU Pulih',
-        authority: 'Owner & Admin Keuangan',
-        summary: 'Edit harga usulan atau tolak dengan catatan untuk memicu Adaptive Re-Plan.',
-        output: 'Update sku_costs + Audit',
-    },
-    GATE_C: {
-        code: 'Gate C',
-        label: 'Kunci Coretax',
-        impact: '89,7% Kuota',
-        authority: 'Khusus Owner (HTTP 403)',
-        summary: 'Validasi DPP voucher toko & kunci kertas kerja pajak PMK 37/2025.',
-        output: 'CSV Coretax + PDF PPh 22',
-    },
-};
-
 const WORKFLOW_TABS: Record<WorkflowTabKey, { label: string; desc: string; tools: string[]; icon: string }> = {
     ingest: {
-        label: 'Ingesti',
-        desc: 'Berkas CSV Shopee, TikTok Shop, dan Tokopedia dipetakan otomatis ke skema deterministik bersama bukti foto timbangan ber-hash SHA-256 dari Evidence Vault.',
-        tools: ['parse_settlement_csv', 'sha256_hex'],
+        label: 'Impor',
+        desc: 'File CSV dari Shopee, TikTok Shop, dan Tokopedia dibaca otomatis bersama foto timbangan ber-hash SHA-256 dari arsip gudang.',
+        tools: ['Baca file CSV', 'Kunci bukti SHA-256'],
         icon: 'upload_file',
     },
     agent: {
-        label: 'Orkestrasi',
-        desc: 'Satu instruksi bahasa alami dipecah menjadi sub-task audit payout, pajak PMK 37/2025, dan ekonomi unit SKU dengan perhitungan presisi Rust.',
-        tools: ['run_payout_forensics', 'audit_pmk37_tax'],
+        label: 'Analisis',
+        desc: 'Satu perintah bahasa sehari-hari dipecah menjadi pengecekan payout, pajak PMK 37/2025, dan margin produk dengan hitungan Rust.',
+        tools: ['Cek selisih ongkir', 'Hitung pajak PMK 37/2025'],
         icon: 'hub',
     },
     hitl: {
-        label: 'Otorisasi',
-        desc: 'Eksekusi dijeda di 3 gerbang persetujuan manusia. Anda dapat mengecualikan order, mengedit harga, atau menolak untuk memicu re-planning otomatis.',
-        tools: ['signed_approval_token', 'rbac_policy'],
+        label: 'Persetujuan',
+        desc: 'Sistem berhenti di 3 gerbang sebelum mengubah data penting. Anda bisa melepas pesanan, mengedit harga, atau meminta hitungan ulang.',
+        tools: ['Token persetujuan', 'Batasan peran tim'],
         icon: 'verified_user',
     },
     execute: {
-        label: 'Eksekusi',
-        desc: 'Setelah disetujui, sistem menerbitkan PDF Berkas Banding, CSV Coretax UTF-8 BOM, mengirim peringatan keluar, dan mengunci catatan audit SHA-256.',
-        tools: ['build_pdf_document', 'build_coretax_csv'],
+        label: 'Selesai',
+        desc: 'Begitu Anda menyetujui, sistem membuat PDF banding, mengekspor CSV Coretax, mengirim notifikasi, dan menyimpan catatan audit SHA-256.',
+        tools: ['Cetak PDF banding', 'Ekspor CSV Coretax'],
         icon: 'task_alt',
     },
 };
 
-const RBAC_CARDS = [
-    {
-        role: 'owner',
-        icon: 'shield_person',
-        title: 'Owner UMKM',
-        scope: 'Akses Penuh 3 Gerbang',
-        desc: 'Memegang otorisasi penuh atas banding payout, koreksi harga SKU, serta penguncian eksklusif dokumen pajak PMK 37/2025 di Gate C.',
-    },
-    {
-        role: 'finance_admin',
-        icon: 'account_balance_wallet',
-        title: 'Admin Keuangan',
-        scope: 'Gate A & B · Gate C Terkunci',
-        desc: 'Mengunggah CSV mutasi, menjalankan agen audit, dan memproses Gate A/B. Akses penguncian Gate C otomatis diblokir backend (HTTP 403).',
-    },
-    {
-        role: 'warehouse_admin',
-        icon: 'inventory_2',
-        title: 'Admin Gudang',
-        scope: 'Fokus Evidence Vault',
-        desc: 'Mengunggah foto timbangan dan label resi paket ber-hash SHA-256 sebagai bukti klaim. Diblokir dari eksekusi agen keuangan dan pajak.',
-    },
-    {
-        role: 'accountant',
-        icon: 'menu_book',
-        title: 'Akuntan Eksternal',
-        scope: 'Baca & Ekspor Rekonsiliasi',
-        desc: 'Memeriksa jejak audit append-only, laporan selisih DPP PPh 22, dan mengunduh kertas kerja Coretax tanpa mengubah data operasional.',
-    },
-] as const;
-
-const FAQ_ITEMS = [
-    {
-        q: 'Apakah Nusawache bisa dicoba langsung tanpa memasukkan API key AI?',
-        a: 'Bisa. Saat GEMINI_API_KEY kosong, Nusawache berjalan otomatis dalam Deterministic Fallback Mode dengan dataset Judge Sandbox 450 order lintas Shopee, TikTok Shop, dan Tokopedia sehingga seluruh alur audit, 3 Gerbang HITL, hingga unduhan PDF/CSV langsung berfungsi.',
-    },
-    {
-        q: 'Apa bedanya Nusawache dengan chatbot AI biasa?',
-        a: 'Nusawache tidak hanya membalas teks. Sistem memproses berkas CSV, menghitung selisih rupiah di kode Rust, menautkan foto bukti SHA-256, menjeda eksekusi pada 3 Gerbang HITL, menerbitkan berkas PDF Banding dan CSV Coretax nyata, serta mengirim notifikasi Telegram/Webhook/Resend Email.',
-    },
-    {
-        q: 'Bagaimana sistem mencegah agen mengubah harga atau dokumen pajak tanpa izin?',
-        a: 'Setiap aksi berisiko tinggi dikunci oleh middleware backend menggunakan signed approval token, pengecekan peran RBAC (Gate C menolak peran selain Owner dengan HTTP 403), serta idempotency lock (HTTP 409) untuk mencegah eksekusi ganda.',
-    },
-    {
-        q: 'Apakah laporan PMK 37/2025 di Nusawache menggantikan konsultan pajak resmi?',
-        a: 'Tidak. Nusawache adalah alat bantu rekonsiliasi dan audit operasional untuk menyiapkan kertas kerja DPP PPh 22, memantau agregat omzet Rp 500 juta lintas toko, serta mengekspor CSV Coretax sebelum ditinjau oleh pemilik usaha atau akuntan berlisensi.',
-    },
-] as const;
-
 export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps) {
+    const { t, i18n } = useTranslation();
+    const isZhLocale = (i18n.language || '').toLowerCase().startsWith('zh');
+    const heroRotatingWords = [t('hero.line1Word1'), t('hero.line1Word2'), t('hero.line1Word3'), t('hero.line1Word4')];
+    const heroLockWords = [t('hero.line3Word1'), t('hero.line3Word2'), t('hero.line3Word3'), t('hero.line3Word4')];
+    const rawLine3Prefix = t('hero.line3Prefix', { defaultValue: '' });
+    const rawLine3Suffix = t('hero.line3Suffix', { defaultValue: '' });
+    const line3Prefix = rawLine3Prefix === 'hero.line3Prefix' ? '' : rawLine3Prefix.trim();
+    const line3Suffix = rawLine3Suffix === 'hero.line3Suffix' ? '' : rawLine3Suffix.trim();
     const reducedMotion = usePrefersReducedMotion();
+
+    // Shared clock: top word rotates first, bottom paired word follows exactly 1 second later.
+    const [heroWordTopIdx, setHeroWordTopIdx] = useState(0);
+    const [heroWordBottomIdx, setHeroWordBottomIdx] = useState(0);
+    const [heroWordsPaused, setHeroWordsPaused] = useState(false);
+
+    useEffect(() => {
+        if (reducedMotion || heroWordsPaused || typeof window === 'undefined') {
+            if (reducedMotion) {
+                setHeroWordTopIdx(0);
+                setHeroWordBottomIdx(0);
+            }
+            return;
+        }
+
+        let cycleTimer: number | null = null;
+        let followTimer: number | null = null;
+        let nextIndex = heroWordTopIdx;
+
+        const scheduleCycle = (delayMs: number) => {
+            cycleTimer = window.setTimeout(() => {
+                if (document.hidden) {
+                    scheduleCycle(3800);
+                    return;
+                }
+                nextIndex = (nextIndex + 1) % 4;
+                const target = nextIndex;
+                setHeroWordTopIdx(target);
+                followTimer = window.setTimeout(() => {
+                    setHeroWordBottomIdx(target);
+                }, 1000);
+                scheduleCycle(3800);
+            }, delayMs);
+        };
+
+        // Finish any pending pair immediately after un-hover so top and bottom never stay out of sync.
+        if (heroWordBottomIdx !== heroWordTopIdx) {
+            const catchupTarget = heroWordTopIdx;
+            followTimer = window.setTimeout(() => {
+                setHeroWordBottomIdx(catchupTarget);
+            }, 350);
+        }
+
+        scheduleCycle(heroWordTopIdx === 0 && heroWordBottomIdx === 0 ? 2400 : 3800);
+
+        return () => {
+            if (cycleTimer !== null) {
+                window.clearTimeout(cycleTimer);
+            }
+            if (followTimer !== null) {
+                window.clearTimeout(followTimer);
+            }
+        };
+    }, [reducedMotion, heroWordsPaused]);
+
+    const coreCapabilities = [
+        { code: 'F1', icon: 'upload_file', title: t('landing.f1Title'), desc: t('landing.f1Desc') },
+        { code: 'F2', icon: 'receipt_long', title: t('landing.f2Title'), desc: t('landing.f2Desc') },
+        { code: 'F3', icon: 'account_balance', title: t('landing.f3Title'), desc: t('landing.f3Desc') },
+        { code: 'F4', icon: 'trending_down', title: t('landing.f4Title'), desc: t('landing.f4Desc') },
+        { code: 'F5', icon: 'terminal', title: t('landing.f5Title'), desc: t('landing.f5Desc') },
+        { code: 'F8', icon: 'history_edu', title: t('landing.f8Title'), desc: t('landing.f8Desc') },
+    ] as const;
+
+    const carouselSlides: Array<{
+        code: string;
+        archetype: 'photo' | 'sand' | 'forest';
+        icon: string;
+        title: string;
+        desc: string;
+        metric: string;
+        image: string;
+        objectPosition?: string;
+    }> = [
+        {
+            code: 'T1',
+            archetype: 'photo',
+            image: '/images/credix/courier-van-cod.jpg',
+            objectPosition: 'object-[52%_30%]',
+            icon: 'map',
+            title: t('landing.t1Title'),
+            desc: t('landing.t1Desc'),
+            metric: t('landing.t1Metric'),
+        },
+        {
+            code: 'T2',
+            archetype: 'sand',
+            image: '/images/credix/calc-desk.jpg',
+            objectPosition: 'object-center',
+            icon: 'tune',
+            title: t('landing.t2Title'),
+            desc: t('landing.t2Desc'),
+            metric: t('landing.t2Metric'),
+        },
+        {
+            code: 'T3',
+            archetype: 'forest',
+            image: '/images/credix/sealing-parcel-box.jpg',
+            objectPosition: 'object-center',
+            icon: 'photo_camera',
+            title: t('landing.t3Title'),
+            desc: t('landing.t3Desc'),
+            metric: t('landing.t3Metric'),
+        },
+        {
+            code: 'T4',
+            archetype: 'photo',
+            image: '/images/credix/team-reconcile.jpg',
+            objectPosition: 'object-[60%_50%]',
+            icon: 'notifications_active',
+            title: t('landing.t4Title'),
+            desc: t('landing.t4Desc'),
+            metric: t('landing.t4Metric'),
+        },
+        {
+            code: 'T5',
+            archetype: 'sand',
+            image: '/images/credix/seller-tablet-shelf.jpg',
+            objectPosition: 'object-[78%_30%]',
+            icon: 'science',
+            title: t('landing.t5Title'),
+            desc: t('landing.t5Desc'),
+            metric: t('landing.t5Metric'),
+        },
+        {
+            code: 'T6',
+            archetype: 'forest',
+            image: '/images/credix/warehouse-aisle.jpg',
+            objectPosition: 'object-center',
+            icon: 'compare_arrows',
+            title: t('landing.t6Title'),
+            desc: t('landing.t6Desc'),
+            metric: t('landing.t6Metric'),
+        },
+    ];
+
+    const hitlGates: Record<
+        GateTabKey,
+        { code: string; label: string; impact: string; authority: string; summary: string; output: string }
+    > = {
+        GATE_A: {
+            code: 'Gate A',
+            label: t('landing.gateALabel'),
+            impact: t('landing.gateAImpact'),
+            authority: t('landing.gateAAuth'),
+            summary: t('landing.gateASummary'),
+            output: t('landing.gateAOutput'),
+        },
+        GATE_B: {
+            code: 'Gate B',
+            label: t('landing.gateBLabel'),
+            impact: t('landing.gateBImpact'),
+            authority: t('landing.gateBAuth'),
+            summary: t('landing.gateBSummary'),
+            output: t('landing.gateBOutput'),
+        },
+        GATE_C: {
+            code: 'Gate C',
+            label: t('landing.gateCLabel'),
+            impact: t('landing.gateCImpact'),
+            authority: t('landing.gateCAuth'),
+            summary: t('landing.gateCSummary'),
+            output: t('landing.gateCOutput'),
+        },
+    };
+
+    const workflowTabs: Record<WorkflowTabKey, { label: string; desc: string; tools: string[]; icon: string }> = {
+        ingest: {
+            label: t('landing.wfIngest'),
+            desc: t('landing.wfIngestDesc'),
+            tools: WORKFLOW_TABS.ingest.tools,
+            icon: 'upload_file',
+        },
+        agent: {
+            label: t('landing.wfAgent'),
+            desc: t('landing.wfAgentDesc'),
+            tools: WORKFLOW_TABS.agent.tools,
+            icon: 'hub',
+        },
+        hitl: {
+            label: t('landing.wfHitl'),
+            desc: t('landing.wfHitlDesc'),
+            tools: WORKFLOW_TABS.hitl.tools,
+            icon: 'verified_user',
+        },
+        execute: {
+            label: t('landing.wfExecute'),
+            desc: t('landing.wfExecuteDesc'),
+            tools: WORKFLOW_TABS.execute.tools,
+            icon: 'task_alt',
+        },
+    };
+
+    const rbacCards = [
+        {
+            role: 'owner',
+            icon: 'shield_person',
+            title: t('landing.roleOwner'),
+            scope: t('landing.roleOwnerScope'),
+            desc: t('landing.roleOwnerDesc'),
+        },
+        {
+            role: 'finance_admin',
+            icon: 'account_balance_wallet',
+            title: t('landing.roleFinance'),
+            scope: t('landing.roleFinanceScope'),
+            desc: t('landing.roleFinanceDesc'),
+        },
+        {
+            role: 'warehouse_admin',
+            icon: 'inventory_2',
+            title: t('landing.roleWarehouse'),
+            scope: t('landing.roleWarehouseScope'),
+            desc: t('landing.roleWarehouseDesc'),
+        },
+        {
+            role: 'accountant',
+            icon: 'menu_book',
+            title: t('landing.roleAccountant'),
+            scope: t('landing.roleAccountantScope'),
+            desc: t('landing.roleAccountantDesc'),
+        },
+    ] as const;
+
+    const faqItems = [
+        { q: t('landing.faq1Q'), a: t('landing.faq1A') },
+        { q: t('landing.faq2Q'), a: t('landing.faq2A') },
+        { q: t('landing.faq3Q'), a: t('landing.faq3A') },
+        { q: t('landing.faq4Q'), a: t('landing.faq4A') },
+        { q: t('landing.faq5Q'), a: t('landing.faq5A') },
+    ] as const;
     const [heroEmail, setHeroEmail] = useState('');
     const [heroPreviewLoading, setHeroPreviewLoading] = useState(() => !reducedMotion);
     const [activeSlide, setActiveSlide] = useState(0);
@@ -284,26 +355,210 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
     }, [reducedMotion]);
     const GATE_KEYS: readonly GateTabKey[] = ['GATE_A', 'GATE_B', 'GATE_C'];
     const [activeGateTab, setActiveGateTab] = useState<GateTabKey>('GATE_A');
-    const [gateMotion, setGateMotion] = useState<{ seq: number; dir: 1 | -1; jump: 1 | 2 }>({
-        seq: 0,
-        dir: 1,
-        jump: 1,
-    });
+    const [pillRect, setPillRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+    const [panelHeight, setPanelHeight] = useState<number | null>(null);
+    const [gateLayoutAnimating, setGateLayoutAnimating] = useState(false);
+
+    const gateCardRef = useRef<HTMLDivElement | null>(null);
+    const gateTablistInnerRef = useRef<HTMLDivElement | null>(null);
+    const gatePanelInnerRef = useRef<HTMLDivElement | null>(null);
+    const gateLabelRef = useRef<HTMLSpanElement | null>(null);
+    const gateAuthorityRef = useRef<HTMLSpanElement | null>(null);
+    const gateImpactRef = useRef<HTMLParagraphElement | null>(null);
+    const gateSummaryRef = useRef<HTMLParagraphElement | null>(null);
+    const gateFooterRef = useRef<HTMLDivElement | null>(null);
+    const gatePrevSnapshotRef = useRef<{
+        prevKey: GateTabKey;
+        rects: Partial<Record<'label' | 'authority' | 'impact' | 'summary' | 'footer', { left: number; top: number }>>;
+    } | null>(null);
+    const gateActiveAnimsRef = useRef<Animation[]>([]);
+    const gateLayoutTimerRef = useRef<number | null>(null);
+
+    const captureRelativeRect = (el: HTMLElement | null, base: DOMRect) => {
+        if (!el) return undefined;
+        const rect = el.getBoundingClientRect();
+        return { left: rect.left - base.left, top: rect.top - base.top };
+    };
 
     const selectGateTab = (nextKey: GateTabKey) => {
         if (nextKey === activeGateTab) {
             return;
         }
-        const prevIdx = GATE_KEYS.indexOf(activeGateTab);
-        const nextIdx = GATE_KEYS.indexOf(nextKey);
-        const delta = nextIdx - prevIdx;
+        const cardEl = gateCardRef.current;
+        if (!reducedMotion && cardEl) {
+            const base = cardEl.getBoundingClientRect();
+            gatePrevSnapshotRef.current = {
+                prevKey: activeGateTab,
+                rects: {
+                    label: captureRelativeRect(gateLabelRef.current, base),
+                    authority: captureRelativeRect(gateAuthorityRef.current, base),
+                    impact: captureRelativeRect(gateImpactRef.current, base),
+                    summary: captureRelativeRect(gateSummaryRef.current, base),
+                    footer: captureRelativeRect(gateFooterRef.current, base),
+                },
+            };
+            setGateLayoutAnimating(true);
+            if (gateLayoutTimerRef.current !== null) {
+                window.clearTimeout(gateLayoutTimerRef.current);
+            }
+            gateLayoutTimerRef.current = window.setTimeout(() => {
+                setGateLayoutAnimating(false);
+                gateLayoutTimerRef.current = null;
+            }, 420);
+        } else {
+            gatePrevSnapshotRef.current = null;
+            setGateLayoutAnimating(false);
+        }
         setActiveGateTab(nextKey);
-        setGateMotion((prev) => ({
-            seq: prev.seq + 1,
-            dir: delta >= 0 ? 1 : -1,
-            jump: Math.abs(delta) > 1 ? 2 : 1,
-        }));
     };
+
+    useEffect(() => {
+        return () => {
+            if (gateLayoutTimerRef.current !== null) {
+                window.clearTimeout(gateLayoutTimerRef.current);
+            }
+            for (const anim of gateActiveAnimsRef.current) {
+                anim.cancel();
+            }
+            gateActiveAnimsRef.current = [];
+        };
+    }, []);
+
+    useLayoutEffect(() => {
+        const measurePill = () => {
+            const btn = gateTabRefs.current[activeGateTab];
+            if (!btn) return;
+            setPillRect((prev) => {
+                const next = {
+                    x: btn.offsetLeft,
+                    y: btn.offsetTop,
+                    width: btn.offsetWidth,
+                    height: btn.offsetHeight,
+                };
+                if (
+                    prev &&
+                    prev.x === next.x &&
+                    prev.y === next.y &&
+                    prev.width === next.width &&
+                    prev.height === next.height
+                ) {
+                    return prev;
+                }
+                return next;
+            });
+        };
+
+        measurePill();
+        const tablistEl = gateTablistInnerRef.current;
+        if (!tablistEl || typeof ResizeObserver === 'undefined') {
+            return;
+        }
+        const observer = new ResizeObserver(measurePill);
+        observer.observe(tablistEl);
+        return () => observer.disconnect();
+    }, [activeGateTab]);
+
+    useLayoutEffect(() => {
+        const innerEl = gatePanelInnerRef.current;
+        if (!innerEl) return;
+        const measureHeight = () => {
+            const nextHeight = Math.ceil(innerEl.getBoundingClientRect().height);
+            setPanelHeight((prev) => (prev === nextHeight ? prev : nextHeight));
+        };
+        measureHeight();
+        if (typeof ResizeObserver === 'undefined') {
+            return;
+        }
+        const observer = new ResizeObserver(measureHeight);
+        observer.observe(innerEl);
+        return () => observer.disconnect();
+    }, [activeGateTab]);
+
+    useLayoutEffect(() => {
+        const snapshot = gatePrevSnapshotRef.current;
+        const cardEl = gateCardRef.current;
+        if (!snapshot || !cardEl || reducedMotion) {
+            return;
+        }
+        gatePrevSnapshotRef.current = null;
+
+        for (const anim of gateActiveAnimsRef.current) {
+            anim.cancel();
+        }
+        const nextAnims: Animation[] = [];
+        const base = cardEl.getBoundingClientRect();
+        const prevGate = hitlGates[snapshot.prevKey];
+        const nextGate = hitlGates[activeGateTab];
+        const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+        const duration = 380;
+
+        const playFlip = (
+            el: HTMLElement | null,
+            prevRect: { left: number; top: number } | undefined,
+            changed: boolean,
+            dyOffset = 6,
+            fadeFrom = 0.2,
+            delay = 0,
+        ) => {
+            if (!el || typeof el.animate !== 'function') return;
+            const nextRect = captureRelativeRect(el, base);
+            const dx = prevRect && nextRect ? prevRect.left - nextRect.left : 0;
+            const dy = prevRect && nextRect ? prevRect.top - nextRect.top : 0;
+
+            if (!changed && Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+                return;
+            }
+            const fromX = changed ? dx * 0.45 : dx;
+            const fromY = changed ? dy + dyOffset : dy;
+            const keyframes: Keyframe[] = changed
+                ? [
+                      { opacity: fadeFrom, transform: `translate3d(${fromX.toFixed(2)}px, ${fromY.toFixed(2)}px, 0)` },
+                      { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                  ]
+                : [
+                      { transform: `translate3d(${fromX.toFixed(2)}px, ${fromY.toFixed(2)}px, 0)` },
+                      { transform: 'translate3d(0, 0, 0)' },
+                  ];
+            nextAnims.push(
+                el.animate(keyframes, {
+                    duration,
+                    delay,
+                    easing,
+                    fill: 'backwards',
+                }),
+            );
+        };
+
+        playFlip(gateLabelRef.current, snapshot.rects.label, prevGate.label !== nextGate.label, 4, 0.28, 0);
+        playFlip(
+            gateAuthorityRef.current,
+            snapshot.rects.authority,
+            prevGate.authority !== nextGate.authority,
+            0,
+            0.35,
+            0,
+        );
+        playFlip(gateImpactRef.current, snapshot.rects.impact, prevGate.impact !== nextGate.impact, 8, 0.16, 20);
+        playFlip(gateSummaryRef.current, snapshot.rects.summary, prevGate.summary !== nextGate.summary, 6, 0.22, 40);
+        // Divider + output row slides purely with FLIP vertical offset in sync with card height morph
+        playFlip(gateFooterRef.current, snapshot.rects.footer, false, 0, 1, 0);
+        if (gateFooterRef.current && prevGate.output !== nextGate.output) {
+            const outputText = gateFooterRef.current.firstElementChild as HTMLElement | null;
+            if (outputText && typeof outputText.animate === 'function') {
+                nextAnims.push(
+                    outputText.animate(
+                        [
+                            { opacity: 0.25, transform: 'translate3d(0, 4px, 0)' },
+                            { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                        ],
+                        { duration: 320, delay: 45, easing, fill: 'backwards' },
+                    ),
+                );
+            }
+        }
+
+        gateActiveAnimsRef.current = nextAnims;
+    }, [activeGateTab, reducedMotion]);
 
     const activeGateIndex = GATE_KEYS.indexOf(activeGateTab);
     const WORKFLOW_KEYS: readonly WorkflowTabKey[] = ['ingest', 'agent', 'hitl', 'execute'];
@@ -424,21 +679,15 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
         router.get(trimmed ? `/register?email=${encodeURIComponent(trimmed)}` : '/register');
     };
 
-    const gateData = HITL_GATES[activeGateTab];
-    const workflowData = WORKFLOW_TABS[activeWorkflow];
+    const gateData = hitlGates[activeGateTab];
+    const workflowData = workflowTabs[activeWorkflow];
 
-    const prevSlide = () => setActiveSlide((prev) => (prev - 1 + CAROUSEL_SLIDES.length) % CAROUSEL_SLIDES.length);
-    const nextSlide = () => setActiveSlide((prev) => (prev + 1) % CAROUSEL_SLIDES.length);
+    const prevSlide = () => setActiveSlide((prev) => (prev - 1 + carouselSlides.length) % carouselSlides.length);
+    const nextSlide = () => setActiveSlide((prev) => (prev + 1) % carouselSlides.length);
 
     return (
         <div className="min-h-dvh bg-[#FAF8F3] text-[#1F3D2B] font-body overflow-x-clip">
-            <CredixNavbar
-                mode="hero-overlay"
-                activeRoute="home"
-                signedIn={signedIn}
-                onEnterSandbox={() => enterSandbox('owner')}
-                enteringSandbox={enteringRole === 'owner'}
-            />
+            <CredixNavbar mode="hero-overlay" activeRoute="home" signedIn={signedIn} />
 
             <main>
                 {/* 1. Full-Bleed Photo Hero + Glass Pill Form + Sticky 3D Scrub Dashboard */}
@@ -462,21 +711,42 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                     />
 
                     <div className="credix-container relative z-10 flex flex-col items-center text-center">
-                        <h1 className="mt-5 font-display text-[38px] sm:text-[54px] lg:text-[69px] font-bold tracking-[-0.03em] leading-[1.1] text-[#FAF8F3] max-w-[780px]">
+                        <h1
+                            className="mt-5 font-display text-[38px] sm:text-[54px] lg:text-[69px] font-bold tracking-[-0.03em] leading-[1.1] text-[#FAF8F3] max-w-[820px]"
+                            onMouseEnter={() => setHeroWordsPaused(true)}
+                            onMouseLeave={() => setHeroWordsPaused(false)}
+                        >
                             <span className="kc-mask-line">
-                                <span className="kc-mask-rise kc-mask-rise-1">Setiap Rupiah Diaudit.</span>
+                                <span className="kc-mask-rise kc-mask-rise-1">
+                                    {t('hero.line1Prefix')}
+                                    {isZhLocale ? '' : ' '}
+                                    <RotatingWord
+                                        words={heroRotatingWords}
+                                        activeIndex={heroWordTopIdx}
+                                        className="text-[#C2D275]"
+                                    />
+                                </span>
                             </span>{' '}
                             <span className="kc-mask-line">
-                                <span className="kc-mask-rise kc-mask-rise-2">Setiap Keputusan</span>
+                                <span className="kc-mask-rise kc-mask-rise-2">{t('hero.line2')}</span>
                             </span>{' '}
                             <span className="kc-mask-line">
-                                <span className="kc-mask-rise kc-mask-rise-3">Dikunci Anda.</span>
+                                <span className="kc-mask-rise kc-mask-rise-3">
+                                    {line3Prefix}
+                                    {line3Prefix && !isZhLocale ? ' ' : ''}
+                                    <RotatingWord
+                                        words={heroLockWords}
+                                        activeIndex={heroWordBottomIdx}
+                                        className="text-[#C2D275]"
+                                    />
+                                    {line3Suffix && !isZhLocale ? ' ' : ''}
+                                    {line3Suffix}
+                                </span>
                             </span>
                         </h1>
 
                         <p className="kc-load-2 mt-5 font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#FAF8F3]/95 max-w-[610px]">
-                            Nusawache memburu selisih ongkir retur COD, mengawal pajak PPh 22 PMK 37/2025 lintas toko,
-                            dan menjaga margin bersih UMKM dengan 3 Gerbang Human-in-the-Loop.
+                            {t('hero.subtitle')}
                         </p>
 
                         {/* Exact Credix 500x52px Glass Pill Form */}
@@ -485,18 +755,18 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                             className="kc-load-3 mt-8 w-full max-w-[500px] relative flex items-center"
                         >
                             <label htmlFor="hero-email" className="sr-only">
-                                Email bisnis untuk pendaftaran UMKM
+                                {t('common.emailPlaceholder')}
                             </label>
                             <input
                                 id="hero-email"
                                 type="email"
                                 value={heroEmail}
                                 onChange={(e) => setHeroEmail(e.target.value)}
-                                placeholder="email@usahaanda.id"
-                                className="credix-input-glass w-full pr-[156px]"
+                                placeholder={t('common.emailPlaceholder')}
+                                className="credix-input-glass w-full pe-[164px]"
                             />
-                            <button type="submit" className="credix-btn absolute right-[4px] h-[43px] px-5 text-[14px]">
-                                Daftar UMKM
+                            <button type="submit" className="credix-btn absolute end-[4px] h-[43px] px-5 text-[14px]">
+                                {t('common.registerSme')}
                             </button>
                         </form>
 
@@ -507,17 +777,15 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                 onClick={() => enterSandbox('owner')}
                                 className="font-semibold text-[#FAF8F3] underline underline-offset-4 decoration-[#ACBD5E] hover:text-[#ACBD5E] transition-colors"
                             >
-                                {enteringRole === 'owner'
-                                    ? 'Menyiapkan 450 order...'
-                                    : 'Masuk Judge Sandbox (450 Order) tanpa buat akun'}
+                                {enteringRole === 'owner' ? t('hero.preparingOrders') : t('hero.tryWithoutSignup')}
                             </button>
                             <span aria-hidden="true" className="hidden sm:inline opacity-50">
                                 ·
                             </span>
-                            <span className="font-mono text-[12px] text-[#ACBD5E]">
+                            <span className="font-body text-[13px] text-[#E8DCC4]/90">
                                 {aiEngineMode === 'gemini_live'
-                                    ? 'Engine: Gemini API Live'
-                                    : 'Engine: Deterministic Fallback Siap Pakai'}
+                                    ? t('common.connectedGemini')
+                                    : t('hero.runningSimulation')}
                             </span>
                         </div>
 
@@ -533,12 +801,11 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     className="mt-6 lg:mt-0 lg:w-[33%] lg:max-w-[400px] lg:absolute lg:left-0 lg:top-1/2 z-20 text-left rounded-[24px] bg-[#13261B]/92 lg:bg-transparent border border-[#E8DCC4]/20 lg:border-0 p-6 lg:p-0 lg:opacity-0 lg:pointer-events-none lg:will-change-[transform,opacity]"
                                 >
                                     <h2 className="font-display text-[28px] sm:text-[36px] lg:text-[42px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#FAF8F3]">
-                                        Audit Kapan Saja, Keputusan Tetap Milik Anda
+                                        {t('hero.sideTitle')}
                                     </h2>
                                     <div className="h-px bg-[#E8DCC4]/30 my-4" />
                                     <p className="font-body text-[16px] leading-[1.55] text-[#E8DCC4]/95">
-                                        Selisih fee, pajak PPh 22, dan margin SKU dihitung mesin Rust deterministik lalu
-                                        dijeda pada 3 gerbang persetujuan sebelum dieksekusi permanen.
+                                        {t('hero.sideDesc')}
                                     </p>
                                     <div className="mt-6 flex flex-wrap items-center gap-4">
                                         <button
@@ -547,13 +814,13 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                             onClick={() => enterSandbox('owner')}
                                             className="credix-btn"
                                         >
-                                            {enteringRole === 'owner' ? 'Memuat...' : 'Buka Agent Command'}
+                                            {enteringRole === 'owner' ? t('common.loading') : t('hero.openAgentCmd')}
                                         </button>
                                         <a
                                             href="#gerbang"
                                             className="font-label text-[14px] font-semibold text-[#ACBD5E] underline underline-offset-4 hover:text-[#FAF8F3] transition-colors"
                                         >
-                                            Lihat 3 Gerbang
+                                            {t('hero.seeThreeGates')}
                                         </a>
                                     </div>
                                 </div>
@@ -564,13 +831,10 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     className="pointer-events-none hidden lg:block absolute right-[6%] top-1/2 -translate-y-1/2 w-[520px] h-[380px] rounded-full bg-[#ACBD5E] blur-[110px] opacity-0 z-0 will-change-[transform,opacity]"
                                 />
 
-                                <div
-                                    className="kc-load-4 w-full relative z-10"
-                                    style={{ perspective: '2000px', perspectiveOrigin: '50% 50%' }}
-                                >
+                                <div className="kc-load-4 w-full relative z-10 lg:[perspective:2000px] lg:[perspective-origin:50%_50%]">
                                     <div
                                         ref={heroDashRef}
-                                        className="mx-auto w-full max-w-[1140px] rounded-[36px] credix-bezel text-left origin-right will-change-transform [backface-visibility:hidden]"
+                                        className="mx-auto w-full max-w-[1140px] rounded-[36px] credix-bezel text-left origin-right lg:will-change-transform lg:[backface-visibility:hidden]"
                                     >
                                         <HeroSandboxPreview
                                             signedIn={signedIn}
@@ -648,18 +912,19 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                 <section id="fitur" className="py-[68px] scroll-mt-20">
                     <div className="credix-container flex flex-col gap-[40px]">
                         <div className="flex flex-col items-center text-center gap-[9px]">
-                            <span className="credix-tag">Fitur Inti</span>
+                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                                {t('landing.featuresEyebrow')}
+                            </span>
                             <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[760px]">
-                                Audit Pencairan yang Jelas, Akurat, dan Terkendali
+                                {t('landing.featuresTitle')}
                             </h2>
                             <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
-                                Enam modul inti Nusawache memproses perhitungan rupiah secara deterministik di backend
-                                Rust sebelum meminta persetujuan akhir Anda.
+                                {t('landing.featuresDesc')}
                             </p>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[40px]">
-                            {CORE_CAPABILITIES.map((item, idx) => (
+                            {coreCapabilities.map((item, idx) => (
                                 <Reveal
                                     key={item.code}
                                     variant="up"
@@ -683,17 +948,18 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                     </div>
                 </section>
 
-                {/* 4. Why Us — 2 Alternating Editorial Photo + Text Rows */}
+                {/* 4. Why Us — 4 Alternating Editorial Photo + Text Rows */}
                 <section id="keunggulan" className="py-[68px] scroll-mt-20">
                     <div className="credix-container flex flex-col gap-[48px]">
                         <div className="flex flex-col items-center text-center gap-[9px]">
-                            <span className="credix-tag">Mengapa Nusawache</span>
+                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                                {t('landing.whyEyebrow')}
+                            </span>
                             <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[780px]">
-                                Bukan Sekadar Chatbot, Setiap Klaim Didukung Bukti
+                                {t('landing.whyTitle')}
                             </h2>
                             <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
-                                Menghubungkan bukti fisik gudang dan kepatuhan pajak PMK 37/2025 langsung ke keputusan
-                                keuangan harian UMKM.
+                                {t('landing.whyDesc')}
                             </p>
                         </div>
 
@@ -702,12 +968,10 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-x-[120px] items-center">
                                 <Reveal variant="up" className="flex flex-col gap-[16px] max-w-[470px]">
                                     <h3 className="font-display text-[30px] sm:text-[42px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
-                                        Bukti Packing Tertaut Otomatis ke Berkas Banding
+                                        {t('landing.why1Title')}
                                     </h3>
                                     <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80">
-                                        Ketika ongkir atau potongan berat membengkak, Nusawache menautkan foto timbangan
-                                        dari Evidence Vault beserta hash SHA-256 langsung ke lampiran PDF Berkas
-                                        Banding.
+                                        {t('landing.why1Desc')}
                                     </p>
                                 </Reveal>
 
@@ -717,11 +981,11 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                 >
                                     <img
                                         src="/images/credix/umkm-packing.jpg"
-                                        alt="Meja packing UMKM dengan kotak paket rapi dan timbangan digital"
+                                        alt=""
                                         loading="lazy"
-                                        width={800}
-                                        height={800}
-                                        className="w-full h-full object-cover"
+                                        width={1280}
+                                        height={853}
+                                        className="w-full h-full object-cover object-[50%_20%]"
                                     />
                                     <div
                                         aria-hidden="true"
@@ -733,7 +997,7 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     />
                                     <div className="absolute inset-x-0 bottom-0 p-[32px] sm:p-[42px]">
                                         <h4 className="font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
-                                            Sederhana namun dapat diaudit
+                                            {t('landing.why1Caption')}
                                         </h4>
                                     </div>
                                 </Reveal>
@@ -747,11 +1011,11 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                 >
                                     <img
                                         src="/images/credix/umkm-ledger.jpg"
-                                        alt="Meja pembukuan pajak dan rekonsiliasi bernuansa Forest Green dan Sand Beige"
+                                        alt=""
                                         loading="lazy"
-                                        width={800}
-                                        height={800}
-                                        className="w-full h-full object-cover"
+                                        width={1280}
+                                        height={854}
+                                        className="w-full h-full object-cover object-[42%_45%]"
                                     />
                                     <div
                                         aria-hidden="true"
@@ -763,7 +1027,7 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     />
                                     <div className="absolute inset-x-0 bottom-0 p-[32px] sm:p-[42px]">
                                         <h4 className="font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
-                                            Pantau, rekonsiliasi, kunci
+                                            {t('landing.why2Caption')}
                                         </h4>
                                     </div>
                                 </Reveal>
@@ -773,12 +1037,91 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     className="order-1 lg:order-2 flex flex-col gap-[16px] max-w-[470px] lg:ml-auto"
                                 >
                                     <h3 className="font-display text-[30px] sm:text-[42px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
-                                        Perlindungan Pajak PMK 37/2025 yang Terukur
+                                        {t('landing.why2Title')}
                                     </h3>
                                     <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80">
-                                        Kesalahan menghitung voucher toko dalam DPP dan agregasi omzet lintas toko rawan
-                                        menggerus kas. Nusawache menyiapkan CSV Coretax dan draf surat pernyataan yang
-                                        hanya dapat dikunci oleh Owner di Gate C.
+                                        {t('landing.why2Desc')}
+                                    </p>
+                                </Reveal>
+                            </div>
+
+                            {/* Row 3 */}
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-x-[120px] items-center">
+                                <Reveal variant="up" className="flex flex-col gap-[16px] max-w-[470px]">
+                                    <h3 className="font-display text-[30px] sm:text-[42px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
+                                        {t('landing.why3Title')}
+                                    </h3>
+                                    <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80">
+                                        {t('landing.why3Desc')}
+                                    </p>
+                                </Reveal>
+
+                                <Reveal
+                                    variant="right"
+                                    className="relative aspect-[547/554] w-full max-w-[547px] lg:ml-auto rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
+                                >
+                                    <img
+                                        src="/images/credix/courier-van-cod.jpg"
+                                        alt=""
+                                        loading="lazy"
+                                        width={1280}
+                                        height={853}
+                                        className="w-full h-full object-cover object-[50%_22%]"
+                                    />
+                                    <div
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute inset-0"
+                                        style={{
+                                            background:
+                                                'linear-gradient(0deg, rgba(31, 61, 43, 0.94) 0%, rgba(31, 61, 43, 0) 46%)',
+                                        }}
+                                    />
+                                    <div className="absolute inset-x-0 bottom-0 p-[32px] sm:p-[42px]">
+                                        <h4 className="font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
+                                            {t('landing.why3Caption')}
+                                        </h4>
+                                    </div>
+                                </Reveal>
+                            </div>
+
+                            {/* Row 4 */}
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-x-[120px] items-center">
+                                <Reveal
+                                    variant="left"
+                                    className="order-2 lg:order-1 relative aspect-[547/554] w-full max-w-[547px] rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
+                                >
+                                    <img
+                                        src="/images/credix/online-payment-laptop.jpg"
+                                        alt=""
+                                        loading="lazy"
+                                        width={1280}
+                                        height={853}
+                                        className="w-full h-full object-cover object-center"
+                                    />
+                                    <div
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute inset-0"
+                                        style={{
+                                            background:
+                                                'linear-gradient(0deg, rgba(31, 61, 43, 0.94) 0%, rgba(31, 61, 43, 0) 46%)',
+                                        }}
+                                    />
+                                    <div className="absolute inset-x-0 bottom-0 p-[32px] sm:p-[42px]">
+                                        <h4 className="font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
+                                            {t('landing.why4Caption')}
+                                        </h4>
+                                    </div>
+                                </Reveal>
+
+                                <Reveal
+                                    variant="up"
+                                    className="order-1 lg:order-2 flex flex-col gap-[16px] max-w-[470px] lg:ml-auto"
+                                >
+                                    <h3 className="font-display text-[30px] sm:text-[42px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
+                                        {t('landing.why4Title')}
+                                    </h3>
+                                    <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80">
+                                        {t('landing.why4Desc')}
                                     </p>
                                 </Reveal>
                             </div>
@@ -790,12 +1133,14 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                 <section id="fitur-tambahan" className="pt-[68px] pb-[88px] overflow-x-clip">
                     <div className="credix-container">
                         <div className="flex flex-col items-center text-center gap-[9px]">
-                            <span className="credix-tag">Eksplorasi</span>
+                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                                {t('landing.exploreEyebrow')}
+                            </span>
                             <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[760px]">
-                                Fitur Tambahan Pembeda Operasional
+                                {t('landing.exploreTitle')}
                             </h2>
                             <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
-                                Enam perangkat taktis dari heatmap COD hingga pemantau perubahan tarif marketplace.
+                                {t('landing.exploreDesc')}
                             </p>
                         </div>
 
@@ -804,18 +1149,17 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                 className="flex transition-transform duration-[850ms] ease-[cubic-bezier(0.19,1,0.22,1)]"
                                 style={{ transform: `translate3d(-${activeSlide * 330}px, 0, 0)` }}
                             >
-                                {CAROUSEL_SLIDES.map((slide, index) => {
+                                {carouselSlides.map((slide, index) => {
                                     const isActive = index === activeSlide;
-                                    const isPhoto = slide.archetype === 'photo';
                                     const isSand = slide.archetype === 'sand';
 
                                     const bgClass = isSand
                                         ? 'bg-[#E8DCC4] text-[#1F3D2B]'
                                         : 'bg-[#1F3D2B] text-[#FAF8F3]';
 
-                                    const subClass = isSand ? 'text-[#1F3D2B]/80' : 'text-[#FAF8F3]/90';
+                                    const subClass = isSand ? 'text-[#1F3D2B]/90' : 'text-[#FAF8F3]/95';
 
-                                    const accentClass = isSand ? 'text-[#4A551F]' : 'text-[#ACBD5E]';
+                                    const accentClass = isSand ? 'text-[#3F4A17]' : 'text-[#C2D275]';
 
                                     return (
                                         <article
@@ -824,25 +1168,28 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                             className={`relative w-[300px] mr-[30px] shrink-0 min-h-[440px] sm:min-h-[470px] rounded-[32px] p-[32px] flex flex-col justify-between overflow-hidden transition-transform duration-[700ms] ease-[cubic-bezier(0.19,1,0.22,1)] cursor-pointer ${bgClass} ${
                                                 isActive
                                                     ? 'lg:scale-[1.12] lg:-translate-y-4 z-10 credix-shadow'
-                                                    : 'opacity-90'
+                                                    : 'opacity-92'
                                             }`}
                                         >
-                                            {isPhoto && (
-                                                <>
-                                                    <img
-                                                        src="/images/credix/hero-canopy.jpg"
-                                                        alt=""
-                                                        loading="lazy"
-                                                        width={640}
-                                                        height={480}
-                                                        className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-55"
-                                                    />
-                                                    <div
-                                                        aria-hidden="true"
-                                                        className="pointer-events-none absolute inset-0 bg-[#13261B]/45"
-                                                    />
-                                                </>
-                                            )}
+                                            <img
+                                                src={slide.image}
+                                                alt=""
+                                                loading="lazy"
+                                                width={1280}
+                                                height={853}
+                                                className={`pointer-events-none absolute inset-0 w-full h-full object-cover ${
+                                                    slide.objectPosition ?? 'object-center'
+                                                }`}
+                                            />
+                                            <div
+                                                aria-hidden="true"
+                                                className="pointer-events-none absolute inset-0"
+                                                style={{
+                                                    background: isSand
+                                                        ? 'linear-gradient(180deg, rgba(232, 220, 196, 0.92) 0%, rgba(232, 220, 196, 0.56) 46%, rgba(232, 220, 196, 0.94) 100%)'
+                                                        : 'linear-gradient(180deg, rgba(19, 38, 27, 0.88) 0%, rgba(19, 38, 27, 0.46) 46%, rgba(19, 38, 27, 0.90) 100%)',
+                                                }}
+                                            />
 
                                             <div className="relative z-10 flex flex-col gap-3">
                                                 <div className="flex items-center justify-between">
@@ -896,7 +1243,7 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                             </button>
 
                             <span className="font-mono text-[13px] text-[#1F3D2B]/75 tabular-nums">
-                                {activeSlide + 1} / {CAROUSEL_SLIDES.length}
+                                {activeSlide + 1} / {carouselSlides.length}
                             </span>
 
                             <button
@@ -933,14 +1280,14 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                     <div className="credix-container relative z-10 flex flex-col items-center text-center">
                         <h2
                             ref={gateHeadingRef}
-                            className="relative z-0 font-display text-[44px] sm:text-[70px] lg:text-[96px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#FAF8F3] max-w-[760px] will-change-transform"
+                            className="relative z-0 font-display text-[44px] sm:text-[70px] lg:text-[96px] font-semibold leading-[1.08] tracking-[-0.03em] text-[#FAF8F3] max-w-[760px] lg:will-change-transform"
                         >
-                            Kendali Penuh 3 Gerbang
+                            {t('landing.gatesHeading')}
                         </h2>
 
                         <div
                             ref={gateConsoleRef}
-                            className="relative z-10 mt-6 sm:mt-8 w-full max-w-[380px] will-change-transform"
+                            className="relative z-10 mt-6 sm:mt-8 w-full max-w-[380px] lg:will-change-transform"
                         >
                             {/* Soft Forest Green blur veil behind console (mirrors Credix .hand-overlay) */}
                             <div
@@ -948,7 +1295,10 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                 className="pointer-events-none absolute -inset-x-6 -inset-y-5 rounded-[44px] bg-[#1F3D2B]/90 blur-[28px]"
                             />
 
-                            <div className="relative z-10 w-full rounded-[36px] bg-[#13261B] border border-[#E8DCC4]/22 p-6 shadow-2xl text-left">
+                            <div
+                                ref={gateCardRef}
+                                className="relative z-10 w-full rounded-[36px] bg-[#13261B] border border-[#E8DCC4]/22 p-6 shadow-2xl text-left"
+                            >
                                 <div
                                     className="relative p-1 rounded-full bg-white/8 mb-5"
                                     role="tablist"
@@ -968,44 +1318,44 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                         }
                                     }}
                                 >
-                                    <div className="relative grid grid-cols-3">
-                                        {/* Sliding Lime Green Pill with Squash & Stretch */}
-                                        <div
-                                            aria-hidden="true"
-                                            className="kc-gate-pill-track pointer-events-none absolute inset-y-0 left-0 w-1/3 z-0"
-                                            style={{ transform: `translate3d(${activeGateIndex * 100}%, 0, 0)` }}
-                                        >
+                                    <div ref={gateTablistInnerRef} className="relative grid grid-cols-3">
+                                        {/* Shared-element layout pill measured directly from active tab rect */}
+                                        {pillRect && (
                                             <div
-                                                key={gateMotion.seq}
-                                                className={`h-full w-full rounded-full bg-[#ACBD5E] shadow-[0_4px_14px_rgba(172, 189, 94,0.42)] ${
-                                                    gateMotion.seq === 0
-                                                        ? ''
-                                                        : gateMotion.jump === 2
-                                                          ? 'kc-gate-pill-squash-wide'
-                                                          : 'kc-gate-pill-squash'
-                                                }`}
+                                                aria-hidden="true"
+                                                data-animating={
+                                                    gateLayoutAnimating && !reducedMotion ? 'true' : 'false'
+                                                }
+                                                className="kc-gate-layout-pill pointer-events-none absolute top-0 left-0 rounded-full bg-[#ACBD5E] shadow-[0_4px_14px_rgba(172,189,94,0.34)] z-0"
+                                                style={{
+                                                    width: `${pillRect.width}px`,
+                                                    height: `${pillRect.height}px`,
+                                                    transform: `translate3d(${pillRect.x}px, ${pillRect.y}px, 0)`,
+                                                }}
                                             />
-                                        </div>
+                                        )}
 
                                         {GATE_KEYS.map((key) => {
                                             const active = activeGateTab === key;
                                             return (
                                                 <button
                                                     key={key}
+                                                    id={`kc-gate-tab-${key}`}
                                                     ref={(el) => {
                                                         gateTabRefs.current[key] = el;
                                                     }}
                                                     type="button"
                                                     role="tab"
                                                     aria-selected={active}
+                                                    aria-controls={`kc-gate-panel-${key}`}
                                                     onClick={() => selectGateTab(key)}
                                                     className={
                                                         active
-                                                            ? 'relative z-10 py-1.5 rounded-full text-[#1F3D2B] font-label text-[12px] font-bold transition-colors duration-200'
-                                                            : 'relative z-10 py-1.5 rounded-full font-label text-[12px] text-[#E8DCC4]/85 hover:text-[#FAF8F3] transition-colors duration-200'
+                                                            ? `relative z-10 py-1.5 rounded-full text-[#1F3D2B] font-label text-[12px] font-bold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ACBD5E] ${pillRect ? '' : 'bg-[#ACBD5E]'}`
+                                                            : 'relative z-10 py-1.5 rounded-full font-label text-[12px] text-[#E8DCC4]/85 hover:text-[#FAF8F3] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ACBD5E]'
                                                     }
                                                 >
-                                                    {HITL_GATES[key].code}
+                                                    {hitlGates[key].code}
                                                 </button>
                                             );
                                         })}
@@ -1013,35 +1363,55 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                 </div>
 
                                 <div
-                                    key={activeGateTab}
-                                    style={{ '--kc-gate-dir': String(gateMotion.dir) } as React.CSSProperties}
-                                    className={`${
-                                        gateMotion.seq === 0 ? '' : 'kc-gate-panel-enter'
-                                    } flex flex-col gap-3`}
+                                    id={`kc-gate-panel-${activeGateTab}`}
+                                    role="tabpanel"
+                                    aria-labelledby={`kc-gate-tab-${activeGateTab}`}
+                                    data-animating={gateLayoutAnimating && !reducedMotion ? 'true' : 'false'}
+                                    className="kc-gate-layout-viewport overflow-hidden"
+                                    style={panelHeight !== null ? { height: `${panelHeight}px` } : undefined}
                                 >
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="font-mono text-[11px] uppercase tracking-wider text-[#ACBD5E]">
-                                            {gateData.label}
-                                        </span>
-                                        <span className="px-2 py-0.5 rounded-full bg-[#E8DCC4] text-[#1F3D2B] font-mono text-[10px] font-bold">
-                                            {gateData.authority}
-                                        </span>
-                                    </div>
-                                    <p className="font-mono text-[30px] font-bold text-[#FAF8F3] tabular-nums leading-none">
-                                        {gateData.impact}
-                                    </p>
-                                    <p className="font-body text-[14px] leading-[1.55] text-[#E8DCC4]/90">
-                                        {gateData.summary}
-                                    </p>
-                                    <div className="pt-3 border-t border-[#E8DCC4]/15 font-mono text-[11px] text-[#ACBD5E]">
-                                        Output: {gateData.output}
+                                    <div ref={gatePanelInnerRef} className="flex flex-col gap-3">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span
+                                                ref={gateLabelRef}
+                                                className="font-label text-[12px] font-semibold text-[#ACBD5E]"
+                                            >
+                                                {gateData.label}
+                                            </span>
+                                            <span
+                                                ref={gateAuthorityRef}
+                                                className="font-body text-[12px] font-medium text-[#E8DCC4]/90 text-right"
+                                            >
+                                                {gateData.authority}
+                                            </span>
+                                        </div>
+                                        <p
+                                            ref={gateImpactRef}
+                                            className="font-mono text-[30px] font-bold text-[#FAF8F3] tabular-nums leading-none"
+                                        >
+                                            {gateData.impact}
+                                        </p>
+                                        <p
+                                            ref={gateSummaryRef}
+                                            className="font-body text-[14px] leading-[1.55] text-[#E8DCC4]/90"
+                                        >
+                                            {gateData.summary}
+                                        </p>
+                                        <div
+                                            ref={gateFooterRef}
+                                            className="pt-3 border-t border-[#E8DCC4]/15 font-body text-[12.5px] text-[#ACBD5E]"
+                                        >
+                                            <span>
+                                                {t('landing.gateOutputPrefix')} {gateData.output}
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
                         <h3 className="mt-9 font-display text-[24px] sm:text-[32px] font-medium leading-[1.2] text-white max-w-[540px]">
-                            Keputusan uang dan pajak tetap di tangan pemilik usaha.
+                            {t('landing.gatesSubheading')}
                         </h3>
 
                         <button
@@ -1050,7 +1420,7 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                             onClick={() => enterSandbox('owner')}
                             className="credix-btn mt-[35px]"
                         >
-                            {enteringRole === 'owner' ? 'Memuat...' : 'Uji 3 Gerbang Gratis'}
+                            {enteringRole === 'owner' ? t('common.loading') : t('landing.gatesCta')}
                         </button>
                     </div>
                 </section>
@@ -1059,12 +1429,14 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                 <section id="cara-kerja" className="py-[76px] sm:py-[96px] scroll-mt-20">
                     <div className="credix-container flex flex-col gap-[40px]">
                         <div className="flex flex-col items-center text-center gap-[9px]">
-                            <span className="credix-tag">Alur Kerja</span>
+                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                                {t('landing.wfEyebrow')}
+                            </span>
                             <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[760px]">
-                                Alur Transparan dari CSV ke Keputusan
+                                {t('landing.wfTitle')}
                             </h2>
                             <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
-                                Memisahkan kalkulasi deterministik Rust dari otoritas akhir manusia di setiap tahapan.
+                                {t('landing.wfDesc')}
                             </p>
                         </div>
 
@@ -1116,7 +1488,7 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                                     : 'h-[42px] px-4 border-b border-[#1F3D2B]/20 font-body text-[17px] font-medium text-[#1F3D2B]/65 hover:text-[#1F3D2B] transition-colors'
                                             }
                                         >
-                                            {WORKFLOW_TABS[key].label}
+                                            {workflowTabs[key].label}
                                         </button>
                                     );
                                 })}
@@ -1184,15 +1556,20 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                         </div>
                                     </div>
 
-                                    {/* Tool chips anchored cleanly beneath the centered ring bullseye */}
-                                    <div className="absolute inset-x-4 top-[calc(50%+54px)] z-10 flex flex-wrap items-center justify-center gap-2">
+                                    {/* Plain unboxed step labels beneath the centered ring bullseye (keeps stagger animation) */}
+                                    <div className="absolute inset-x-4 top-[calc(50%+54px)] z-10 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
                                         {workflowData.tools.map((tool, idx) => (
                                             <span
                                                 key={tool}
                                                 style={{ animationDelay: `${180 + idx * 90}ms` }}
-                                                className="kc-wf-chip px-3 py-1 rounded-full bg-[#FAF8F3]/95 border border-[#1F3D2B]/15 font-mono text-[12px] text-[#1F3D2B]"
+                                                className="kc-wf-chip inline-flex items-center gap-3 font-body text-[13.5px] font-medium text-[#1F3D2B]"
                                             >
-                                                {tool}()
+                                                {idx > 0 && (
+                                                    <span aria-hidden="true" className="text-[#1F3D2B]/40">
+                                                        ·
+                                                    </span>
+                                                )}
+                                                <span>{tool}</span>
                                             </span>
                                         ))}
                                     </div>
@@ -1210,18 +1587,17 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                 <section id="peran" className="py-[68px] scroll-mt-20">
                     <div className="credix-container">
                         <h2 className="text-center font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
-                            Empat Peran Tim dengan Otorisasi Nyata
+                            {t('landing.rolesTitle')}
                         </h2>
 
                         <div className="mt-[56px] grid grid-cols-1 md:grid-cols-3 gap-[16px]">
                             <div className="p-4 sm:p-6 flex flex-col justify-start">
                                 <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[280px]">
-                                    Seluruh batas otorisasi divalidasi langsung di server Rust. Pilih salah satu peran
-                                    berikut untuk langsung mengujinya di Judge Sandbox berisi 450 order.
+                                    {t('landing.rolesIntro')}
                                 </p>
                             </div>
 
-                            {RBAC_CARDS.map((card, idx) => (
+                            {rbacCards.map((card, idx) => (
                                 <Reveal
                                     key={card.role}
                                     variant="up"
@@ -1253,8 +1629,8 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                             className="credix-btn-solid w-full"
                                         >
                                             {enteringRole === card.role
-                                                ? 'Memuat Sandbox...'
-                                                : `Masuk sebagai ${card.title}`}
+                                                ? t('landing.loadingSandbox')
+                                                : t('landing.enterAs', { role: card.title })}
                                         </button>
                                     </div>
                                 </Reveal>
@@ -1262,8 +1638,8 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
 
                             <div className="hidden md:flex p-6 flex-col justify-end">
                                 <div className="credix-line mb-4" />
-                                <p className="font-mono text-[12px] text-[#1F3D2B]/75">
-                                    Signed Approval Token · RBAC HTTP 403 · Idempotency HTTP 409
+                                <p className="font-body text-[13px] leading-[1.5] text-[#1F3D2B]/78">
+                                    {t('landing.rolesFoot')}
                                 </p>
                             </div>
                         </div>
@@ -1274,23 +1650,26 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                 <section id="faq" className="py-[76px] scroll-mt-20">
                     <div className="credix-container flex flex-col gap-[40px]">
                         <div className="flex flex-col items-center text-center gap-[9px]">
-                            <span className="credix-tag">FAQ</span>
+                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                                FAQ
+                            </span>
                             <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
-                                Pertanyaan Seputar Nusawache
+                                {t('landing.faqTitle')}
                             </h2>
                             <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
-                                Ringkasan teknis mengenai mode demo tanpa API key, batas agen AI, dan kepatuhan PMK
-                                37/2025.
+                                {t('landing.faqDesc')}
                             </p>
                         </div>
 
                         <FaqStackingCards
-                            items={FAQ_ITEMS}
-                            ctaTitle="Siap mencoba simulasi 450 order lintas marketplace?"
-                            ctaLabel="Buka Judge Sandbox"
+                            items={faqItems}
+                            ctaTitle={t('landing.faqCtaTitle')}
+                            ctaLabel={t('landing.faqCtaLabel')}
                             ctaBusy={enteringRole !== null}
-                            ctaBusyLabel="Memuat..."
+                            ctaBusyLabel={t('common.loading')}
                             onCtaClick={() => enterSandbox('owner')}
+                            secondaryCtaLabel={t('landing.faqMoreLabel')}
+                            secondaryCtaHref="/contact#faq"
                             defaultOpenIndex={null}
                         />
                     </div>

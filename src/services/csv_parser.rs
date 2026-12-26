@@ -42,7 +42,35 @@ pub struct ParsedSettlementCsv {
     pub errors: Vec<String>,
 }
 
+#[derive(Debug, Clone)]
+pub struct NormalizedBupotRow {
+    pub platform: String,
+    pub period_month: String,
+    pub bupot_number: String,
+    pub order_code: String,
+    pub reported_dpp_idr: i64,
+    pub valid_dpp_idr: i64,
+    pub pph22_reported_idr: i64,
+    pub issue_note: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ParsedBupotCsv {
+    pub detected_platform: String,
+    pub rows: Vec<NormalizedBupotRow>,
+    pub skipped_rows: usize,
+    pub errors: Vec<String>,
+}
+
 pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSettlementCsv {
+    parse_settlement_csv_with_overrides(raw, hint_platform, None)
+}
+
+pub fn parse_settlement_csv_with_overrides(
+    raw: &str,
+    hint_platform: Option<&str>,
+    overrides: Option<&HashMap<String, String>>,
+) -> ParsedSettlementCsv {
     let content = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     let delimiter = detect_delimiter(content);
     let records = parse_rfc4180(content, delimiter);
@@ -53,7 +81,7 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
             mappings: Vec::new(),
             rows: Vec::new(),
             skipped_rows: 0,
-            errors: vec!["Berkas CSV kosong atau tidak memiliki baris header.".into()],
+            errors: vec!["File CSV kosong atau tidak memiliki baris judul kolom.".into()],
         };
     }
 
@@ -67,58 +95,73 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
     let detected_platform = detect_platform(&headers, hint_platform);
     let mut mappings = Vec::new();
 
-    let col_order = find_col(
+    let col_order = find_col_with_override(
         &header_index,
         &records[0],
-        &["order_sn", "order_id", "order_code", "no_pesanan", "invoice", "nomor_invoice"],
+        overrides,
+        &[
+            "order_sn",
+            "order_id",
+            "order_code",
+            "no_pesanan",
+            "invoice",
+            "nomor_invoice",
+        ],
         "order_code",
         &mut mappings,
     );
-    let col_sku = find_col(
+    let col_sku = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &["sku_code", "sku", "seller_sku", "kode_sku", "produk"],
         "sku_code",
         &mut mappings,
     );
-    let col_qty = find_col(
+    let col_qty = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &["quantity", "qty", "jumlah"],
         "quantity",
         &mut mappings,
     );
-    let col_status = find_col(
+    let col_status = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &["order_status", "status", "status_pesanan"],
         "order_status",
         &mut mappings,
     );
-    let col_payment = find_col(
+    let col_payment = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &["payment_method", "metode_pembayaran", "cod"],
         "payment_method",
         &mut mappings,
     );
-    let col_region = find_col(
+    let col_region = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &["shipping_region", "region", "provinsi", "province", "kota"],
         "shipping_region",
         &mut mappings,
     );
-    let col_period = find_col(
+    let col_period = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &["period_month", "periode", "bulan"],
         "period_month",
         &mut mappings,
     );
-    let col_gross = find_col(
+    let col_gross = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &[
             "gross_amount_idr",
             "gross_amount",
@@ -130,9 +173,10 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
         "gross_amount_idr",
         &mut mappings,
     );
-    let col_seller_voucher = find_col(
+    let col_seller_voucher = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &[
             "seller_voucher_idr",
             "seller_voucher",
@@ -143,9 +187,10 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
         "seller_voucher_idr",
         &mut mappings,
     );
-    let col_platform_voucher = find_col(
+    let col_platform_voucher = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &[
             "platform_voucher_idr",
             "platform_voucher",
@@ -156,9 +201,10 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
         "platform_voucher_idr",
         &mut mappings,
     );
-    let col_admin = find_col(
+    let col_admin = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &[
             "admin_fee_idr",
             "admin_fee",
@@ -169,35 +215,34 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
         "admin_fee_idr",
         &mut mappings,
     );
-    let col_service = find_col(
+    let col_service = find_col_with_override(
         &header_index,
         &records[0],
-        &[
-            "service_fee_idr",
-            "service_fee",
-            "biaya_layanan",
-            "service_&_admin_fee",
-        ],
+        overrides,
+        &["service_fee_idr", "service_fee", "biaya_layanan", "service_&_admin_fee"],
         "service_fee_idr",
         &mut mappings,
     );
-    let col_affiliate = find_col(
+    let col_affiliate = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &["affiliate_fee_idr", "affiliate_fee", "komisi_afiliasi"],
         "affiliate_fee_idr",
         &mut mappings,
     );
-    let col_ad = find_col(
+    let col_ad = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &["ad_cost_idr", "ad_cost", "biaya_iklan"],
         "ad_cost_idr",
         &mut mappings,
     );
-    let col_cod_fee = find_col(
+    let col_cod_fee = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &[
             "cod_return_fee_idr",
             "cod_return_fee",
@@ -207,22 +252,18 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
         "cod_return_fee_idr",
         &mut mappings,
     );
-    let col_pph22 = find_col(
+    let col_pph22 = find_col_with_override(
         &header_index,
         &records[0],
-        &[
-            "pph22_withheld_idr",
-            "pph22_withheld",
-            "pph22",
-            "pph_22",
-            "pajak_pph22",
-        ],
+        overrides,
+        &["pph22_withheld_idr", "pph22_withheld", "pph22", "pph_22", "pajak_pph22"],
         "pph22_withheld_idr",
         &mut mappings,
     );
-    let col_payout = find_col(
+    let col_payout = find_col_with_override(
         &header_index,
         &records[0],
+        overrides,
         &[
             "actual_payout_idr",
             "net_payout_idr",
@@ -291,20 +332,12 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
 
         let sku_code = {
             let v = get_str(record, col_sku);
-            if v.is_empty() {
-                "Kamis-Batik-M".to_string()
-            } else {
-                v
-            }
+            if v.is_empty() { "Kamis-Batik-M".to_string() } else { v }
         };
 
         let shipping_region = {
             let v = get_str(record, col_region);
-            if v.is_empty() {
-                "Jawa Barat".to_string()
-            } else {
-                v
-            }
+            if v.is_empty() { "Jawa Barat".to_string() } else { v }
         };
 
         let period_month = {
@@ -376,6 +409,215 @@ pub fn build_coretax_csv(rows: &[TaxBupotRow], user: &User) -> String {
     out
 }
 
+pub fn parse_bupot_csv(raw: &str, hint_platform: Option<&str>) -> ParsedBupotCsv {
+    let content = raw.strip_prefix('\u{feff}').unwrap_or(raw);
+    let delimiter = detect_delimiter(content);
+    let records = parse_rfc4180(content, delimiter);
+
+    if records.is_empty() {
+        return ParsedBupotCsv {
+            detected_platform: hint_platform.unwrap_or("shopee").to_string(),
+            rows: Vec::new(),
+            skipped_rows: 0,
+            errors: vec!["File CSV e-Bupot kosong atau tidak memiliki baris judul kolom.".into()],
+        };
+    }
+
+    let headers: Vec<String> = records[0].iter().map(|h| normalize_header(h)).collect();
+    let header_index: HashMap<String, usize> = headers
+        .iter()
+        .enumerate()
+        .map(|(idx, name)| (name.clone(), idx))
+        .collect();
+
+    let detected_platform = detect_platform(&headers, hint_platform);
+    let mut dummy = Vec::new();
+
+    let col_bupot = find_col_with_override(
+        &header_index,
+        &records[0],
+        None,
+        &["no_bukti_potong", "bupot_number", "nomor_bupot", "no_bupot", "id_bupot"],
+        "bupot_number",
+        &mut dummy,
+    );
+    let col_order = find_col_with_override(
+        &header_index,
+        &records[0],
+        None,
+        &[
+            "no_order",
+            "order_code",
+            "order_sn",
+            "order_id",
+            "no_pesanan",
+            "invoice",
+        ],
+        "order_code",
+        &mut dummy,
+    );
+    let col_platform = find_col_with_override(
+        &header_index,
+        &records[0],
+        None,
+        &["platform", "kanal", "marketplace"],
+        "platform",
+        &mut dummy,
+    );
+    let col_period = find_col_with_override(
+        &header_index,
+        &records[0],
+        None,
+        &["periode", "period_month", "masa_pajak", "bulan"],
+        "period_month",
+        &mut dummy,
+    );
+    let col_reported_dpp = find_col_with_override(
+        &header_index,
+        &records[0],
+        None,
+        &[
+            "dpp_dilaporkan_platform",
+            "reported_dpp_idr",
+            "reported_dpp",
+            "dpp_platform",
+            "dpp_bupot",
+            "dpp",
+        ],
+        "reported_dpp_idr",
+        &mut dummy,
+    );
+    let col_valid_dpp = find_col_with_override(
+        &header_index,
+        &records[0],
+        None,
+        &[
+            "dpp_valid_pmk37",
+            "valid_dpp_idr",
+            "valid_dpp",
+            "dpp_valid",
+            "dpp_seharusnya",
+        ],
+        "valid_dpp_idr",
+        &mut dummy,
+    );
+    let col_pph22 = find_col_with_override(
+        &header_index,
+        &records[0],
+        None,
+        &[
+            "pph22_dipotong_05%",
+            "pph22_dipotong",
+            "pph22_reported_idr",
+            "pph22",
+            "pph_22",
+            "nilai_pph22",
+        ],
+        "pph22_reported_idr",
+        &mut dummy,
+    );
+    let col_note = find_col_with_override(
+        &header_index,
+        &records[0],
+        None,
+        &["catatan_rekonsiliasi", "issue_note", "catatan", "keterangan"],
+        "issue_note",
+        &mut dummy,
+    );
+
+    let mut rows = Vec::new();
+    let mut skipped_rows = 0usize;
+    let mut errors = Vec::new();
+
+    for (line_idx, record) in records.iter().enumerate().skip(1) {
+        if record.iter().all(|c| c.trim().is_empty()) {
+            continue;
+        }
+        let order_code = get_str(record, col_order);
+        let bupot_number = {
+            let b = get_str(record, col_bupot);
+            if b.is_empty() && !order_code.is_empty() {
+                format!("BP22-CSV-{:03}", line_idx)
+            } else {
+                b
+            }
+        };
+        if order_code.is_empty() && bupot_number.is_empty() {
+            skipped_rows += 1;
+            if errors.len() < 10 {
+                errors.push(format!(
+                    "Baris {} dilewati: nomor order dan bukti potong kosong.",
+                    line_idx + 1
+                ));
+            }
+            continue;
+        }
+
+        let reported_dpp = get_i64(record, col_reported_dpp).abs();
+        let valid_dpp = if col_valid_dpp.is_some() {
+            get_i64(record, col_valid_dpp).abs()
+        } else {
+            reported_dpp
+        };
+        let pph22_reported = if col_pph22.is_some() {
+            get_i64(record, col_pph22).abs()
+        } else {
+            (reported_dpp * 5) / 1_000
+        };
+        let row_platform = {
+            let p = get_str(record, col_platform).to_lowercase();
+            if p.is_empty() { detected_platform.clone() } else { p }
+        };
+        let period_month = {
+            let v = get_str(record, col_period);
+            if v.len() >= 7 {
+                v[..7].to_string()
+            } else {
+                "2026-12".to_string()
+            }
+        };
+        let note = {
+            let v = get_str(record, col_note);
+            if v.is_empty() { None } else { Some(v) }
+        };
+
+        rows.push(NormalizedBupotRow {
+            platform: row_platform,
+            period_month,
+            bupot_number,
+            order_code: if order_code.is_empty() {
+                format!("#CSV-{}", line_idx)
+            } else {
+                order_code
+            },
+            reported_dpp_idr: reported_dpp,
+            valid_dpp_idr: valid_dpp,
+            pph22_reported_idr: pph22_reported,
+            issue_note: note,
+        });
+    }
+
+    ParsedBupotCsv {
+        detected_platform,
+        rows,
+        skipped_rows,
+        errors,
+    }
+}
+
+pub fn build_sample_settlement_csv() -> &'static str {
+    "\u{feff}Order SN,SKU,Jumlah,Status Pesanan,Metode Pembayaran,Provinsi,Periode,Harga Bruto,Voucher Toko,Biaya Admin,Biaya Layanan,Ongkir Retur,PPh22,Dana Cair\r\n\
+#SHP-2612-9901,Kamis-Batik-M,2,Selesai,COD,Jawa Barat,2026-12,258000,25000,15480,14000,0,1290,192230\r\n\
+#SHP-2612-9902,Tunik-Linen-Cream,1,Retur COD,COD,Sumatera Utara,2026-12,158000,0,0,0,36000,790,-36790\r\n\
+#SHP-2612-9903,Outer-Tenun-Sage,1,Selesai,Non COD,Jabodetabek,2026-12,215000,0,12900,5375,0,0,196725\r\n"
+}
+
+pub fn build_sample_bupot_csv() -> &'static str {
+    "\u{feff}No_Bukti_Potong,Platform,Periode,No_Order,DPP_Dilaporkan_Platform,DPP_Valid_PMK37,PPh22_Dipotong_0.5%,Catatan_Rekonsiliasi\r\n\
+BP22-SHP-901,shopee,2026-12,#SHP-2612-9901,258000,233000,1290,Voucher toko ikut dihitung ke DPP PPh 22\r\n\
+BP22-SHP-902,shopee,2026-12,#SHP-2612-9902,158000,0,790,Potongan PPh 22 pesanan retur COD belum dikembalikan\r\n"
+}
+
 fn csv_escape(value: &str) -> String {
     if value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r') {
         format!("\"{}\"", value.replace('"', "\"\""))
@@ -414,13 +656,27 @@ fn normalize_header(raw: &str) -> String {
         .join("_")
 }
 
-fn find_col(
+fn find_col_with_override(
     index: &HashMap<String, usize>,
     original_headers: &[String],
+    overrides: Option<&HashMap<String, String>>,
     candidates: &[&str],
     target: &str,
     mappings: &mut Vec<SchemaMappingItem>,
 ) -> Option<usize> {
+    if let Some(custom_source) = overrides.and_then(|m| m.get(target)).filter(|s| !s.trim().is_empty()) {
+        let custom_key = normalize_header(custom_source);
+        if let Some(&pos) = index.get(&custom_key) {
+            let source = original_headers.get(pos).cloned().unwrap_or_default();
+            mappings.push(SchemaMappingItem {
+                source: source.trim().to_string(),
+                target: target.to_string(),
+                accuracy: "Manual".into(),
+            });
+            return Some(pos);
+        }
+    }
+
     for candidate in candidates {
         let key = normalize_header(candidate);
         if let Some(&pos) = index.get(&key) {
@@ -463,10 +719,7 @@ fn get_i64(record: &[String], col: Option<usize>) -> i64 {
     } else {
         cleaned.replace(',', "")
     };
-    normalized
-        .parse::<f64>()
-        .map(|v| v.round() as i64)
-        .unwrap_or(0)
+    normalized.parse::<f64>().map(|v| v.round() as i64).unwrap_or(0)
 }
 
 fn parse_rfc4180(input: &str, delimiter: char) -> Vec<Vec<String>> {

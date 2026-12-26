@@ -1,7 +1,9 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { KawalCairLogo } from '../components/KawalCairLogo';
+import { NusawacheLogo } from '../components/NusawacheLogo';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 
 export type NavKey = 'dashboard' | 'ingest' | 'agent' | 'approvals' | 'analytics' | 'audit';
 
@@ -9,6 +11,8 @@ interface SharedUser {
     id: number;
     name: string;
     email: string;
+    provider?: string | null;
+    avatar_url?: string | null;
     role: 'owner' | 'finance_admin' | 'warehouse_admin' | 'accountant';
     entity_name: string;
     npwp16: string;
@@ -45,37 +49,37 @@ interface AppShellProps {
 }
 
 const ROLE_OPTIONS = [
-    { value: 'owner', label: 'Owner · Akses Penuh' },
-    { value: 'finance_admin', label: 'Admin Keuangan' },
-    { value: 'warehouse_admin', label: 'Admin Gudang' },
-    { value: 'accountant', label: 'Akuntan Eksternal' },
+    { value: 'owner', labelKey: 'landing.roleOwner' },
+    { value: 'finance_admin', labelKey: 'landing.roleFinance' },
+    { value: 'warehouse_admin', labelKey: 'landing.roleWarehouse' },
+    { value: 'accountant', labelKey: 'landing.roleAccountant' },
 ] as const;
 
 const NAV_GROUPS: {
-    label: string;
-    items: { key: NavKey; href: string; icon: string; label: string }[];
+    labelKey: string;
+    items: { key: NavKey; href: string; icon: string; labelKey: string }[];
 }[] = [
     {
-        label: 'Operasional',
+        labelKey: 'preview.groupOps',
         items: [
-            { key: 'dashboard', href: '/dashboard', icon: 'space_dashboard', label: 'Dashboard' },
-            { key: 'ingest', href: '/ingest', icon: 'inventory_2', label: 'Impor & Vault' },
-            { key: 'agent', href: '/agent', icon: 'terminal', label: 'Agent Command' },
-            { key: 'approvals', href: '/approvals', icon: 'verified_user', label: 'Approval Inbox' },
+            { key: 'dashboard', href: '/dashboard', icon: 'space_dashboard', labelKey: 'preview.tabDashboard' },
+            { key: 'ingest', href: '/ingest', icon: 'inventory_2', labelKey: 'preview.tabIngest' },
+            { key: 'agent', href: '/agent', icon: 'terminal', labelKey: 'preview.tabAgent' },
+            { key: 'approvals', href: '/approvals', icon: 'verified_user', labelKey: 'preview.tabApprovals' },
         ],
     },
     {
-        label: 'Kepatuhan',
+        labelKey: 'preview.groupCompliance',
         items: [
-            { key: 'analytics', href: '/analytics', icon: 'analytics', label: 'Margin & COD Lab' },
-            { key: 'audit', href: '/audit', icon: 'history_edu', label: 'Audit & Arsip' },
+            { key: 'analytics', href: '/analytics', icon: 'analytics', labelKey: 'preview.tabAnalytics' },
+            { key: 'audit', href: '/audit', icon: 'history_edu', labelKey: 'preview.tabAudit' },
         ],
     },
 ];
 
 function initialsOf(name?: string): string {
     if (!name) {
-        return 'KC';
+        return 'NW';
     }
     const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) {
@@ -85,6 +89,7 @@ function initialsOf(name?: string): string {
 }
 
 export function AppShell({ activeNav, breadcrumb, showNotifications = false, pendingCount, children }: AppShellProps) {
+    const { t } = useTranslation();
     const page = usePage<SharedPageProps>();
     const user = page.props.auth?.user ?? null;
     const badgeCount = pendingCount ?? page.props.pendingGatesCount ?? 0;
@@ -139,53 +144,22 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     const renderSidebarContent = (onNavigate?: () => void) => (
         <>
             <div className="flex flex-col gap-6">
-                <Link href="/" onClick={onNavigate}>
-                    <KawalCairLogo variant="adaptive" />
+                <Link href="/" onClick={onNavigate} className="px-1">
+                    <NusawacheLogo variant="adaptive" />
                 </Link>
 
-                <nav className="flex flex-col gap-5" aria-label="Navigasi Utama">
+                <nav className="flex flex-col gap-5" aria-label={t('nav.mainAria')}>
                     {NAV_GROUPS.map((group) => (
-                        <div key={group.label} className="flex flex-col gap-1">
-                            <span className="px-3 pb-1 font-label text-[11px] font-semibold uppercase tracking-[0.06em] text-light-on-surface-muted/80">
-                                {group.label}
+                        <div key={group.labelKey} className="flex flex-col gap-1">
+                            <span className="px-3 pb-1 font-label text-[11px] font-semibold uppercase tracking-[0.06em] text-[#355240]/85">
+                                {t(group.labelKey)}
                             </span>
                             {group.items.map((item) => {
                                 const isActive = item.key === activeNav;
                                 const activeClass =
-                                    'flex items-center gap-2.5 px-3.5 py-2.5 rounded-full font-label text-label-lg font-bold bg-[#FAF8F3] text-[#1F3D2B] border border-[#1F3D2B]/14 transition-colors';
+                                    'flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-full font-label text-[13px] font-semibold bg-white text-[#1F3D2B] shadow-[0_2px_8px_rgba(31,61,43,0.08)] transition-[background-color,color,box-shadow] duration-200';
                                 const inactiveClass =
-                                    'flex items-center gap-2.5 px-3.5 py-2.5 rounded-full font-label text-label-lg text-[#1F3D2B]/75 hover:bg-[#FAF8F3]/65 hover:text-[#1F3D2B] transition-colors';
-
-                                if (item.key === 'approvals') {
-                                    return (
-                                        <Link
-                                            key={item.key}
-                                            href={item.href}
-                                            onClick={onNavigate}
-                                            aria-current={isActive ? 'page' : undefined}
-                                            className={
-                                                isActive
-                                                    ? 'flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-full font-label text-label-lg font-bold bg-[#FAF8F3] text-[#1F3D2B] border border-[#1F3D2B]/14 transition-colors'
-                                                    : 'flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-full font-label text-label-lg text-[#1F3D2B]/75 hover:bg-[#FAF8F3]/65 hover:text-[#1F3D2B] transition-colors'
-                                            }
-                                        >
-                                            <span className="flex items-center gap-2.5">
-                                                <span
-                                                    className={`material-symbols-outlined text-[18px] ${isActive ? 'text-[#4A551F]' : ''}`}
-                                                    aria-hidden="true"
-                                                >
-                                                    {item.icon}
-                                                </span>
-                                                <span>{item.label}</span>
-                                            </span>
-                                            {badgeCount > 0 && (
-                                                <span className="bg-[#ACBD5E] text-[#1F3D2B] min-w-6 h-5 px-1.5 rounded-full font-mono text-[11px] font-bold inline-flex items-center justify-center tabular-nums">
-                                                    {badgeCount}
-                                                </span>
-                                            )}
-                                        </Link>
-                                    );
-                                }
+                                    'flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-full font-label text-[13px] font-medium text-[#355240] hover:bg-white/60 hover:text-[#1F3D2B] transition-colors';
 
                                 return (
                                     <Link
@@ -195,13 +169,22 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                         aria-current={isActive ? 'page' : undefined}
                                         className={isActive ? activeClass : inactiveClass}
                                     >
-                                        <span
-                                            className={`material-symbols-outlined text-[18px] ${isActive ? 'text-[#4A551F]' : ''}`}
-                                            aria-hidden="true"
-                                        >
-                                            {item.icon}
+                                        <span className="flex items-center gap-2.5 min-w-0">
+                                            <span
+                                                className={`material-symbols-outlined text-[18px] shrink-0 ${
+                                                    isActive ? 'text-[#4A551F]' : 'text-[#355240]'
+                                                }`}
+                                                aria-hidden="true"
+                                            >
+                                                {item.icon}
+                                            </span>
+                                            <span className="truncate">{t(item.labelKey)}</span>
                                         </span>
-                                        <span>{item.label}</span>
+                                        {item.key === 'approvals' && badgeCount > 0 && (
+                                            <span className="font-mono text-[12px] font-bold text-[#4A551F] leading-none tabular-nums shrink-0">
+                                                {badgeCount}
+                                            </span>
+                                        )}
                                     </Link>
                                 );
                             })}
@@ -210,40 +193,44 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                 </nav>
             </div>
 
-            <div className="flex flex-col gap-2.5">
-                <div
-                    className={
-                        engineMode === 'gemini_live'
-                            ? 'tag-healthy rounded-full px-3.5 py-1.5 font-mono text-[11px] font-semibold text-light-on-healthy-soft flex items-center gap-1.5'
-                            : 'tag-purple rounded-full px-3.5 py-1.5 font-mono text-[11px] font-semibold text-light-secondary flex items-center gap-1.5'
-                    }
-                >
-                    <span className="w-1.5 h-1.5 rounded-full bg-current shrink-0" />
-                    <span className="truncate">
-                        {engineMode === 'gemini_live' ? 'Gemini API Live' : 'Fallback Deterministik'}
-                    </span>
-                </div>
+            <div className="flex flex-col gap-3">
+                <p className="px-2 font-body text-[12px] font-medium text-[#4A551F] truncate">
+                    {engineMode === 'gemini_live' ? t('common.connectedGemini') : t('common.simulationMode')}
+                </p>
 
-                <div className="credix-card rounded-[16px] p-3 flex items-center justify-between gap-2">
+                <div className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-3 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-full bg-brand-forest text-brand-sand font-title text-label-sm font-bold flex items-center justify-center shrink-0">
-                            {initialsOf(user?.entity_name)}
-                        </div>
+                        {user?.avatar_url ? (
+                            <img
+                                src={user.avatar_url}
+                                alt={user.name}
+                                width={32}
+                                height={32}
+                                referrerPolicy="no-referrer"
+                                data-nw-brand="true"
+                                className="w-8 h-8 rounded-full object-cover shrink-0 border border-[#1F3D2B]/14"
+                            />
+                        ) : (
+                            <div className="w-8 h-8 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
+                                {initialsOf(user?.entity_name || user?.name)}
+                            </div>
+                        )}
                         <div className="min-w-0">
-                            <p className="font-title text-label-sm font-semibold text-light-primary truncate">
-                                {user?.entity_name ?? 'Fesyen Nusantara'}
+                            <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B] truncate">
+                                {user?.entity_name || user?.name || t('preview.storeFallback')}
                             </p>
-                            <p className="font-mono text-[11px] text-light-on-surface-muted truncate">
-                                {storeCount} Toko Aktif
+                            <p className="font-mono text-[11px] text-[#355240] truncate">
+                                {user?.provider === 'google' ? `${t('app.googleConnected')} · ` : ''}
+                                {t('app.activeStores', { count: storeCount })}
                             </p>
                         </div>
                     </div>
                     <button
                         type="button"
-                        aria-label="Keluar dari akun"
-                        title="Keluar"
+                        aria-label={t('app.logoutAria')}
+                        title={t('common.logout')}
                         onClick={handleLogout}
-                        className="w-7 h-7 rounded-md inline-flex items-center justify-center text-light-on-surface-muted hover:text-light-urgent shrink-0"
+                        className="w-8 h-8 rounded-full inline-flex items-center justify-center text-[#355240] hover:bg-[#E8DCC4]/60 hover:text-[#7A1F1A] transition-colors shrink-0"
                     >
                         <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                             logout
@@ -255,10 +242,10 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     );
 
     return (
-        <div className="bg-[#EDE4D3] text-light-on-surface font-body antialiased min-h-dvh">
+        <div className="bg-[#E8DCC4] text-[#1F3D2B] font-body antialiased min-h-dvh">
             <div className="min-h-dvh flex">
-                {/* Desktop Minimal Credix Outer Left Rail */}
-                <aside className="hidden lg:flex w-[240px] shrink-0 min-h-dvh bg-[#EDE4D3] flex-col justify-between p-5 sticky top-0 h-dvh">
+                {/* Desktop Left Rail matching Landing HeroSandboxPreview */}
+                <aside className="hidden lg:flex w-[244px] shrink-0 min-h-dvh bg-[#E8DCC4] flex-col justify-between p-5 sticky top-0 h-dvh">
                     {renderSidebarContent()}
                 </aside>
 
@@ -270,12 +257,15 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             aria-hidden="true"
                             onClick={() => setMobileMenuOpen(false)}
                         />
-                        <aside className="relative w-[264px] max-w-[85vw] h-full bg-[#EDE4D3] border-r border-[#1F3D2B]/14 flex flex-col justify-between p-5 z-10">
+                        <aside
+                            aria-label="Menu navigasi seluler"
+                            className="relative w-[268px] max-w-[85vw] h-full bg-[#E8DCC4] border-r border-[#1F3D2B]/14 flex flex-col justify-between p-5 z-10"
+                        >
                             <button
                                 type="button"
                                 aria-label="Tutup menu navigasi"
                                 onClick={() => setMobileMenuOpen(false)}
-                                className="self-end mb-2 credix-card w-9 h-9 rounded-full inline-flex items-center justify-center text-light-on-surface"
+                                className="self-end mb-2 w-10 h-10 rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 inline-flex items-center justify-center text-[#1F3D2B]"
                             >
                                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                                     close
@@ -288,40 +278,44 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                     </div>
                 )}
 
-                {/* Rounded Credix Inner Main Workspace Stage */}
-                <div className="flex-1 min-w-0 flex flex-col gap-5 bg-[#FAF8F3] lg:my-3 lg:mr-3 lg:rounded-[28px] lg:border lg:border-[#1F3D2B]/10 p-4 sm:p-6 lg:p-7">
-                    {/* Clean Sticky Pill Command Bar */}
-                    <header className="min-h-14 sticky top-3 z-30 credix-card rounded-full px-4 sm:px-5 py-2 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 font-label text-label-sm text-light-on-surface-muted min-w-0">
+                {/* Rounded Alabaster Inner Workspace Stage */}
+                <div className="flex-1 min-w-0 flex flex-col gap-5 bg-[#FAF8F3] lg:my-3 lg:mr-3 lg:rounded-[28px] lg:border lg:border-[#1F3D2B]/12 p-4 sm:p-6 lg:p-7 pb-20 lg:pb-20">
+                    {/* Top Workspace Bar */}
+                    <header className="min-h-14 sticky top-3 z-30 rounded-full bg-white border border-[#1F3D2B]/12 px-4 sm:px-5 py-2 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(31,61,43,0.04)]">
+                        <div className="flex items-center gap-2 font-label text-[13px] text-[#355240] min-w-0">
                             <button
                                 type="button"
                                 aria-label="Buka menu navigasi"
                                 aria-expanded={mobileMenuOpen}
                                 onClick={() => setMobileMenuOpen(true)}
-                                className="lg:hidden optical-well w-8 h-8 rounded-md inline-flex items-center justify-center text-light-on-surface shrink-0"
+                                className="lg:hidden w-9 h-9 rounded-full bg-[#E8DCC4]/75 inline-flex items-center justify-center text-[#1F3D2B] shrink-0"
                             >
                                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                                     menu
                                 </span>
                             </button>
-                            <span className="hidden sm:inline">Nusawache</span>
-                            <span className="hidden sm:inline">/</span>
-                            <span className="font-semibold text-light-primary truncate">{breadcrumb}</span>
+                            <Link href="/" className="hidden sm:inline hover:text-[#1F3D2B] transition-colors">
+                                Nusawache
+                            </Link>
+                            <span className="hidden sm:inline text-[#1F3D2B]/35">/</span>
+                            <span className="font-semibold text-[#1F3D2B] truncate">{breadcrumb}</span>
                         </div>
 
-                        <div className="flex items-center gap-2.5 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0">
+                            <LanguageSwitcher variant="app" />
+
                             <label htmlFor="rbac-role" className="sr-only">
-                                Pilih Peran RBAC
+                                {t('app.activeRoleAria')}
                             </label>
                             <select
                                 id="rbac-role"
                                 value={user?.role ?? 'owner'}
                                 onChange={(event) => handleRoleChange(event.target.value)}
-                                className="optical-well rounded-full px-3.5 py-1.5 font-label text-label-sm text-light-on-surface"
+                                className="rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-medium text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors"
                             >
                                 {ROLE_OPTIONS.map((item) => (
                                     <option key={item.value} value={item.value}>
-                                        {item.label}
+                                        {t(item.labelKey)}
                                     </option>
                                 ))}
                             </select>
@@ -330,45 +324,48 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                 type="button"
                                 disabled={resetting}
                                 onClick={handleResetSandbox}
-                                className="hidden sm:inline-flex optical-well rounded-full px-4 py-1.5 font-label text-label-sm font-semibold text-light-primary hover:opacity-85 transition-opacity disabled:opacity-60"
+                                className="hidden sm:inline-flex items-center rounded-full bg-[#E8DCC4] border border-[#1F3D2B]/20 px-4 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B] hover:bg-[#DFD1B4] transition-colors disabled:opacity-60"
                             >
-                                {resetting ? 'Mereset...' : 'Reset Sandbox 450'}
+                                {resetting ? t('app.reloading') : t('app.reloadSandbox')}
                             </button>
 
                             {showNotifications && (
                                 <div className="relative">
                                     <button
                                         type="button"
-                                        aria-label="Notifikasi"
+                                        aria-label={t('app.pendingApprovals', { count: badgeCount })}
                                         aria-expanded={notifOpen}
                                         onClick={() => setNotifOpen((prev) => !prev)}
-                                        className="optical-well w-8 h-8 rounded-md inline-flex items-center justify-center text-light-on-surface relative"
+                                        className="w-9 h-9 rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 inline-flex items-center justify-center text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors relative"
                                     >
                                         <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                                             notifications
                                         </span>
                                         {badgeCount > 0 && (
-                                            <span className="w-1.5 h-1.5 rounded-full bg-light-urgent absolute top-1.5 right-1.5" />
+                                            <span
+                                                aria-hidden="true"
+                                                className="w-2 h-2 rounded-full bg-[#9B2C26] absolute top-1.5 right-1.5"
+                                            />
                                         )}
                                     </button>
 
                                     {notifOpen && (
-                                        <div className="absolute right-0 mt-2 w-72 optical-glass rounded-xl p-4 shadow-lg z-40 flex flex-col gap-2.5">
-                                            <div className="flex items-center justify-between border-b border-light-primary/10 pb-2">
-                                                <span className="font-label text-label-sm font-semibold text-light-primary">
-                                                    Antrean HITL ({badgeCount})
+                                        <div className="absolute end-0 mt-2 w-76 rounded-[20px] bg-white border border-[#1F3D2B]/14 p-4 credix-shadow z-40 flex flex-col gap-2.5">
+                                            <div className="flex items-center justify-between border-b border-[#1F3D2B]/10 pb-2">
+                                                <span className="font-label text-[12.5px] font-semibold text-[#1F3D2B]">
+                                                    {t('app.pendingApprovals', { count: badgeCount })}
                                                 </span>
                                                 <Link
                                                     href="/approvals"
                                                     onClick={() => setNotifOpen(false)}
-                                                    className="font-label text-label-sm text-light-secondary hover:underline"
+                                                    className="font-label text-[12px] font-semibold text-[#4A551F] underline underline-offset-2"
                                                 >
-                                                    Buka Inbox
+                                                    {t('app.openInbox')}
                                                 </Link>
                                             </div>
                                             {previewQueue.length === 0 ? (
-                                                <p className="font-body text-body-sm text-light-on-surface-muted">
-                                                    Semua gerbang telah diselesaikan.
+                                                <p className="font-body text-[13px] text-[#355240]">
+                                                    {t('app.allGatesDone')}
                                                 </p>
                                             ) : (
                                                 previewQueue.map((gate) => (
@@ -376,12 +373,12 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                                         key={gate.id}
                                                         href="/approvals"
                                                         onClick={() => setNotifOpen(false)}
-                                                        className="optical-well rounded-lg p-2.5 flex flex-col gap-0.5 hover:opacity-90"
+                                                        className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-2.5 flex flex-col gap-0.5 hover:border-[#ACBD5E] transition-colors"
                                                     >
-                                                        <span className="font-title text-label-sm font-semibold text-light-primary truncate">
+                                                        <span className="font-label text-[12.5px] font-semibold text-[#1F3D2B] truncate">
                                                             {gate.title}
                                                         </span>
-                                                        <span className="font-body text-body-sm text-light-on-surface-muted">
+                                                        <span className="font-body text-[12px] text-[#355240]">
                                                             {gate.detail} · {gate.sla}
                                                         </span>
                                                     </Link>
@@ -397,13 +394,13 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                     {activeToast && (
                         <div
                             role="status"
-                            className="tag-healthy rounded-full px-5 py-2.5 flex items-center justify-between gap-3 font-body text-body-sm text-light-on-healthy-soft"
+                            className="rounded-[16px] bg-[#EDF1DC] border border-[#4A551F]/22 px-5 py-3 flex items-center justify-between gap-3 font-body text-[13.5px] text-[#1F3D2B]"
                         >
                             <span>{activeToast}</span>
                             <button
                                 type="button"
                                 onClick={() => setDismissedToast(activeToast)}
-                                className="font-label text-label-sm font-semibold underline underline-offset-2"
+                                className="font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2 shrink-0"
                             >
                                 Tutup
                             </button>

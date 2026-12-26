@@ -22,7 +22,7 @@ pub struct SwitchRoleInput {
 
 fn normalize_role(raw: Option<&str>) -> &'static str {
     match raw.unwrap_or(ROLE_OWNER).trim().to_lowercase().as_str() {
-        "owner" | "owner · akses penuh" => "owner",
+        "owner" | "pemilik toko" | "owner · akses penuh" => "owner",
         "finance_admin" | "admin" | "admin keuangan" => "finance_admin",
         "warehouse_admin" | "gudang" | "admin gudang" => "warehouse_admin",
         "accountant" | "akuntan" | "akuntan eksternal" => "accountant",
@@ -30,10 +30,7 @@ fn normalize_role(raw: Option<&str>) -> &'static str {
     }
 }
 
-pub async fn enter(
-    auth: Auth<User>,
-    Valid(input): Valid<SandboxEnterInput>,
-) -> laravel::Result<Redirect> {
+pub async fn enter(auth: Auth<User>, Valid(input): Valid<SandboxEnterInput>) -> laravel::Result<Redirect> {
     let target_role = normalize_role(input.role.as_deref());
 
     let mut user = User::first_or_create(
@@ -67,7 +64,7 @@ pub async fn enter(
     inertia::flash(
         "toast",
         format!(
-            "Judge Sandbox aktif sebagai {} (450 order siap diaudit).",
+            "Sandbox aktif sebagai {} dengan 450 pesanan siap dicek.",
             user.role_label()
         ),
     )?;
@@ -78,7 +75,7 @@ pub async fn reset(Authenticated(user): Authenticated<User>) -> laravel::Result<
     sandbox::seed_sandbox_for_user(&user, true).await?;
     inertia::flash(
         "toast",
-        "Sandbox berhasil direset: 450 order, 3 toko, 6 SKU & 3 gerbang HITL dimuat ulang.",
+        "Data Sandbox dimuat ulang: 450 pesanan, 3 toko, 6 SKU, dan 3 gerbang persetujuan.",
     )?;
     Ok(Redirect::back())
 }
@@ -89,13 +86,10 @@ pub async fn switch_role(
 ) -> laravel::Result<Redirect> {
     let next_role = normalize_role(Some(&input.role));
     if !VALID_ROLES.contains(&next_role) {
-        return Err(laravel::abort_with(422, "Peran RBAC tidak valid."));
+        return Err(laravel::abort_with(422, "Peran pengguna tidak dikenali."));
     }
 
     update!(user { role: next_role }).await?;
-    inertia::flash(
-        "toast",
-        format!("Peran aktif diubah menjadi {}.", user.role_label()),
-    )?;
+    inertia::flash("toast", format!("Peran aktif diganti menjadi {}.", user.role_label()))?;
     Ok(Redirect::back())
 }

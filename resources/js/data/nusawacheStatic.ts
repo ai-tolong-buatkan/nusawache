@@ -106,17 +106,17 @@ export const INGEST_EVIDENCE_ITEMS = [
 ] as const;
 
 export const AGENT_STEPS = [
-    { step: '01', label: 'Ingesti Mutasi', tone: 'healthy' as const },
-    { step: '02', label: 'Forensik Fee', tone: 'healthy' as const },
-    { step: '03', label: 'Guard PMK 37/2025', tone: 'healthy' as const },
-    { step: '04', label: 'Evaluasi Margin', tone: 'healthy' as const },
-    { step: '05', label: 'Jeda Gerbang HITL', tone: 'warning' as const },
+    { step: '01', label: 'Baca Mutasi', tone: 'healthy' as const },
+    { step: '02', label: 'Cek Selisih Payout', tone: 'healthy' as const },
+    { step: '03', label: 'Cek Pajak PMK 37/2025', tone: 'healthy' as const },
+    { step: '04', label: 'Hitung Margin SKU', tone: 'healthy' as const },
+    { step: '05', label: 'Berhenti di 3 Gerbang', tone: 'warning' as const },
 ] as const;
 
 export const AGENT_PRESETS = [
-    'Audit Selisih Pencairan & Ongkir Des 2026 (450 Order)',
-    'Verifikasi Batas Bebas PPh 22 PMK 37/2025 (Rp 500 Jt)',
-    'Deteksi SKU Margin Negatif Akibat Flash Sale & COD',
+    'Periksa seluruh pencairan Desember, dahulukan klaim sisa waktu di bawah 48 jam, dan cek salah potong PPh 22',
+    'Hitung gabungan omzet lintas toko terhadap batas bebas PPh 22 Rp 500 juta dan cocokkan bukti potong e-Bupot',
+    'Cari SKU yang sedang merugi akibat promo dan retur COD, lalu siapkan usulan harga baru di Gerbang B',
 ] as const;
 
 export const AGENT_SSE_LOGS = [

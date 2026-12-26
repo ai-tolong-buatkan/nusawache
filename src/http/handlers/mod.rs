@@ -7,4 +7,6 @@ pub mod dashboard;
 pub mod ingest;
 pub mod landing;
 pub mod sandbox;
+pub mod social;
+pub mod tts;
 pub mod welcome;

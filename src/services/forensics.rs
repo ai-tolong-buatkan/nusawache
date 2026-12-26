@@ -48,6 +48,14 @@ pub struct TaxAnomalyItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StoreTaxShare {
+    pub store_name: String,
+    pub platform: String,
+    pub gross_idr: i64,
+    pub share_of_threshold_pct: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaxAuditReport {
     pub ytd_gross_idr: i64,
     pub threshold_idr: i64,
@@ -55,9 +63,12 @@ pub struct TaxAuditReport {
     pub remaining_quota_idr: i64,
     pub quota_status: String,
     pub affected_orders: usize,
+    pub wrong_dpp_orders: usize,
+    pub unreversed_return_orders: usize,
     pub pph22_reported_total_idr: i64,
     pub pph22_expected_total_idr: i64,
     pub over_deducted_diff_idr: i64,
+    pub store_shares: Vec<StoreTaxShare>,
     pub items: Vec<TaxAnomalyItem>,
 }
 
@@ -128,7 +139,10 @@ pub fn expected_payout_for_row(row: &SettlementRow, store_contract_fee_bps: i32,
     if row.order_status == "lost_parcel" {
         let claim_basis = valid_dpp - valid_admin;
         if row.actual_payout_idr < claim_basis - PAYOUT_GAP_THRESHOLD_IDR {
-            return (claim_basis, Some("Paket hilang ekspedisi belum dikompensasi asuransi".into()));
+            return (
+                claim_basis,
+                Some("Paket hilang ekspedisi belum dikompensasi asuransi".into()),
+            );
         }
     }
 
@@ -136,7 +150,10 @@ pub fn expected_payout_for_row(row: &SettlementRow, store_contract_fee_bps: i32,
         let valid_cod_fee = row.cod_return_fee_idr.min(18_000);
         let expected = -valid_cod_fee;
         if row.actual_payout_idr < expected - PAYOUT_GAP_THRESHOLD_IDR {
-            return (expected, Some("Ongkir retur COD dipotong ganda melebihi tarif standar".into()));
+            return (
+                expected,
+                Some("Ongkir retur COD dipotong ganda melebihi tarif standar".into()),
+            );
         }
         return (expected, None);
     }
@@ -178,18 +195,9 @@ pub fn expected_pph22_idr(valid_dpp_idr: i64, order_status: &str, user: &User) -
     (valid_dpp_idr.max(0) * 5) / 1_000
 }
 
-pub async fn run_payout_forensics(
-    user: &User,
-    persist_updates: bool,
-) -> laravel::Result<PayoutForensicsReport> {
-    let stores = Store::query()
-        .filter(Store::user_id.eq(user.id))
-        .get()
-        .await?;
-    let store_fee_map: HashMap<u64, i32> = stores
-        .iter()
-        .map(|s| (s.id, s.contract_fee_bps))
-        .collect();
+pub async fn run_payout_forensics(user: &User, persist_updates: bool) -> laravel::Result<PayoutForensicsReport> {
+    let stores = Store::query().filter(Store::user_id.eq(user.id)).get().await?;
+    let store_fee_map: HashMap<u64, i32> = stores.iter().map(|s| (s.id, s.contract_fee_bps)).collect();
 
     let rows = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(user.id))
@@ -245,11 +253,7 @@ pub async fn run_payout_forensics(
             let (evidence_label, evidence_hash) = if let Some(found) = ev {
                 evidence_linked_count += 1;
                 (
-                    format!(
-                        "{} · {}",
-                        found.description,
-                        short_hash(&found.sha256_hash)
-                    ),
+                    format!("{} · {}", found.description, short_hash(&found.sha256_hash)),
                     Some(found.sha256_hash.clone()),
                 )
             } else {
@@ -290,6 +294,7 @@ pub async fn run_payout_forensics(
 }
 
 pub async fn audit_pmk37_tax(user: &User) -> laravel::Result<TaxAuditReport> {
+    let stores = Store::query().filter(Store::user_id.eq(user.id)).get().await?;
     let rows = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(user.id))
         .get()
@@ -305,24 +310,57 @@ pub async fn audit_pmk37_tax(user: &User) -> laravel::Result<TaxAuditReport> {
         .map(|r| r.gross_amount_idr)
         .sum();
 
+    let mut store_gross_map: HashMap<u64, i64> = HashMap::new();
+    for r in rows.iter().filter(|r| r.order_status != "canceled") {
+        *store_gross_map.entry(r.store_id).or_insert(0) += r.gross_amount_idr;
+    }
+
+    let mut store_shares: Vec<StoreTaxShare> = stores
+        .iter()
+        .map(|s| {
+            let gross = store_gross_map.get(&s.id).copied().unwrap_or(0);
+            let share_pct = ((gross as f64 / PMK37_THRESHOLD_IDR as f64) * 1000.0).round() / 10.0;
+            StoreTaxShare {
+                store_name: s.name.clone(),
+                platform: s.platform.clone(),
+                gross_idr: gross,
+                share_of_threshold_pct: share_pct,
+            }
+        })
+        .collect();
+    store_shares.sort_by_key(|a| std::cmp::Reverse(a.gross_idr));
+
     let utilization_pct = ((ytd_gross_idr as f64 / PMK37_THRESHOLD_IDR as f64) * 1000.0).round() / 10.0;
     let remaining_quota_idr = (PMK37_THRESHOLD_IDR - ytd_gross_idr).max(0);
     let quota_status = if utilization_pct >= 95.0 {
         "kritis".into()
-    } else if utilization_pct >= 80.0 {
+    } else if utilization_pct >= 85.0 {
         "waspada".into()
     } else {
         "aman".into()
     };
 
     let mut items = Vec::new();
+    let mut seen_orders = std::collections::HashSet::new();
     let mut pph22_reported_total_idr = 0i64;
     let mut pph22_expected_total_idr = 0i64;
+    let mut wrong_dpp_orders = 0usize;
+    let mut unreversed_return_orders = 0usize;
 
     for bp in &bupot_rows {
+        seen_orders.insert(bp.order_code.trim().to_uppercase());
         pph22_reported_total_idr += bp.pph22_reported_idr;
         pph22_expected_total_idr += bp.pph22_expected_idr;
         if bp.pph22_diff_idr > 0 || bp.reported_dpp_idr != bp.valid_dpp_idr {
+            let note = bp
+                .issue_note
+                .clone()
+                .unwrap_or_else(|| "Voucher toko ikut dihitung ke dasar pajak PPh 22".into());
+            if note.to_lowercase().contains("retur") || bp.valid_dpp_idr == 0 {
+                unreversed_return_orders += 1;
+            } else {
+                wrong_dpp_orders += 1;
+            }
             items.push(TaxAnomalyItem {
                 order_code: bp.order_code.clone(),
                 platform: bp.platform.clone(),
@@ -333,10 +371,46 @@ pub async fn audit_pmk37_tax(user: &User) -> laravel::Result<TaxAuditReport> {
                 pph22_reported_idr: bp.pph22_reported_idr,
                 pph22_expected_idr: bp.pph22_expected_idr,
                 diff_idr: bp.pph22_diff_idr,
-                issue_note: bp
-                    .issue_note
-                    .clone()
-                    .unwrap_or_else(|| "Voucher toko ikut dihitung sebagai DPP".into()),
+                issue_note: note,
+            });
+        }
+    }
+
+    for row in &rows {
+        let key = row.order_code.trim().to_uppercase();
+        if seen_orders.contains(&key) || row.pph22_withheld_idr <= 0 {
+            continue;
+        }
+        let is_return_or_cancel = matches!(row.order_status.as_str(), "returned_cod" | "canceled");
+        let valid_dpp = if is_return_or_cancel {
+            0
+        } else {
+            (row.gross_amount_idr - row.seller_voucher_idr).max(0)
+        };
+        let expected = expected_pph22_idr(valid_dpp, &row.order_status, user);
+        pph22_reported_total_idr += row.pph22_withheld_idr;
+        pph22_expected_total_idr += expected;
+
+        if row.pph22_withheld_idr > expected {
+            let diff = row.pph22_withheld_idr - expected;
+            let issue_note = if is_return_or_cancel {
+                unreversed_return_orders += 1;
+                "Potongan PPh 22 pesanan retur atau batal belum dikembalikan".into()
+            } else {
+                wrong_dpp_orders += 1;
+                "Voucher toko ikut dipotong PPh 22 0,5%".into()
+            };
+            items.push(TaxAnomalyItem {
+                order_code: row.order_code.clone(),
+                platform: row.platform.clone(),
+                period_month: row.period_month.clone(),
+                bupot_number: format!("SETTLE-{}", row.id),
+                reported_dpp_idr: row.gross_amount_idr,
+                valid_dpp_idr: valid_dpp,
+                pph22_reported_idr: row.pph22_withheld_idr,
+                pph22_expected_idr: expected,
+                diff_idr: diff,
+                issue_note,
             });
         }
     }
@@ -350,18 +424,18 @@ pub async fn audit_pmk37_tax(user: &User) -> laravel::Result<TaxAuditReport> {
         remaining_quota_idr,
         quota_status,
         affected_orders: items.len(),
+        wrong_dpp_orders,
+        unreversed_return_orders,
         pph22_reported_total_idr,
         pph22_expected_total_idr,
         over_deducted_diff_idr,
+        store_shares,
         items,
     })
 }
 
 pub async fn detect_bleeding_skus(user: &User) -> laravel::Result<BleedingSkuReport> {
-    let sku_costs = SkuCost::query()
-        .filter(SkuCost::user_id.eq(user.id))
-        .get()
-        .await?;
+    let sku_costs = SkuCost::query().filter(SkuCost::user_id.eq(user.id)).get().await?;
     let rows = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(user.id))
         .get()
@@ -499,7 +573,7 @@ pub fn compute_cod_heatmap(rows: &[SettlementRow]) -> Vec<CodRegionStat> {
         entry.0 += 1;
         if row.order_status == "returned_cod" {
             entry.1 += 1;
-            entry.2 += row.cod_return_fee_idr;
+            entry.2 += row.cod_return_fee_idr + 4_000;
         }
     }
 
@@ -512,11 +586,17 @@ pub fn compute_cod_heatmap(rows: &[SettlementRow]) -> Vec<CodRegionStat> {
                 0.0
             };
             let (tone, recommendation) = if rate >= 9.0 {
-                ("urgent", "Rekomendasi: Batasi COD > Rp 250rb / verifikasi WA")
+                (
+                    "urgent",
+                    "Batasi COD di atas Rp 250 ribu atau minta konfirmasi WhatsApp",
+                )
             } else if rate >= 6.0 {
-                ("warning", "Pantau ongkir retur ekspedisi & konfirmasi alamat")
+                (
+                    "warning",
+                    "Pantau ongkir retur ekspedisi dan konfirmasi alamat penerima",
+                )
             } else {
-                ("healthy", "COD aman beroperasi penuh")
+                ("healthy", "COD berjalan normal tanpa pembatasan")
             };
             CodRegionStat {
                 province,
@@ -583,7 +663,7 @@ pub fn detect_tariff_drift(rows: &[SettlementRow]) -> Vec<TariffDriftAlert> {
                 diff_bps,
                 affected_skus,
                 message: format!(
-                    "Perubahan Tarif Terdeteksi: Biaya layanan {platform_name} naik +{:.1}% ({:.1}% -> {:.1}%) efektif Des 2026",
+                    "Biaya layanan {platform_name} naik +{:.1}% dari {:.1}% pada Nov 2026 menjadi {:.1}% pada Des 2026",
                     f64::from(diff_bps) / 100.0,
                     f64::from(prev_bps) / 100.0,
                     f64::from(curr_bps) / 100.0,

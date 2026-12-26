@@ -2,7 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::config::services::KawalCairIntegrations;
+use crate::config::services::NusawacheIntegrations;
 use crate::models::{ApprovalGate, Store, User};
 use crate::services::crypto::format_idr;
 
@@ -12,7 +12,7 @@ impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
         let app_cfg = laravel::config();
-        let integrations = app_cfg.section::<KawalCairIntegrations>();
+        let integrations = app_cfg.section::<NusawacheIntegrations>();
 
         let (pending_count, pending_preview, store_count) = if let Some(ref u) = user {
             let gates = ApprovalGate::query()
@@ -22,6 +22,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 .await?;
             let count = gates.len();
             let now = laravel::now();
+            let can_view_fin = u.can_view_financials();
             let preview: Vec<_> = gates
                 .into_iter()
                 .take(3)
@@ -35,7 +36,11 @@ impl inertia::Middleware for HandleInertiaRequests {
                         "id": g.id,
                         "gate_code": g.gate_code,
                         "title": g.title,
-                        "detail": format!("Dampak {}", format_idr(g.impact_idr)),
+                        "detail": if can_view_fin {
+                            format!("Nilai {}", format_idr(g.impact_idr))
+                        } else {
+                            "Akses nominal dibatasi".into()
+                        },
                         "sla": format!("{sla_hours}j lagi"),
                     })
                 })

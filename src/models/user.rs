@@ -1,3 +1,4 @@
+use laravel::auth::social::Provider;
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
@@ -8,12 +9,7 @@ pub const ROLE_FINANCE_ADMIN: &str = "finance_admin";
 pub const ROLE_WAREHOUSE_ADMIN: &str = "warehouse_admin";
 pub const ROLE_ACCOUNTANT: &str = "accountant";
 
-pub const VALID_ROLES: [&str; 4] = [
-    ROLE_OWNER,
-    ROLE_FINANCE_ADMIN,
-    ROLE_WAREHOUSE_ADMIN,
-    ROLE_ACCOUNTANT,
-];
+pub const VALID_ROLES: [&str; 4] = [ROLE_OWNER, ROLE_FINANCE_ADMIN, ROLE_WAREHOUSE_ADMIN, ROLE_ACCOUNTANT];
 
 #[model]
 #[derive(Authenticatable)]
@@ -23,9 +19,12 @@ pub struct User {
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
     #[serde(skip)]
-    pub password: PasswordHash,
+    pub password: Option<PasswordHash>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    pub provider: Option<Provider>,
+    pub provider_id: Option<String>,
+    pub avatar_url: Option<String>,
     #[default]
     pub role: String,
     #[default]
@@ -45,16 +44,20 @@ pub struct User {
 impl User {
     pub fn role_label(&self) -> &'static str {
         match self.role.as_str() {
-            ROLE_OWNER => "Owner · Akses Penuh",
+            ROLE_OWNER => "Pemilik Toko",
             ROLE_FINANCE_ADMIN => "Admin Keuangan",
             ROLE_WAREHOUSE_ADMIN => "Admin Gudang",
             ROLE_ACCOUNTANT => "Akuntan Eksternal",
-            _ => "Owner · Akses Penuh",
+            _ => "Pemilik Toko",
         }
     }
 
     pub fn is_owner(&self) -> bool {
         self.role == ROLE_OWNER
+    }
+
+    pub fn can_view_financials(&self) -> bool {
+        self.role != ROLE_WAREHOUSE_ADMIN
     }
 
     pub fn can_ingest_csv(&self) -> bool {
@@ -72,11 +75,12 @@ impl User {
         matches!(self.role.as_str(), ROLE_OWNER | ROLE_FINANCE_ADMIN)
     }
 
+    pub fn can_dispatch_alerts(&self) -> bool {
+        matches!(self.role.as_str(), ROLE_OWNER | ROLE_FINANCE_ADMIN)
+    }
+
     pub fn can_export_tax(&self) -> bool {
-        matches!(
-            self.role.as_str(),
-            ROLE_OWNER | ROLE_FINANCE_ADMIN | ROLE_ACCOUNTANT
-        )
+        matches!(self.role.as_str(), ROLE_OWNER | ROLE_FINANCE_ADMIN | ROLE_ACCOUNTANT)
     }
 
     pub fn can_approve_gate(&self, gate_code: &str, max_price_change_pct: f64) -> Result<(), &'static str> {
@@ -84,20 +88,24 @@ impl User {
             ROLE_OWNER => Ok(()),
             ROLE_FINANCE_ADMIN => {
                 if gate_code == "GATE_C" {
-                    return Err("Admin Keuangan tidak berwenang mengunci dokumen pajak PMK 37/2025 (Gerbang C khusus Owner).");
+                    return Err(
+                        "Admin Keuangan tidak punya izin mengunci dokumen pajak PMK 37/2025. Gerbang C khusus Pemilik Toko.",
+                    );
                 }
                 if gate_code == "GATE_B" && max_price_change_pct > 10.0 {
-                    return Err("Perubahan harga di atas 10% pada Gerbang B wajib disetujui langsung oleh Owner.");
+                    return Err(
+                        "Kenaikan harga di atas 10% pada Gerbang B harus disetujui langsung oleh Pemilik Toko.",
+                    );
                 }
                 Ok(())
             }
             ROLE_WAREHOUSE_ADMIN => {
-                Err("Admin Gudang hanya memiliki akses unggah bukti packing di Evidence Vault.")
+                Err("Admin Gudang hanya punya akses unggah foto timbangan dan resi di Brankas Bukti.")
             }
             ROLE_ACCOUNTANT => {
-                Err("Akuntan Eksternal hanya memiliki akses baca dan unduh dokumen pajak terkunci.")
+                Err("Akuntan Eksternal hanya punya akses baca dan unduh kertas kerja pajak yang sudah dikunci.")
             }
-            _ => Err("Peran pengguna tidak memiliki otorisasi untuk gerbang ini."),
+            _ => Err("Peran ini tidak punya izin untuk memproses gerbang persetujuan."),
         }
     }
 }

@@ -2,12 +2,35 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use serde_json::json;
 
-use crate::models::{ApprovalGate, DisputePack, SettlementRow, User};
+use crate::models::{ApprovalGate, DisputePack, EvidenceItem, SettlementRow, User};
 use crate::services::crypto::format_idr;
 use crate::services::forensics;
 
 #[laravel::auth::page(home)]
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let can_view_financials = user.can_view_financials();
+    let evidence_count = EvidenceItem::query()
+        .filter(EvidenceItem::user_id.eq(user.id))
+        .count()
+        .await?;
+
+    if !can_view_financials {
+        return Ok(inertia::render(
+            "Dashboard",
+            props! {
+                kpis => json!([]),
+                chartPaths => json!({ "all": "", "shopee": "", "tiktok": "", "tokopedia": "" }),
+                hitlQueue => json!([]),
+                taxProgress => serde_json::Value::Null,
+                totalOrders => 0usize,
+                decemberOrders => 0usize,
+                anomalyCount => 0usize,
+                canViewFinancials => false,
+                evidenceCount => evidence_count,
+            },
+        ));
+    }
+
     let payout_report = forensics::run_payout_forensics(&user, false).await?;
     let tax_report = forensics::audit_pmk37_tax(&user).await?;
     let sku_report = forensics::detect_bleeding_skus(&user).await?;
@@ -50,7 +73,7 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
                 "id": g.id,
                 "gate_code": g.gate_code,
                 "title": g.title,
-                "detail": format!("Dampak {}", format_idr(g.impact_idr)),
+                "detail": format!("Nilai {}", format_idr(g.impact_idr)),
                 "sla": format!("{sla_hours}j lagi"),
             })
         })
@@ -59,27 +82,27 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
     let kpis = json!([
         {
             "label": "Kas Terpulihkan",
-            "badge": if recovered_cash_idr > 0 { "Tereksekusi" } else { "Siap Klaim" },
+            "badge": if recovered_cash_idr > 0 { "Sudah disetujui" } else { "Siap diajukan" },
             "badgeTone": if recovered_cash_idr > 0 { "healthy" } else { "warning" },
             "value": format_idr(if recovered_cash_idr > 0 { recovered_cash_idr } else { payout_report.total_claim_idr }),
             "subtitle": if recovered_cash_idr > 0 {
-                format!("{} paket dokumen disetujui Owner", recovered_packs.len())
+                format!("{} berkas klaim sudah disetujui pemilik", recovered_packs.len())
             } else {
-                format!("Potensi klaim dari {} order selisih", payout_report.anomaly_count)
+                format!("Potensi klaim dari {} pesanan selisih", payout_report.anomaly_count)
             },
         },
         {
             "label": "Payout Tertahan",
-            "badge": format!("{} Order", payout_report.anomaly_count),
+            "badge": format!("{} pesanan", payout_report.anomaly_count),
             "badgeTone": if payout_report.anomaly_count > 0 { "urgent" } else { "healthy" },
             "value": format_idr(payout_report.total_claim_idr),
-            "subtitle": format!("{} order mendesak SLA < 48 jam", payout_report.urgent_count),
+            "subtitle": format!("{} pesanan mendesak sisa waktu di bawah 48 jam", payout_report.urgent_count),
         },
         {
             "label": "Kuota PMK 37/2025",
             "badge": match tax_report.quota_status.as_str() {
-                "kritis" => "Kritis",
-                "waspada" => "Waspada",
+                "kritis" => "Hampir penuh",
+                "waspada" => "Hampir batas",
                 _ => "Aman",
             },
             "badgeTone": match tax_report.quota_status.as_str() {
@@ -88,16 +111,33 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
                 _ => "healthy",
             },
             "value": format!("{:.1}%", tax_report.utilization_pct).replace('.', ","),
-            "subtitle": format!("{} dari batas bebas Rp 500 Jt", format_idr(tax_report.ytd_gross_idr)),
+            "subtitle": format!("{} dari batas bebas Rp 500 juta", format_idr(tax_report.ytd_gross_idr)),
         },
         {
-            "label": "SKU Margin Negatif",
-            "badge": if sku_report.bleeding_count > 0 { "Kritis" } else { "Sehat" },
+            "label": "SKU Merugi",
+            "badge": if sku_report.bleeding_count > 0 { "Perlu dicek" } else { "Sehat" },
             "badgeTone": if sku_report.bleeding_count > 0 { "urgent" } else { "healthy" },
             "value": format!("{} SKU", sku_report.bleeding_count),
-            "subtitle": format!("Potensi pulih {}/bln", format_idr(sku_report.potential_monthly_recovery_idr)),
+            "subtitle": format!("Potensi penghematan {}/bulan", format_idr(sku_report.potential_monthly_recovery_idr)),
         },
     ]);
+
+    let tax_progress = json!({
+        "ytdGrossFormatted": format_idr(tax_report.ytd_gross_idr),
+        "remainingFormatted": format_idr(tax_report.remaining_quota_idr),
+        "utilizationPct": tax_report.utilization_pct,
+        "quotaStatus": tax_report.quota_status,
+        "affectedOrders": tax_report.affected_orders,
+        "wrongDppOrders": tax_report.wrong_dpp_orders,
+        "unreversedReturnOrders": tax_report.unreversed_return_orders,
+        "overDeductedFormatted": format_idr(tax_report.over_deducted_diff_idr),
+        "stores": tax_report.store_shares.iter().map(|s| json!({
+            "storeName": s.store_name,
+            "platform": s.platform,
+            "grossFormatted": format_idr(s.gross_idr),
+            "sharePct": s.share_of_threshold_pct,
+        })).collect::<Vec<_>>(),
+    });
 
     let dec_count = rows.iter().filter(|r| r.period_month == "2026-12").count();
     let total_orders = rows.len();
@@ -108,9 +148,12 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
             kpis,
             chartPaths => chart_paths,
             hitlQueue => hitl_queue,
+            taxProgress => tax_progress,
             totalOrders => total_orders,
             decemberOrders => dec_count,
             anomalyCount => payout_report.anomaly_count,
+            canViewFinancials => true,
+            evidenceCount => evidence_count,
         },
     ))
 }

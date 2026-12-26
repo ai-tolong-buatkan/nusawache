@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::actions::agent_orchestrator;
-use crate::config::services::KawalCairIntegrations;
+use crate::config::services::NusawacheIntegrations;
 use crate::models::{AgentRun, AgentStep, User};
 use crate::services::crypto::short_hash;
 
@@ -24,7 +24,22 @@ fn default_true() -> bool {
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let app_cfg = laravel::config();
-    let cfg = app_cfg.section::<KawalCairIntegrations>();
+    let cfg = app_cfg.section::<NusawacheIntegrations>();
+    let can_view_fin = user.can_view_financials();
+
+    if !can_view_fin {
+        return Ok(inertia::render(
+            "Agent/Index",
+            props! {
+                latestRun => Option::<serde_json::Value>::None,
+                steps => Vec::<serde_json::Value>::new(),
+                aiEngineMode => cfg.engine_mode(),
+                canRunAgent => false,
+                canViewFinancials => false,
+            },
+        ));
+    }
+
     let latest_run = AgentRun::query()
         .filter(AgentRun::user_id.eq(user.id))
         .order_by(AgentRun::id.desc())
@@ -46,6 +61,8 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                     "tool_name": s.tool_name,
                     "status": s.status,
                     "summary": s.summary,
+                    "input_json": s.input_json,
+                    "output_json": s.output_json,
                     "latency_ms": s.latency_ms,
                     "time": s.created_at.to_string().chars().skip(11).take(8).collect::<String>(),
                 })
@@ -74,6 +91,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             steps => steps_prop,
             aiEngineMode => cfg.engine_mode(),
             canRunAgent => user.can_run_agent(),
+            canViewFinancials => true,
         },
     ))
 }
@@ -85,25 +103,29 @@ pub async fn store(
     if !user.can_run_agent() {
         return Err(laravel::abort_with(
             403,
-            "Hanya Owner atau Admin Keuangan yang dapat menjalankan orkestrasi Agen AI.",
+            "Hanya Pemilik Toko atau Admin Keuangan yang dapat menjalankan audit agen.",
         ));
     }
 
-    let run = agent_orchestrator::execute_audit_run(&user, &input.goal, input.lock_ledger_only).await?;
+    let run = agent_orchestrator::execute_audit_run(&user, &input.goal, true).await?;
     inertia::flash(
         "toast",
         format!(
-            "Audit agen {} selesai ({} order). Eksekusi dijeda di 3 Gerbang HITL.",
+            "Audit {} selesai memeriksa {} pesanan. Menunggu persetujuan Anda di 3 gerbang.",
             run.run_code, run.orders_audited
         ),
     )?;
     Ok(Redirect::back())
 }
 
-pub async fn stream(
-    Authenticated(user): Authenticated<User>,
-    Params(id): Params<u64>,
-) -> laravel::Result<Streamed> {
+pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Streamed> {
+    if !user.can_view_financials() {
+        return Err(laravel::abort_with(
+            403,
+            "Admin Gudang tidak memiliki akses ke jejak audit keuangan.",
+        ));
+    }
+
     let run = AgentRun::query()
         .filter(AgentRun::id.eq(id) & AgentRun::user_id.eq(user.id))
         .first_or_fail()
@@ -118,11 +140,15 @@ pub async fn stream(
         for step in steps {
             let payload = json!({
                 "event": "step",
+                "id": step.id,
                 "step_order": step.step_order,
                 "tool_name": step.tool_name,
                 "status": step.status,
                 "summary": step.summary,
+                "input_json": step.input_json,
+                "output_json": step.output_json,
                 "latency_ms": step.latency_ms,
+                "time": step.created_at.to_string().chars().skip(11).take(8).collect::<String>(),
             });
             sender.send(format!("data: {payload}\n\n")).await?;
         }

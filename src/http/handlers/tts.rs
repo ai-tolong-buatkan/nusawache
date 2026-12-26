@@ -1,0 +1,355 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use laravel::http::{File, client};
+use laravel::prelude::*;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+
+use crate::config::services::NusawacheIntegrations;
+
+const ALLOWED_VOICES: &[&str] = &["Kore", "Aoede", "Charon", "Puck"];
+// Try cheapest/fastest model across primary + backup keys first, then step up to next TTS tier.
+const TTS_MODELS: &[&str] = &[
+    "gemini-3.8-flash-lite-tts",
+    "gemini-3.8-flash-tts",
+    "gemini-3.1-flash-tts-preview",
+    "gemini-2.5-flash-preview-tts",
+];
+const MAX_TEXT_CHARS: usize = 600;
+const MIN_COOLDOWN_SECS: u64 = 60;
+const DEFAULT_429_COOLDOWN_SECS: u64 = 900;
+const MAX_COOLDOWN_SECS: u64 = 3600;
+
+type SlotKey = (usize, &'static str);
+
+static SLOT_COOLDOWNS: OnceLock<Mutex<HashMap<SlotKey, Instant>>> = OnceLock::new();
+
+fn cooldown_map() -> &'static Mutex<HashMap<SlotKey, Instant>> {
+    SLOT_COOLDOWNS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn is_slot_in_cooldown(key_idx: usize, model: &'static str) -> bool {
+    let Ok(mut map) = cooldown_map().lock() else {
+        return false;
+    };
+    if let Some(until) = map.get(&(key_idx, model)).copied() {
+        if Instant::now() < until {
+            return true;
+        }
+        map.remove(&(key_idx, model));
+    }
+    false
+}
+
+fn set_slot_cooldown(key_idx: usize, model: &'static str, secs: u64) {
+    let Ok(mut map) = cooldown_map().lock() else {
+        return;
+    };
+    map.insert((key_idx, model), Instant::now() + Duration::from_secs(secs));
+}
+
+fn set_key_cooldown_all_models(key_idx: usize, secs: u64) {
+    let Ok(mut map) = cooldown_map().lock() else {
+        return;
+    };
+    let until = Instant::now() + Duration::from_secs(secs);
+    for model in TTS_MODELS {
+        map.insert((key_idx, model), until);
+    }
+}
+
+fn parse_retry_delay_secs(body_text: &str) -> u64 {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(body_text) else {
+        return DEFAULT_429_COOLDOWN_SECS;
+    };
+    let Some(details) = val["error"]["details"].as_array() else {
+        return DEFAULT_429_COOLDOWN_SECS;
+    };
+    for detail in details {
+        if let Some(delay_str) = detail["retryDelay"].as_str()
+            && let Some(num) = delay_str.trim().strip_suffix('s')
+            && let Ok(secs) = num.parse::<f64>()
+            && secs.is_finite()
+            && secs > 0.0
+        {
+            return (secs.ceil() as u64).clamp(MIN_COOLDOWN_SECS, MAX_COOLDOWN_SECS);
+        }
+    }
+    DEFAULT_429_COOLDOWN_SECS
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct TtsInput {
+    #[validate(required, min_length(1), max_length(600))]
+    pub text: String,
+    pub lang: Option<String>,
+    pub voice: Option<String>,
+}
+
+fn normalize_lang(raw: Option<&str>) -> &'static str {
+    let base = raw
+        .unwrap_or("id")
+        .trim()
+        .to_lowercase()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("id")
+        .to_string();
+
+    match base.as_str() {
+        "en" => "en",
+        "zh" => "zh",
+        "hi" => "hi",
+        "es" => "es",
+        "fr" => "fr",
+        "ar" => "ar",
+        "pt" => "pt",
+        _ => "id",
+    }
+}
+
+fn normalize_voice(raw: Option<&str>) -> &'static str {
+    let candidate = raw.unwrap_or("Kore").trim();
+    ALLOWED_VOICES
+        .iter()
+        .copied()
+        .find(|v| v.eq_ignore_ascii_case(candidate))
+        .unwrap_or("Kore")
+}
+
+// Model name and key index are excluded so cached audio is reused across all keys and tiers.
+fn cache_key(lang: &str, voice: &str, text: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"nw-tts-v3|");
+    hasher.update(lang.as_bytes());
+    hasher.update(b"|");
+    hasher.update(voice.as_bytes());
+    hasher.update(b"|");
+    hasher.update(text.as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+fn decode_base64(input: &str) -> Option<Vec<u8>> {
+    fn val(b: u8) -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' | b'-' => Some(62),
+            b'/' | b'_' => Some(63),
+            _ => None,
+        }
+    }
+
+    let cleaned: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace() && *b != b'=')
+        .collect();
+    if cleaned.is_empty() {
+        return None;
+    }
+
+    let mut out = Vec::with_capacity((cleaned.len() * 3) / 4);
+    let (chunks, rem) = cleaned.as_chunks::<4>();
+    for c in chunks {
+        let a = val(c[0])?;
+        let b = val(c[1])?;
+        let cc = val(c[2])?;
+        let d = val(c[3])?;
+        out.push((a << 2) | (b >> 4));
+        out.push((b << 4) | (cc >> 2));
+        out.push((cc << 6) | d);
+    }
+
+    match rem.len() {
+        0 => {}
+        2 => {
+            let a = val(rem[0])?;
+            let b = val(rem[1])?;
+            out.push((a << 2) | (b >> 4));
+        }
+        3 => {
+            let a = val(rem[0])?;
+            let b = val(rem[1])?;
+            let cc = val(rem[2])?;
+            out.push((a << 2) | (b >> 4));
+            out.push((b << 4) | (cc >> 2));
+        }
+        _ => return None,
+    }
+
+    Some(out)
+}
+
+fn ensure_wav_bytes(bytes: Vec<u8>, mime_type: &str) -> Vec<u8> {
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WAVE" {
+        return bytes;
+    }
+    if !mime_type.to_ascii_lowercase().contains("l16") && !mime_type.to_ascii_lowercase().contains("pcm") {
+        return bytes;
+    }
+
+    let sample_rate: u32 = mime_type
+        .split(';')
+        .find_map(|part| {
+            let kv = part.trim().strip_prefix("rate=")?;
+            kv.parse::<u32>().ok()
+        })
+        .unwrap_or(24_000);
+
+    let data_len = bytes.len() as u32;
+    let byte_rate = sample_rate * 2;
+    let mut wav = Vec::with_capacity(44 + bytes.len());
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+    wav.extend_from_slice(b"WAVE");
+    wav.extend_from_slice(b"fmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&sample_rate.to_le_bytes());
+    wav.extend_from_slice(&byte_rate.to_le_bytes());
+    wav.extend_from_slice(&2u16.to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data_len.to_le_bytes());
+    wav.extend_from_slice(&bytes);
+    wav
+}
+
+pub async fn synthesize(Valid(payload): Valid<TtsInput>) -> laravel::Result<File> {
+    let text = payload.text.trim();
+    let char_count = text.chars().count();
+    if char_count == 0 || char_count > MAX_TEXT_CHARS {
+        return Err(laravel::abort_with(422, "Teks pembaca suara harus 1 sampai 600 karakter."));
+    }
+
+    let lang = normalize_lang(payload.lang.as_deref());
+    let voice = normalize_voice(payload.voice.as_deref());
+
+    let cache_dir = PathBuf::from("storage/app/nusawache/tts");
+    let hash = cache_key(lang, voice, text);
+    let cache_path = cache_dir.join(format!("{hash}.wav"));
+
+    if tokio::fs::metadata(&cache_path)
+        .await
+        .is_ok_and(|meta| meta.len() > 44)
+    {
+        return Ok(File::new(cache_path).content_type("audio/wav"));
+    }
+
+    let app_cfg = laravel::config();
+    let cfg = app_cfg.section::<NusawacheIntegrations>();
+    let key_pool = cfg.gemini_key_pool();
+    if key_pool.is_empty() {
+        return Err(laravel::abort_with(503, "Layanan suara belum tersedia."));
+    }
+
+    // Send only the target text verbatim because Gemini TTS speaks every word in parts[0].text.
+    let body = json!({
+        "contents": [{ "parts": [{ "text": text }] }],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": voice
+                    }
+                }
+            }
+        }
+    });
+
+    for model in TTS_MODELS {
+        for (key_idx, api_key) in key_pool.iter().enumerate() {
+            if is_slot_in_cooldown(key_idx, model) {
+                continue;
+            }
+
+            let url = format!(
+                "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+            );
+            let resp = match client::post(&url).redact_url().json(body.clone()).await {
+                Ok(r) if r.successful() => r,
+                Ok(r) => {
+                    let status = r.status().as_u16();
+                    let key_slot = key_idx + 1;
+                    if status == 429 {
+                        let body_text = r.text();
+                        let wait_secs = parse_retry_delay_secs(&body_text);
+                        set_slot_cooldown(key_idx, model, wait_secs);
+                        tracing::warn!(
+                            model,
+                            key_slot,
+                            status,
+                            cooldown_secs = wait_secs,
+                            "Gemini TTS quota hit; rotating to next key/model"
+                        );
+                    } else if status == 401 || status == 403 {
+                        set_key_cooldown_all_models(key_idx, MAX_COOLDOWN_SECS);
+                        tracing::warn!(
+                            model,
+                            key_slot,
+                            status,
+                            "Gemini TTS key rejected; cooling down key across all models"
+                        );
+                    } else if status == 404 {
+                        set_slot_cooldown(key_idx, model, MAX_COOLDOWN_SECS);
+                        tracing::warn!(model, key_slot, status, "Gemini TTS model unavailable on key");
+                    } else if status >= 500 {
+                        set_slot_cooldown(key_idx, model, 30);
+                        tracing::warn!(model, key_slot, status, "Gemini TTS upstream 5xx");
+                    } else {
+                        tracing::warn!(model, key_slot, status, "Gemini TTS upstream HTTP error");
+                    }
+                    continue;
+                }
+                Err(err) => {
+                    tracing::warn!(model, key_slot = key_idx + 1, error = %err, "Gemini TTS upstream request failed");
+                    continue;
+                }
+            };
+
+            let parsed: serde_json::Value = match resp.json() {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+
+            let inline = &parsed["candidates"][0]["content"]["parts"][0]["inlineData"];
+            let Some(b64) = inline["data"].as_str() else {
+                continue;
+            };
+            let mime = inline["mimeType"].as_str().unwrap_or("audio/wav");
+            let Some(raw_bytes) = decode_base64(b64) else {
+                continue;
+            };
+
+            let wav_bytes = ensure_wav_bytes(raw_bytes, mime);
+            if wav_bytes.len() <= 44 {
+                continue;
+            }
+
+            if let Err(err) = tokio::fs::create_dir_all(&cache_dir).await {
+                tracing::warn!(error = %err, "Could not create TTS cache directory");
+            } else {
+                let tmp_path = cache_dir.join(format!("{hash}.tmp"));
+                if tokio::fs::write(&tmp_path, &wav_bytes).await.is_ok() {
+                    let _ = tokio::fs::rename(&tmp_path, &cache_path).await;
+                }
+            }
+
+            if tokio::fs::metadata(&cache_path)
+                .await
+                .is_ok_and(|meta| meta.len() > 44)
+            {
+                return Ok(File::new(cache_path).content_type("audio/wav"));
+            }
+        }
+    }
+
+    Err(laravel::abort_with(503, "Layanan suara sedang tidak tersedia."))
+}

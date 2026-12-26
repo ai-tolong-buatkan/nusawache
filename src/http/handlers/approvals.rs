@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::actions::agent_orchestrator::{self, GateDecisionInput};
 use crate::models::{ApprovalGate, DisputePack, User};
+use crate::services::forensics;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -17,6 +18,19 @@ pub struct DecideGateInput {
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    if !user.can_view_financials() {
+        return Ok(inertia::render(
+            "Approvals/Index",
+            props! {
+                gates => Vec::<Value>::new(),
+                packs => Vec::<Value>::new(),
+                taxSummary => Value::Null,
+                userRole => user.role,
+                canViewFinancials => false,
+            },
+        ));
+    }
+
     let mut gates = Vec::new();
     for code in ["GATE_A", "GATE_B", "GATE_C"] {
         if let Some(g) = ApprovalGate::query()
@@ -39,10 +53,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                 .unwrap_or(12)
                 .max(1);
             let proposed: Value = serde_json::from_str(&g.proposed_json).unwrap_or_else(|_| json!({}));
-            let edited: Option<Value> = g
-                .edited_json
-                .as_deref()
-                .and_then(|s| serde_json::from_str(s).ok());
+            let edited: Option<Value> = g.edited_json.as_deref().and_then(|s| serde_json::from_str(s).ok());
             let allowed = user.can_approve_gate(&g.gate_code, 0.0);
             json!({
                 "id": g.id,
@@ -83,12 +94,28 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         })
         .collect();
 
+    let tax_report = forensics::audit_pmk37_tax(&user).await?;
+    let tax_summary = json!({
+        "ytdGrossIdr": tax_report.ytd_gross_idr,
+        "thresholdIdr": tax_report.threshold_idr,
+        "utilizationPct": tax_report.utilization_pct,
+        "remainingQuotaIdr": tax_report.remaining_quota_idr,
+        "quotaStatus": tax_report.quota_status,
+        "wrongDppOrders": tax_report.wrong_dpp_orders,
+        "unreversedReturnOrders": tax_report.unreversed_return_orders,
+        "reportedPph22Idr": tax_report.pph22_reported_total_idr,
+        "expectedPph22Idr": tax_report.pph22_expected_total_idr,
+        "overDeductedDiffIdr": tax_report.over_deducted_diff_idr,
+    });
+
     Ok(inertia::render(
         "Approvals/Index",
         props! {
             gates => gate_props,
             packs => pack_props,
+            taxSummary => tax_summary,
             userRole => user.role,
+            canViewFinancials => true,
         },
     ))
 }
@@ -120,7 +147,7 @@ pub async fn decide(
         inertia::flash(
             "toast",
             format!(
-                "Gerbang {} ditolak & agen berhasil menjalankan Adaptive Re-Planning.",
+                "Usulan {} ditolak dan dihitung ulang sesuai catatan Anda.",
                 updated.gate_code
             ),
         )?;
@@ -128,7 +155,7 @@ pub async fn decide(
         inertia::flash(
             "toast",
             format!(
-                "Gerbang {} disetujui! {} berkas keluaran telah diterbitkan & dicatat di Audit Trail.",
+                "{} disetujui. {} dokumen telah dibuat dan tercatat di Riwayat Audit.",
                 updated.gate_code,
                 packs.len()
             ),

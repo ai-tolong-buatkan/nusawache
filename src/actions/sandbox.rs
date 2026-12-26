@@ -4,8 +4,7 @@ use serde_json::json;
 
 use crate::actions::agent_orchestrator;
 use crate::models::{
-    AgentRun, ApprovalGate, AuditLog, DisputePack, EvidenceItem, SettlementRow, SkuCost, Store,
-    TaxBupotRow, User,
+    AgentRun, ApprovalGate, AuditLog, DisputePack, EvidenceItem, SettlementRow, SkuCost, Store, TaxBupotRow, User,
 };
 use crate::services::audit;
 use crate::services::crypto::sha256_hex;
@@ -57,12 +56,60 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
 
     // 2. Seed 6 SKUs (3 bleeding + 3 healthy)
     let skus = [
-        ("Kamis-Batik-M", "Kamis Batik Modern Lengan Panjang", "Fesyen Muslim", 129_000i64, 96_000i64, 4_000i64, 1000i32),
-        ("Tunik-Linen-Cream", "Tunik Linen Premium Cream", "Fesyen Muslim", 158_000, 118_000, 4_500, 1000),
-        ("Rok-Plisket-Navy", "Rok Plisket Mayung Navy", "Bawahan", 89_000, 64_000, 3_500, 1000),
-        ("Outer-Tenun-Sage", "Outer Tenun Nusantara Sage", "Outerwear", 215_000, 128_000, 5_000, 1200),
-        ("Pashmina-Ceruty-Bundle", "Pashmina Ceruty Bundle 3pcs", "Hijab", 125_000, 70_000, 3_000, 1200),
-        ("Kemeja-Linen-Putih", "Kemeja Linen Oversize Putih", "Atasan", 175_000, 98_000, 4_000, 1200),
+        (
+            "Kamis-Batik-M",
+            "Kamis Batik Modern Lengan Panjang",
+            "Fesyen Muslim",
+            129_000i64,
+            96_000i64,
+            4_000i64,
+            1000i32,
+        ),
+        (
+            "Tunik-Linen-Cream",
+            "Tunik Linen Premium Cream",
+            "Fesyen Muslim",
+            158_000,
+            118_000,
+            4_500,
+            1000,
+        ),
+        (
+            "Rok-Plisket-Navy",
+            "Rok Plisket Mayung Navy",
+            "Bawahan",
+            89_000,
+            64_000,
+            3_500,
+            1000,
+        ),
+        (
+            "Outer-Tenun-Sage",
+            "Outer Tenun Nusantara Sage",
+            "Outerwear",
+            215_000,
+            128_000,
+            5_000,
+            1200,
+        ),
+        (
+            "Pashmina-Ceruty-Bundle",
+            "Pashmina Ceruty Bundle 3pcs",
+            "Hijab",
+            125_000,
+            70_000,
+            3_000,
+            1200,
+        ),
+        (
+            "Kemeja-Linen-Putih",
+            "Kemeja Linen Oversize Putih",
+            "Atasan",
+            175_000,
+            98_000,
+            4_000,
+            1200,
+        ),
     ];
 
     for (code, name, cat, price, hpp, pkg, target_bps) in skus {
@@ -120,7 +167,13 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
 
         let sku_idx = i % skus.len();
         let (sku_code, _, _, unit_price, _, _, _) = skus[sku_idx];
-        let qty = if i % 5 == 0 { 8 } else if i % 3 == 0 { 7 } else { 6 };
+        let qty = if i % 5 == 0 {
+            8
+        } else if i % 3 == 0 {
+            7
+        } else {
+            6
+        };
         let gross = unit_price * qty;
 
         let region = region_pool[(i * 7 + 3) % region_pool.len()];
@@ -136,9 +189,10 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
         let is_anomaly = (60..74).contains(&i);
         let is_lost_parcel = i == 66 || i == 71;
 
+        let is_unreversed_return_tax = (138..142).contains(&i);
         let order_status = if i == 60 {
             "completed"
-        } else if i == 61 {
+        } else if i == 61 || is_unreversed_return_tax {
             "returned_cod"
         } else if i == 62 {
             "completed"
@@ -164,7 +218,11 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
 
         let mut admin_fee = (gross * base_admin_bps) / 10_000;
         let mut service_fee = (gross * service_bps) / 10_000;
-        let affiliate_fee = if sku_idx <= 2 { (gross * 1100) / 10_000 } else { (gross * 400) / 10_000 };
+        let affiliate_fee = if sku_idx <= 2 {
+            (gross * 1100) / 10_000
+        } else {
+            (gross * 400) / 10_000
+        };
         let ad_cost = if sku_idx <= 2 { 16_000 * qty } else { 4_000 * qty };
         let mut cod_return_fee = if order_status == "returned_cod" { 18_000 } else { 0 };
         let mut pph22_withheld = 0i64;
@@ -243,7 +301,26 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
                 pph22_reported_idr: pph22_reported,
                 pph22_expected_idr: pph22_expected,
                 pph22_diff_idr: (pph22_reported - pph22_expected).max(0),
-                issue_note: Some("Voucher toko ikut dihitung ke DPP PPh 22 0,5%".to_string()),
+                issue_note: Some("Voucher toko ikut dihitung ke dasar pajak PPh 22 0,5%".to_string()),
+            }));
+        } else if is_unreversed_return_tax {
+            let pph22_reported = (gross * 5) / 1_000;
+            pph22_withheld = pph22_reported;
+            actual_payout -= pph22_reported;
+
+            bupot_batch.push(row!(TaxBupotRow {
+                user_id: user.id,
+                store_id: store.id,
+                platform,
+                period_month,
+                bupot_number: format!("BP22-RET-{:03}", i),
+                order_code: order_code.clone(),
+                reported_dpp_idr: gross,
+                valid_dpp_idr: 0,
+                pph22_reported_idr: pph22_reported,
+                pph22_expected_idr: 0,
+                pph22_diff_idr: pph22_reported,
+                issue_note: Some("Potongan PPh 22 pesanan retur COD belum dikembalikan".to_string()),
             }));
         }
 
@@ -328,20 +405,20 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
     audit::record(
         user.id,
         "SYSTEM",
-        "Nusawache Sandbox Seeder",
+        "Sandbox Nusawache",
         "ingest",
-        "SEED_SANDBOX · 450 order lintas Shopee, TikTok Shop & Tokopedia dimuat",
+        "Muat data Sandbox: 450 pesanan dari Shopee, TikTok Shop, dan Tokopedia",
         "SANDBOX-450",
         &json!({ "orders": 450, "stores": 3, "skus": 6, "evidences": 3 }),
-        "Siap Audit",
+        "Siap diaudit",
     )
     .await?;
 
-    // 5. Run initial forensic audit so all 3 HITL gates & Agent Trace are immediately live
+    // Initial sandbox seed skips live LLM calls so sandbox entry stays instantaneous and saves API quota...
     let _ = agent_orchestrator::execute_audit_run(
         user,
-        "Periksa 450 order Shopee, TikTok Shop, dan Tokopedia periode 1–24 Des 2026. Tandai selisih fee > Rp 500, cek PMK 37/2025, dan jeda di 3 Gerbang HITL.",
-        true,
+        "Periksa 450 pesanan Shopee, TikTok Shop, dan Tokopedia periode 1 sampai 24 Des 2026. Tandai selisih potongan di atas Rp 500, cek pajak PMK 37/2025, dan berhenti di 3 gerbang persetujuan.",
+        false,
     )
     .await?;
 
@@ -357,14 +434,8 @@ async fn clear_user_data(user_id: u64) -> laravel::Result<()> {
         .filter(ApprovalGate::user_id.eq(user_id))
         .delete()
         .await?;
-    AgentRun::query()
-        .filter(AgentRun::user_id.eq(user_id))
-        .delete()
-        .await?;
-    AuditLog::query()
-        .filter(AuditLog::user_id.eq(user_id))
-        .delete()
-        .await?;
+    AgentRun::query().filter(AgentRun::user_id.eq(user_id)).delete().await?;
+    AuditLog::query().filter(AuditLog::user_id.eq(user_id)).delete().await?;
     EvidenceItem::query()
         .filter(EvidenceItem::user_id.eq(user_id))
         .delete()
@@ -377,13 +448,7 @@ async fn clear_user_data(user_id: u64) -> laravel::Result<()> {
         .filter(SettlementRow::user_id.eq(user_id))
         .delete()
         .await?;
-    SkuCost::query()
-        .filter(SkuCost::user_id.eq(user_id))
-        .delete()
-        .await?;
-    Store::query()
-        .filter(Store::user_id.eq(user_id))
-        .delete()
-        .await?;
+    SkuCost::query().filter(SkuCost::user_id.eq(user_id)).delete().await?;
+    Store::query().filter(Store::user_id.eq(user_id)).delete().await?;
     Ok(())
 }

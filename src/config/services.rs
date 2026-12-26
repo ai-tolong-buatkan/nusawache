@@ -7,30 +7,57 @@ pub struct Sentry {
 }
 
 #[derive(Debug, Clone, Section)]
-pub struct KawalCairIntegrations {
+pub struct NusawacheIntegrations {
     #[env("GEMINI_API_KEY")]
     pub gemini_api_key: Option<String>,
+    #[env("GEMINI_API_KEYS")]
+    pub gemini_api_keys: Option<String>,
     #[env("GEMINI_MODEL")]
     pub gemini_model: Option<String>,
+    #[env("GEMINI_CHEAPEST_MODEL")]
+    pub gemini_cheapest_model: Option<String>,
+    #[env("GEMINI_SMARTEST_MODEL")]
+    pub gemini_smartest_model: Option<String>,
     #[env("TELEGRAM_BOT_TOKEN")]
     pub telegram_bot_token: Option<String>,
     #[env("TELEGRAM_CHAT_ID")]
     pub telegram_chat_id: Option<String>,
     #[env("RESEND_API_KEY")]
     pub resend_api_key: Option<String>,
-    #[env("KAWALCAIR_ALERT_EMAIL")]
+    #[env("NUSAWACHE_ALERT_EMAIL")]
     pub alert_email: Option<String>,
     #[env("MAIL_FROM_ADDRESS")]
     pub mail_from_address: Option<String>,
-    #[env("KAWALCAIR_WEBHOOK_URL")]
+    #[env("NUSAWACHE_WEBHOOK_URL")]
     pub webhook_url: Option<String>,
+    #[env("GOOGLE_CLIENT_ID")]
+    pub google_client_id: Option<String>,
+    #[env("GOOGLE_CLIENT_SECRET")]
+    pub google_client_secret: Option<String>,
+    #[env("GOOGLE_REDIRECT_URI")]
+    pub google_redirect_uri: Option<String>,
 }
 
-impl KawalCairIntegrations {
+impl NusawacheIntegrations {
+    /// Returns primary GEMINI_API_KEY followed by deduplicated backup keys from GEMINI_API_KEYS.
+    pub fn gemini_key_pool(&self) -> Vec<String> {
+        let mut keys = Vec::new();
+        if let Some(primary) = self.gemini_api_key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
+            keys.push(primary.to_string());
+        }
+        if let Some(backups) = self.gemini_api_keys.as_deref() {
+            for raw in backups.split([',', ';', '\n']) {
+                let candidate = raw.trim();
+                if !candidate.is_empty() && !keys.iter().any(|existing| existing == candidate) {
+                    keys.push(candidate.to_string());
+                }
+            }
+        }
+        keys
+    }
+
     pub fn has_gemini_key(&self) -> bool {
-        self.gemini_api_key
-            .as_deref()
-            .is_some_and(|key| !key.trim().is_empty())
+        !self.gemini_key_pool().is_empty()
     }
 
     pub fn engine_mode(&self) -> &'static str {
@@ -45,31 +72,45 @@ impl KawalCairIntegrations {
         self.gemini_model
             .as_deref()
             .filter(|m| !m.trim().is_empty())
-            .unwrap_or("gemini-2.5-flash")
+            .unwrap_or("gemini-3.5-flash-lite")
+    }
+
+    pub fn fallback_models(&self) -> Vec<String> {
+        let mut models = Vec::new();
+        for candidate in [
+            Some(self.model_name()),
+            self.gemini_cheapest_model.as_deref(),
+            Some("gemini-3.1-flash-lite"),
+            self.gemini_smartest_model.as_deref(),
+            Some("gemini-3-flash-preview"),
+        ] {
+            if let Some(m) = candidate.map(str::trim).filter(|m| !m.is_empty())
+                && !models.iter().any(|existing: &String| existing == m)
+            {
+                models.push(m.to_string());
+            }
+        }
+        models
     }
 
     pub fn has_telegram(&self) -> bool {
-        self.telegram_bot_token
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
-            && self
-                .telegram_chat_id
-                .as_deref()
-                .is_some_and(|v| !v.trim().is_empty())
+        self.telegram_bot_token.as_deref().is_some_and(|v| !v.trim().is_empty())
+            && self.telegram_chat_id.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 
     pub fn has_webhook(&self) -> bool {
-        self.webhook_url
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
+        self.webhook_url.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 
     pub fn has_resend(&self) -> bool {
-        self.resend_api_key
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
+        self.resend_api_key.as_deref().is_some_and(|v| !v.trim().is_empty())
+            && self.alert_email.as_deref().is_some_and(|v| !v.trim().is_empty())
+    }
+
+    pub fn has_google_oauth(&self) -> bool {
+        self.google_client_id.as_deref().is_some_and(|v| !v.trim().is_empty())
             && self
-                .alert_email
+                .google_client_secret
                 .as_deref()
                 .is_some_and(|v| !v.trim().is_empty())
     }

@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::head::Head;
 use laravel::prelude::*;
 
-use crate::http::handlers::{agent, analytics, approvals, audit, auth, dashboard, ingest, landing, sandbox};
+use crate::http::handlers::{agent, analytics, approvals, audit, auth, dashboard, ingest, landing, sandbox, social};
 
 pub fn routes(route: &mut Router) {
     route
@@ -33,6 +33,8 @@ pub fn routes(route: &mut Router) {
             .get("/register", auth::show_register)
             .with_head(Head::new().exact_title("Daftar Entitas UMKM · Nusawache"));
         route.post("/register", auth::register);
+        route.get("/auth/{provider}/redirect", social::redirect);
+        route.get("/auth/{provider}/callback", social::callback);
     });
 
     route.middleware(Authenticate).group(|route| {
@@ -46,10 +48,13 @@ pub fn routes(route: &mut Router) {
 
         route
             .get("/ingest", ingest::index)
-            .with_head(Head::new().exact_title("Impor & Evidence Vault · Nusawache"));
+            .with_head(Head::new().exact_title("Impor Data & Brankas Bukti · Nusawache"));
         route.post("/ingest/csv", ingest::store_csv);
+        route.post("/ingest/bupot", ingest::store_bupot);
+        route.post("/ingest/skus", ingest::store_sku);
         route.post("/ingest/evidence", ingest::store_evidence);
         route.get("/ingest/evidence/{id}/file", ingest::show_evidence_file);
+        route.get("/ingest/samples/{kind}", ingest::download_sample);
 
         route
             .get("/agent", agent::index)

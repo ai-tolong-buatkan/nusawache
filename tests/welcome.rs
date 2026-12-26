@@ -15,11 +15,7 @@ async fn public_pages_render_expected_inertia_components(app: Application) {
     ];
 
     for (path, component) in routes {
-        app.get(path)
-            .await
-            .assert_ok()
-            .assert_inertia()
-            .component(component);
+        app.get(path).await.assert_ok().assert_inertia().component(component);
     }
 }
 

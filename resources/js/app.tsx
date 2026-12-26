@@ -1,5 +1,13 @@
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
 import '../css/app.css';
+import './i18n';
 import { createInertiaApp, router } from '@inertiajs/react';
+import { createRoot } from 'react-dom/client';
+
+import { AccessibilityWidget } from './components/AccessibilityWidget';
+import { SplashScreen, shouldShowSplash } from './components/SplashScreen';
+import { installGlobalFormExaggeration } from './lib/formExaggerate';
 
 const PUBLIC_NAV_ORDER = ['/', '/features', '/about', '/blog', '/contact', '/login', '/register'] as const;
 
@@ -20,7 +28,13 @@ function getNavIndex(pathname: string): number {
 }
 
 function prefersReducedMotion(): boolean {
-    return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof window === 'undefined') {
+        return false;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return true;
+    }
+    return typeof document !== 'undefined' && document.documentElement.getAttribute('data-a11y-motion') === 'paused';
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -148,6 +162,38 @@ void createInertiaApp({
         color: '#ACBD5E',
     },
 });
+
+if (typeof document !== 'undefined') {
+    installGlobalFormExaggeration();
+
+    const existingRoot = document.getElementById('nw-a11y-root');
+    const a11yContainer = existingRoot ?? document.createElement('div');
+    if (!existingRoot) {
+        a11yContainer.id = 'nw-a11y-root';
+        a11yContainer.setAttribute('data-nw-a11y-ui', 'true');
+        document.body.appendChild(a11yContainer);
+    }
+    createRoot(a11yContainer).render(<AccessibilityWidget />);
+
+    if (shouldShowSplash()) {
+        const splashContainer = document.createElement('div');
+        splashContainer.id = 'nw-splash-root';
+        splashContainer.setAttribute('data-nw-a11y-ui', 'true');
+        document.body.appendChild(splashContainer);
+
+        const splashRoot = createRoot(splashContainer);
+        let unmounted = false;
+        const handleSplashDone = () => {
+            if (unmounted) {
+                return;
+            }
+            unmounted = true;
+            splashRoot.unmount();
+            splashContainer.remove();
+        };
+        splashRoot.render(<SplashScreen onDone={handleSplashDone} />);
+    }
+}
 
 if (import.meta.env.DEV && typeof document !== 'undefined') {
     document.addEventListener('laravel:restarted', (event) => {

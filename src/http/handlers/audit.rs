@@ -11,6 +11,20 @@ use crate::services::forensics;
 use crate::services::webhook;
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let can_view_fin = user.can_view_financials();
+    if !can_view_fin {
+        return Ok(inertia::render(
+            "Audit/Index",
+            props! {
+                packs => Vec::<serde_json::Value>::new(),
+                logs => Vec::<serde_json::Value>::new(),
+                canExportTax => false,
+                canDispatchAlerts => false,
+                canViewFinancials => false,
+            },
+        ));
+    }
+
     let packs = DisputePack::query()
         .filter(DisputePack::user_id.eq(user.id))
         .order_by(DisputePack::id.desc())
@@ -27,10 +41,15 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .iter()
         .map(|p| {
             let category = match p.pack_type.as_str() {
-                "dispute_pdf" => "Sanggahan Fee",
-                "coretax_csv" => "PMK 37/2025 CSV",
-                "pmk37_letter_pdf" => "PMK 37/2025 PDF",
-                _ => "Koreksi Harga",
+                "dispute_pdf" => "Berkas Banding",
+                "coretax_csv" => "CSV Coretax PMK 37/2025",
+                "pmk37_letter_pdf" => "Surat & Rekap PMK 37/2025",
+                _ => "Lampiran Harga SKU",
+            };
+            let wh_label = if p.webhook_status == "logged_local" {
+                "Tercatat lokal".into()
+            } else {
+                p.webhook_status.clone()
             };
             json!({
                 "id": p.id,
@@ -38,10 +57,10 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                 "title": p.title,
                 "fileName": p.file_name,
                 "description": format!(
-                    "{} item · {} · Webhook: {}",
+                    "{} baris ({}) · Notifikasi: {}",
                     p.item_count,
                     format_idr(p.total_amount_idr),
-                    p.webhook_status
+                    wh_label
                 ),
                 "status": format!("SHA-256: {}", short_hash(&p.sha256_hash)),
                 "fullHash": p.sha256_hash,
@@ -74,14 +93,20 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             packs => pack_props,
             logs => log_props,
             canExportTax => user.can_export_tax(),
+            canDispatchAlerts => user.can_dispatch_alerts(),
+            canViewFinancials => true,
         },
     ))
 }
 
-pub async fn download_pack(
-    Authenticated(user): Authenticated<User>,
-    Params(id): Params<u64>,
-) -> laravel::Result<File> {
+pub async fn download_pack(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<File> {
+    if !user.can_view_financials() {
+        return Err(laravel::abort_with(
+            403,
+            "Admin Gudang tidak memiliki akses mengunduh dokumen keuangan dan pajak.",
+        ));
+    }
+
     let pack = DisputePack::query()
         .filter(DisputePack::id.eq(id) & DisputePack::user_id.eq(user.id))
         .first_or_fail()
@@ -90,7 +115,7 @@ pub async fn download_pack(
     if matches!(pack.pack_type.as_str(), "coretax_csv" | "pmk37_letter_pdf") && !user.can_export_tax() {
         return Err(laravel::abort_with(
             403,
-            "Peran Anda tidak diizinkan mengunduh dokumen pajak PMK 37/2025.",
+            "Peran Anda tidak punya izin mengunduh dokumen pajak PMK 37/2025.",
         ));
     }
 
@@ -98,6 +123,13 @@ pub async fn download_pack(
 }
 
 pub async fn dispatch_alerts(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+    if !user.can_dispatch_alerts() {
+        return Err(laravel::abort_with(
+            403,
+            "Hanya Pemilik Toko atau Admin Keuangan yang dapat mengirim notifikasi peringatan keluar.",
+        ));
+    }
+
     let tax_report = forensics::audit_pmk37_tax(&user).await?;
     let pending_a = ApprovalGate::query()
         .filter(
@@ -136,7 +168,7 @@ pub async fn dispatch_alerts(Authenticated(user): Authenticated<User>) -> larave
 
     inertia::flash(
         "toast",
-        format!("Peringatan dini SLA & kuota PMK 37/2025 diproses ({delivery})."),
+        format!("Peringatan batas waktu klaim dan kuota pajak PMK 37/2025 telah dikirim ({delivery})."),
     )?;
     Ok(Redirect::back())
 }

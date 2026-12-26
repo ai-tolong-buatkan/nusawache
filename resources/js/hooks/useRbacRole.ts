@@ -4,7 +4,7 @@ export const RBAC_ROLES = ['Owner · Akses Penuh', 'Admin Keuangan', 'Admin Guda
 
 export type RbacRole = (typeof RBAC_ROLES)[number];
 
-const ROLE_STORAGE_KEY = 'kawalcair-rbac-role';
+const ROLE_STORAGE_KEY = 'nusawache-rbac-role';
 
 export const SANDBOX_CHIP_TO_ROLE: Record<'Owner' | 'Admin' | 'Gudang' | 'Akuntan', RbacRole> = {
     Owner: 'Owner · Akses Penuh',
