@@ -163,8 +163,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .filter(|r| !inspected_codes.contains(&r.order_code.trim_start_matches('#').to_uppercase()))
         .take(25)
         .map(|r| {
-            let est_claim =
-                (r.gross_amount_idr - r.seller_voucher_idr - r.admin_fee_idr + r.cod_return_fee_idr).max(0);
+            let est_claim = (r.gross_amount_idr - r.seller_voucher_idr - r.admin_fee_idr + r.cod_return_fee_idr).max(0);
             json!({
                 "orderCode": r.order_code,
                 "platform": r.platform,
@@ -678,7 +677,10 @@ pub async fn store_evidence(
     let safe_platform = sanitize::normalize_platform(&input.platform);
     let safe_description = sanitize::clean_single_line(&input.description, 200);
     if safe_order_code.is_empty() || safe_description.is_empty() {
-        return Err(laravel::abort_with(422, "Nomor pesanan dan keterangan bukti wajib diisi."));
+        return Err(laravel::abort_with(
+            422,
+            "Nomor pesanan dan keterangan bukti wajib diisi.",
+        ));
     }
 
     let dir = PathBuf::from("storage/app/nusawache/evidence");

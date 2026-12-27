@@ -6,8 +6,8 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::http::handlers::{auth as auth_handler, dashboard, security};
-use crate::models::{ROLE_OWNER, User};
-use crate::services::sanitize;
+use crate::models::{ROLE_OWNER, User, sync_user_role_pivot};
+use crate::services::{audit, sanitize};
 
 pub async fn redirect(Params(provider): Params<Provider>, request: Request) -> laravel::Result<Redirect> {
     if provider != Provider::GOOGLE {
@@ -45,7 +45,7 @@ pub async fn callback(
         Err(error) => return Err(error.into()),
     };
 
-    let Some(user) = find_or_create_user(&profile).await? else {
+    let Some(mut user) = find_or_create_user(&profile).await? else {
         inertia::flash("toast", "Email Google Anda belum terverifikasi.")?;
         return Ok(redirect!(auth_handler::show_login).with(
             "status",
@@ -53,12 +53,39 @@ pub async fn callback(
         ));
     };
 
+    if let Err(reason) = user.can_sign_in() {
+        inertia::flash("toast", reason.clone())?;
+        return Ok(redirect!(auth_handler::show_login).with("status", reason));
+    }
+
     if user.has_two_factor() {
         security::begin_pending_two_factor_challenge(&request, user.id, true)?;
         return Ok(Redirect::to("/two-factor-challenge"));
     }
 
+    let now_ts = laravel::now().timestamp();
+    let client_ip = request.ip().to_string();
+    update!(user {
+        failed_login_attempts: 0,
+        locked_until: None::<laravel::time::Timestamp>,
+        last_login_at: Some(now_ts),
+        last_login_ip: Some(client_ip.clone()),
+    })
+    .await?;
+    sync_user_role_pivot(user.id, &user.role).await?;
+
     auth.login(&user).remember(true).await?;
+    let _ = audit::record(
+        user.id,
+        "AUTH",
+        &user.name,
+        "security",
+        "GOOGLE_OAUTH_LOGIN · Masuk dengan Google OAuth berhasil",
+        &format!("USER-{}", user.id),
+        &serde_json::json!({ "ip": client_ip, "role": user.role }),
+        "Sukses",
+    )
+    .await;
     security::notify_new_login(&user, "Google OAuth", &request).await;
     inertia::flash("toast", format!("Selamat datang di Nusawache, {}!", user.name))?;
 
@@ -178,8 +205,12 @@ async fn find_or_create_user(profile: &social::User) -> laravel::Result<Option<U
         tax_status: "under_500m",
         has_exemption_letter: false,
         is_sandbox: false,
+        is_active: true,
+        failed_login_attempts: 0,
     })
     .await?;
+
+    sync_user_role_pivot(user.id, ROLE_OWNER).await?;
 
     Ok(Some(user))
 }

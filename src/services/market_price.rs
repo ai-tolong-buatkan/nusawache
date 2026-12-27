@@ -177,12 +177,7 @@ pub async fn check_competitor_prices(
         .map(|s| sanitize::clean_single_line(s, 80))
         .filter(|s| !s.is_empty());
 
-    let Some(api_key) = cfg
-        .serpapi_api_key
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    else {
+    let Some(api_key) = cfg.serpapi_api_key.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
         return MarketPriceReport {
             configured: false,
             mode: "not_configured".into(),
@@ -203,7 +198,10 @@ pub async fn check_competitor_prices(
     if let Ok(Some(cached)) = cache::get::<CachedSerpPayload>(&ckey).await {
         let median = cached.summary.as_ref().map(|s| s.median_price_idr);
         let msg = if let Some(ref s) = cached.summary {
-            format!("Menampilkan {} pembanding harga pasar (cache 24 jam, hemat kredit).", s.count)
+            format!(
+                "Menampilkan {} pembanding harga pasar (cache 24 jam, hemat kredit).",
+                s.count
+            )
         } else {
             "Tidak ditemukan listing harga pasar yang cocok (cache 24 jam).".into()
         };
@@ -362,8 +360,17 @@ mod tests {
         assert_eq!(summary.min_price_idr, 125_000);
         assert_eq!(summary.median_price_idr, 145_000);
         assert_eq!(summary.max_price_idr, 165_000);
-        assert_eq!(classify_price_position(Some(129_000), Some(145_000)).as_deref(), Some("below_market"));
-        assert_eq!(classify_price_position(Some(149_000), Some(145_000)).as_deref(), Some("competitive"));
-        assert_eq!(classify_price_position(Some(170_000), Some(145_000)).as_deref(), Some("above_market"));
+        assert_eq!(
+            classify_price_position(Some(129_000), Some(145_000)).as_deref(),
+            Some("below_market")
+        );
+        assert_eq!(
+            classify_price_position(Some(149_000), Some(145_000)).as_deref(),
+            Some("competitive")
+        );
+        assert_eq!(
+            classify_price_position(Some(170_000), Some(145_000)).as_deref(),
+            Some("above_market")
+        );
     }
 }

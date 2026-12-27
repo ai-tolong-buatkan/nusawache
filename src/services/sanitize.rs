@@ -126,7 +126,10 @@ mod tests {
             detect_safe_image_upload(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00]),
             Some(("png", "image/png"))
         );
-        assert_eq!(detect_safe_image_upload(&[0xFF, 0xD8, 0xFF, 0xE0]), Some(("jpg", "image/jpeg")));
+        assert_eq!(
+            detect_safe_image_upload(&[0xFF, 0xD8, 0xFF, 0xE0]),
+            Some(("jpg", "image/jpeg"))
+        );
         assert_eq!(detect_safe_image_upload(b"<svg><script>alert(1)</script></svg>"), None);
         assert_eq!(detect_safe_image_upload(b"<html><body>xss</body></html>"), None);
         assert_eq!(

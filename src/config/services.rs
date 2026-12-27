@@ -136,31 +136,20 @@ impl NusawacheIntegrations {
     }
 
     pub fn has_rajaongkir(&self) -> bool {
-        self.rajaongkir_api_key
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
+        self.rajaongkir_api_key.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 
     pub fn has_biteship(&self) -> bool {
-        self.biteship_api_key
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
+        self.biteship_api_key.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 
     pub fn has_binderbyte(&self) -> bool {
-        self.binderbyte_api_key
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
+        self.binderbyte_api_key.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 
     pub fn has_shopee_live(&self) -> bool {
-        self.shopee_partner_id
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
-            && self
-                .shopee_partner_key
-                .as_deref()
-                .is_some_and(|v| !v.trim().is_empty())
+        self.shopee_partner_id.as_deref().is_some_and(|v| !v.trim().is_empty())
+            && self.shopee_partner_key.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 
     pub fn has_tiktok_live(&self) -> bool {
@@ -174,8 +163,16 @@ impl NusawacheIntegrations {
     }
 
     pub fn has_serpapi(&self) -> bool {
-        self.serpapi_api_key
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
+        self.serpapi_api_key.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
+}
+
+#[derive(Debug, Clone, Section)]
+pub struct SuperAdminConfig {
+    #[env("SUPER_ADMIN_NAME", default = "Super Admin Nusawache")]
+    pub name: String,
+    #[env("SUPER_ADMIN_EMAIL", default = "root@nusawache.id")]
+    pub email: String,
+    #[env("SUPER_ADMIN_PASSWORD", default = "SuperAdmin#2026")]
+    pub password: String,
 }

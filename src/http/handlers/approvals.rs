@@ -4,9 +4,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::actions::agent_orchestrator::{self, GateDecisionInput};
-use crate::models::{
-    ApprovalGate, CodReturnInspection, DisputePack, OperatingExpense, PromoProposal, StoreRule, User,
-};
+use crate::models::{ApprovalGate, CodReturnInspection, DisputePack, OperatingExpense, PromoProposal, StoreRule, User};
 use crate::services::crypto::format_idr;
 use crate::services::forensics;
 

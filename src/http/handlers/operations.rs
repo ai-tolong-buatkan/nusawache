@@ -11,7 +11,7 @@ use serde_json::json;
 use crate::config::services::NusawacheIntegrations;
 use crate::models::{
     CodReturnInspection, CodRiskReview, EvidenceItem, OperatingExpense, PromoProposal, ROLE_ACCOUNTANT,
-    ROLE_FINANCE_ADMIN, ROLE_WAREHOUSE_ADMIN, SettlementRow, SkuCost, StoreRule, User,
+    ROLE_FINANCE_ADMIN, ROLE_WAREHOUSE_ADMIN, SettlementRow, SkuCost, StoreRule, User, sync_user_role_pivot,
 };
 use crate::services::audit;
 use crate::services::crypto::{format_idr, sha256_hex};
@@ -161,7 +161,10 @@ pub async fn scan_ocr(
     Valid(input): Valid<OcrScanInput>,
 ) -> laravel::Result<Json<OcrExtractionResult>> {
     if !user.can_upload_evidence() && !user.can_view_financials() {
-        return Err(laravel::abort_with(403, "Peran Anda tidak diizinkan menggunakan pemindai OCR."));
+        return Err(laravel::abort_with(
+            403,
+            "Peran Anda tidak diizinkan menggunakan pemindai OCR.",
+        ));
     }
 
     let mode = match input.mode.as_deref() {
@@ -184,11 +187,7 @@ pub async fn scan_ocr(
     }
 
     let bytes = input.image.bytes().await?;
-    let mime = input
-        .image
-        .content_type()
-        .unwrap_or("image/jpeg")
-        .to_string();
+    let mime = input.image.content_type().unwrap_or("image/jpeg").to_string();
 
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
@@ -202,7 +201,10 @@ pub async fn verify_ocr_text(
     Valid(input): Valid<OcrVerifyTextInput>,
 ) -> laravel::Result<Json<OcrExtractionResult>> {
     if !user.can_upload_evidence() && !user.can_view_financials() {
-        return Err(laravel::abort_with(403, "Peran Anda tidak diizinkan memverifikasi teks OCR."));
+        return Err(laravel::abort_with(
+            403,
+            "Peran Anda tidak diizinkan memverifikasi teks OCR.",
+        ));
     }
 
     let mode = match input.mode.as_deref() {
@@ -210,8 +212,12 @@ pub async fn verify_ocr_text(
         _ => "evidence",
     };
     let mut parsed = ocr::parse_indonesian_ocr_text(&input.raw_text, mode);
-    parsed.ledger_check =
-        ocr::verify_against_ledger(user.owner_id(), parsed.order_code.as_deref(), user.can_view_financials()).await?;
+    parsed.ledger_check = ocr::verify_against_ledger(
+        user.owner_id(),
+        parsed.order_code.as_deref(),
+        user.can_view_financials(),
+    )
+    .await?;
     Ok(Json(parsed))
 }
 
@@ -291,7 +297,10 @@ pub async fn store_return_inspection(
                 order_code: sanitize::clean_single_line(&order_code, 80),
                 platform: sanitize::normalize_platform(&platform),
                 weight_grams: input.weight_grams.max(0),
-                description: sanitize::clean_single_line(&format!("Bukti cek fisik retur COD: {}", input.notes.trim()), 200),
+                description: sanitize::clean_single_line(
+                    &format!("Bukti cek fisik retur COD: {}", input.notes.trim()),
+                    200
+                ),
                 file_path: rel_path,
                 mime_type: mime,
                 sha256_hash: digest,
@@ -356,9 +365,7 @@ pub async fn store_return_inspection(
     let msg = if review_status == "restocked" {
         format!("Paket retur {order_code} dicatat utuh dan kembali ke stok gudang.")
     } else {
-        format!(
-            "Temuan retur bermasalah {order_code} diteruskan ke antrean persetujuan Pemilik & Keuangan."
-        )
+        format!("Temuan retur bermasalah {order_code} diteruskan ke antrean persetujuan Pemilik & Keuangan.")
     };
     inertia::flash("toast", msg)?;
     Ok(Redirect::back())
@@ -446,7 +453,10 @@ pub async fn store_operating_expense(
         return Err(laravel::abort_with(422, "Kategori biaya operasional tidak dikenali."));
     }
     if input.amount_idr <= 0 {
-        return Err(laravel::abort_with(422, "Nominal biaya operasional harus lebih dari Rp 0."));
+        return Err(laravel::abort_with(
+            422,
+            "Nominal biaya operasional harus lebih dari Rp 0.",
+        ));
     }
 
     let owner_id = user.owner_id();
@@ -516,7 +526,11 @@ pub async fn store_operating_expense(
         ),
         &exp.category,
         &json!({ "expense_id": exp.id, "amount_idr": exp.amount_idr, "status": status }),
-        if status == "approved" { "Disetujui" } else { "Menunggu izin" },
+        if status == "approved" {
+            "Disetujui"
+        } else {
+            "Menunggu izin"
+        },
     )
     .await?;
 
@@ -821,11 +835,17 @@ pub async fn store_rule(
     )
     .await?;
 
-    inertia::flash("toast", "Aturan batasan toko berhasil disimpan dan akan dipatuhi pada pemeriksaan berikutnya.")?;
+    inertia::flash(
+        "toast",
+        "Aturan batasan toko berhasil disimpan dan akan dipatuhi pada pemeriksaan berikutnya.",
+    )?;
     Ok(Redirect::back())
 }
 
-pub async fn toggle_rule(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Redirect> {
+pub async fn toggle_rule(
+    Authenticated(user): Authenticated<User>,
+    Params(id): Params<u64>,
+) -> laravel::Result<Redirect> {
     if !user.is_owner() {
         return Err(laravel::abort_with(
             403,
@@ -916,7 +936,10 @@ pub async fn store_cod_risk_review(
     } else {
         (
             "low",
-            format!("Wilayah {} memiliki riwayat retur rendah ({:.1}%).", region_trimmed, rts_pct),
+            format!(
+                "Wilayah {} memiliki riwayat retur rendah ({:.1}%).",
+                region_trimmed, rts_pct
+            ),
         )
     };
 
@@ -1027,7 +1050,10 @@ pub async fn decide_cod_risk_review(
     )
     .await?;
 
-    inertia::flash("toast", format!("Status pesanan COD {} diperbarui: {human_status}.", item.order_code))?;
+    inertia::flash(
+        "toast",
+        format!("Status pesanan COD {} diperbarui: {human_status}.", item.order_code),
+    )?;
     Ok(Redirect::back())
 }
 
@@ -1070,9 +1096,13 @@ pub async fn store_team_member(
         tax_status: &user.tax_status,
         has_exemption_letter: user.has_exemption_letter,
         is_sandbox: false,
+        is_active: true,
+        failed_login_attempts: 0,
         team_owner_id: Some(user.id),
     })
     .await?;
+
+    sync_user_role_pivot(member.id, &role).await?;
 
     audit::record(
         user.id,
@@ -1125,6 +1155,7 @@ pub async fn update_team_member_role(
         .first_or_fail()
         .await?;
     update!(member { role: role.clone() }).await?;
+    sync_user_role_pivot(member.id, &role).await?;
 
     audit::record(
         user.id,

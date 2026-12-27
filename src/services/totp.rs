@@ -267,8 +267,8 @@ mod tests {
     fn recovery_codes_are_single_use() {
         let (plain, hashes) = generate_recovery_codes().expect("codes");
         assert_eq!(plain.len(), RECOVERY_CODE_COUNT);
-        let next = consume_recovery_code(&plain[0].to_ascii_lowercase().replace('-', ""), &hashes)
-            .expect("should match");
+        let next =
+            consume_recovery_code(&plain[0].to_ascii_lowercase().replace('-', ""), &hashes).expect("should match");
         assert_eq!(next.len(), RECOVERY_CODE_COUNT - 1);
         assert!(consume_recovery_code(&plain[0], &next).is_none());
     }

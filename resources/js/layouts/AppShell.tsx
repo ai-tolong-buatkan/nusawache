@@ -5,7 +5,18 @@ import { useTranslation } from 'react-i18next';
 import { NusawacheLogo } from '../components/NusawacheLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 
-export type NavKey = 'dashboard' | 'ingest' | 'agent' | 'approvals' | 'analytics' | 'audit' | 'security';
+export type NavKey =
+    | 'dashboard'
+    | 'ingest'
+    | 'agent'
+    | 'approvals'
+    | 'analytics'
+    | 'audit'
+    | 'security'
+    | 'admin'
+    | 'admin-users'
+    | 'admin-rbac'
+    | 'admin-audits';
 
 interface SharedUser {
     id: number;
@@ -13,7 +24,7 @@ interface SharedUser {
     email: string;
     provider?: string | null;
     avatar_url?: string | null;
-    role: 'owner' | 'finance_admin' | 'warehouse_admin' | 'accountant';
+    role: 'super_admin' | 'owner' | 'finance_admin' | 'warehouse_admin' | 'accountant';
     entity_name: string;
     npwp16: string;
     tax_status: string;
@@ -29,6 +40,13 @@ interface PendingGatePreview {
     sla: string;
 }
 
+interface MaintenanceBannerState {
+    enabled: boolean;
+    message: string;
+    updated_by?: string | null;
+    updated_at?: string | null;
+}
+
 export interface SharedPageProps {
     [key: string]: unknown;
     name?: string;
@@ -38,6 +56,7 @@ export interface SharedPageProps {
     storeCount?: number;
     aiEngineMode?: 'gemini_live' | 'deterministic_fallback';
     aiModelName?: string;
+    maintenanceMode?: MaintenanceBannerState | null;
     status?: string | null;
 }
 
@@ -49,16 +68,22 @@ interface AppShellProps {
     children: ReactNode;
 }
 
-const ROLE_OPTIONS = [
+const ROLE_OPTIONS: {
+    value: SharedUser['role'];
+    labelKey?: string;
+    label?: string;
+}[] = [
+    { value: 'super_admin', label: 'Super Admin · Pemilik Website' },
     { value: 'owner', labelKey: 'landing.roleOwner' },
     { value: 'finance_admin', labelKey: 'landing.roleFinance' },
     { value: 'warehouse_admin', labelKey: 'landing.roleWarehouse' },
     { value: 'accountant', labelKey: 'landing.roleAccountant' },
-] as const;
+];
 
 const NAV_GROUPS: {
-    labelKey: string;
-    items: { key: NavKey; href: string; icon: string; labelKey: string }[];
+    labelKey?: string;
+    label?: string;
+    items: { key: NavKey; href: string; icon: string; labelKey?: string; label?: string }[];
 }[] = [
     {
         labelKey: 'preview.groupOps',
@@ -98,7 +123,49 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     const previewQueue = page.props.pendingGatesPreview ?? [];
     const storeCount = page.props.storeCount ?? 0;
     const engineMode = page.props.aiEngineMode ?? 'deterministic_fallback';
+    const maintenanceMode = page.props.maintenanceMode ?? null;
     const flashToast = typeof page.flash?.toast === 'string' ? page.flash.toast : null;
+    const isSuperAdmin = user?.role === 'super_admin';
+    const isSandbox = Boolean(user?.is_sandbox);
+    const activeRoleOption = ROLE_OPTIONS.find((item) => item.value === user?.role);
+    const activeRoleLabel = activeRoleOption
+        ? activeRoleOption.labelKey
+            ? t(activeRoleOption.labelKey)
+            : (activeRoleOption.label ?? '')
+        : t('landing.roleOwner');
+    const navGroups: typeof NAV_GROUPS = isSuperAdmin
+        ? [
+              {
+                  label: 'Super Admin',
+                  items: [
+                      {
+                          key: 'admin',
+                          href: '/admin',
+                          icon: 'admin_panel_settings',
+                          label: 'Ringkasan',
+                      },
+                      {
+                          key: 'admin-users',
+                          href: '/admin/users',
+                          icon: 'manage_accounts',
+                          label: 'Kelola Akun',
+                      },
+                      {
+                          key: 'admin-rbac',
+                          href: '/admin/rbac',
+                          icon: 'key',
+                          label: 'Atur Hak Akses',
+                      },
+                      {
+                          key: 'admin-audits',
+                          href: '/admin/audits',
+                          icon: 'policy',
+                          label: 'Log Keamanan',
+                      },
+                  ],
+              },
+          ]
+        : NAV_GROUPS;
 
     const [resetting, setResetting] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -122,7 +189,13 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     }, [mobileMenuOpen, notifOpen]);
 
     const handleRoleChange = (nextRole: string) => {
-        router.patch('/sandbox/role', { role: nextRole }, { preserveScroll: true });
+        if (isSandbox) {
+            router.patch('/sandbox/role', { role: nextRole }, { preserveScroll: true });
+            return;
+        }
+        if (isSuperAdmin) {
+            router.post('/sandbox/enter', { role: nextRole });
+        }
     };
 
     const handleResetSandbox = () => {
@@ -151,10 +224,10 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                 </Link>
 
                 <nav className="flex flex-col gap-5" aria-label={t('nav.mainAria')}>
-                    {NAV_GROUPS.map((group) => (
-                        <div key={group.labelKey} className="flex flex-col gap-1">
+                    {navGroups.map((group) => (
+                        <div key={group.labelKey ?? group.label} className="flex flex-col gap-1">
                             <span className="px-3 pb-1 font-label text-[11px] font-semibold uppercase tracking-[0.06em] text-[#355240]/85">
-                                {t(group.labelKey)}
+                                {group.labelKey ? t(group.labelKey) : group.label}
                             </span>
                             {group.items.map((item) => {
                                 const isActive = item.key === activeNav;
@@ -180,7 +253,9 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                             >
                                                 {item.icon}
                                             </span>
-                                            <span className="truncate">{t(item.labelKey)}</span>
+                                            <span className="truncate">
+                                                {item.labelKey ? t(item.labelKey) : item.label}
+                                            </span>
                                         </span>
                                         {item.key === 'approvals' && badgeCount > 0 && (
                                             <span className="font-mono text-[12px] font-bold text-[#4A551F] leading-none tabular-nums shrink-0">
@@ -222,8 +297,9 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                 {user?.entity_name || user?.name || t('preview.storeFallback')}
                             </p>
                             <p className="font-mono text-[11px] text-[#355240] truncate">
-                                {user?.provider === 'google' ? `${t('app.googleConnected')} · ` : ''}
-                                {t('app.activeStores', { count: storeCount })}
+                                {isSuperAdmin
+                                    ? 'Platform Owner'
+                                    : `${user?.provider === 'google' ? `${t('app.googleConnected')} · ` : ''}${t('app.activeStores', { count: storeCount })}`}
                             </p>
                         </div>
                     </div>
@@ -306,30 +382,43 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                         <div className="flex items-center gap-2 shrink-0">
                             <LanguageSwitcher variant="app" />
 
-                            <label htmlFor="rbac-role" className="sr-only">
-                                {t('app.activeRoleAria')}
-                            </label>
-                            <select
-                                id="rbac-role"
-                                value={user?.role ?? 'owner'}
-                                onChange={(event) => handleRoleChange(event.target.value)}
-                                className="rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-medium text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors"
-                            >
-                                {ROLE_OPTIONS.map((item) => (
-                                    <option key={item.value} value={item.value}>
-                                        {t(item.labelKey)}
-                                    </option>
-                                ))}
-                            </select>
+                            {isSandbox || isSuperAdmin ? (
+                                <>
+                                    <label htmlFor="rbac-role" className="sr-only">
+                                        {t('app.activeRoleAria')}
+                                    </label>
+                                    <select
+                                        id="rbac-role"
+                                        value={user?.role ?? 'owner'}
+                                        onChange={(event) => handleRoleChange(event.target.value)}
+                                        className="rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-medium text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors"
+                                    >
+                                        {ROLE_OPTIONS.map((item) => (
+                                            <option key={item.value} value={item.value}>
+                                                {item.labelKey ? t(item.labelKey) : item.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </>
+                            ) : (
+                                <span
+                                    title="Akun utama UMKM berstatus tetap (1 UMKM = 1 akun Owner/CEO)"
+                                    className="rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B]"
+                                >
+                                    {activeRoleLabel}
+                                </span>
+                            )}
 
-                            <button
-                                type="button"
-                                disabled={resetting}
-                                onClick={handleResetSandbox}
-                                className="hidden sm:inline-flex items-center rounded-full bg-[#E8DCC4] border border-[#1F3D2B]/20 px-4 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B] hover:bg-[#DFD1B4] transition-colors disabled:opacity-60"
-                            >
-                                {resetting ? t('app.reloading') : t('app.reloadSandbox')}
-                            </button>
+                            {(isSandbox || isSuperAdmin) && (
+                                <button
+                                    type="button"
+                                    disabled={resetting}
+                                    onClick={handleResetSandbox}
+                                    className="hidden sm:inline-flex items-center rounded-full bg-[#E8DCC4] border border-[#1F3D2B]/20 px-4 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B] hover:bg-[#DFD1B4] transition-colors disabled:opacity-60"
+                                >
+                                    {resetting ? t('app.reloading') : t('app.reloadSandbox')}
+                                </button>
+                            )}
 
                             {showNotifications && (
                                 <div className="relative">
@@ -393,23 +482,47 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                         </div>
                     </header>
 
-                    {user && !user.is_sandbox && !user.email_verified_at && activeNav !== 'security' && (
+                    {maintenanceMode?.enabled && isSuperAdmin && (
                         <div
                             role="status"
                             className="rounded-[16px] bg-[#F7EEDB] border border-[#855718]/28 px-5 py-3 flex flex-wrap items-center justify-between gap-3 font-body text-[13.5px] text-[#613E0E]"
                         >
                             <span>
-                                Alamat email <strong>{user.email}</strong> belum diverifikasi. Konfirmasi agar pemulihan
-                                akun dan peringatan penting tetap aman.
+                                Mode Maintenance Website sedang AKTIF (pengunjung &amp; akun UMKM dialihkan ke halaman
+                                503). Anda tetap dapat mengakses platform sebagai Super Admin.
                             </span>
-                            <Link
-                                href="/security"
-                                className="inline-flex min-h-[36px] items-center rounded-full bg-[#1F3D2B] px-4 font-label text-[12.5px] font-semibold text-[#FAF8F3] hover:bg-[#13261B] shrink-0"
-                            >
-                                Verifikasi di Keamanan
-                            </Link>
+                            {activeNav !== 'admin' && (
+                                <Link
+                                    href="/admin"
+                                    className="font-label text-[12.5px] font-semibold underline underline-offset-2"
+                                >
+                                    Kelola Maintenance
+                                </Link>
+                            )}
                         </div>
                     )}
+
+                    {user &&
+                        !user.is_sandbox &&
+                        !user.email_verified_at &&
+                        activeNav !== 'security' &&
+                        !isSuperAdmin && (
+                            <div
+                                role="status"
+                                className="rounded-[16px] bg-[#F7EEDB] border border-[#855718]/28 px-5 py-3 flex flex-wrap items-center justify-between gap-3 font-body text-[13.5px] text-[#613E0E]"
+                            >
+                                <span>
+                                    Alamat email <strong>{user.email}</strong> belum diverifikasi. Konfirmasi agar
+                                    pemulihan akun dan peringatan penting tetap aman.
+                                </span>
+                                <Link
+                                    href="/security"
+                                    className="inline-flex min-h-[36px] items-center rounded-full bg-[#1F3D2B] px-4 font-label text-[12.5px] font-semibold text-[#FAF8F3] hover:bg-[#13261B] shrink-0"
+                                >
+                                    Verifikasi di Keamanan
+                                </Link>
+                            </div>
+                        )}
 
                     {activeToast && (
                         <div

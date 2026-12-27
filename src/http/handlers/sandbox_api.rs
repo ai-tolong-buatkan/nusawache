@@ -132,7 +132,10 @@ pub async fn mock_tiktok_finance(
         ));
     }
 
-    let ts = q.timestamp.parse::<i64>().unwrap_or_else(|_| laravel::now().timestamp().as_second());
+    let ts = q
+        .timestamp
+        .parse::<i64>()
+        .unwrap_or_else(|_| laravel::now().timestamp().as_second());
     Ok(Json(build_sandbox_tiktok_finance_payload(&statement_id, ts)))
 }
 
@@ -146,7 +149,8 @@ pub async fn mock_tiktok_returns(Query(q): Query<TiktokFinanceQuery>) -> laravel
         ("shop_cipher", q.shop_cipher.as_str()),
         ("timestamp", q.timestamp.as_str()),
     ];
-    let valid = !q.sign.trim().is_empty() && verify_tiktok_v2_sign(&secret, TIKTOK_RETURNS_PATH, &query_pairs, "", &q.sign);
+    let valid =
+        !q.sign.trim().is_empty() && verify_tiktok_v2_sign(&secret, TIKTOK_RETURNS_PATH, &query_pairs, "", &q.sign);
 
     if !valid {
         return Err(laravel::abort_with(
@@ -155,7 +159,10 @@ pub async fn mock_tiktok_returns(Query(q): Query<TiktokFinanceQuery>) -> laravel
         ));
     }
 
-    let ts = q.timestamp.parse::<i64>().unwrap_or_else(|_| laravel::now().timestamp().as_second());
+    let ts = q
+        .timestamp
+        .parse::<i64>()
+        .unwrap_or_else(|_| laravel::now().timestamp().as_second());
     Ok(Json(build_sandbox_tiktok_returns_payload(ts)))
 }
 
@@ -251,9 +258,23 @@ pub async fn test_contract(
                 .filter(|s| !s.is_empty())
                 .unwrap_or(SANDBOX_SHOPEE_PARTNER_ID);
             let partner_key = shopee_sandbox_partner_key(cfg);
-            let sign = sign_shopee_v2(partner_id, &partner_key, SHOPEE_ESCROW_PATH, ts, "sandbox_token", "100200");
-            let verified =
-                verify_shopee_v2_sign(partner_id, &partner_key, SHOPEE_ESCROW_PATH, ts, "sandbox_token", "100200", &sign);
+            let sign = sign_shopee_v2(
+                partner_id,
+                &partner_key,
+                SHOPEE_ESCROW_PATH,
+                ts,
+                "sandbox_token",
+                "100200",
+            );
+            let verified = verify_shopee_v2_sign(
+                partner_id,
+                &partner_key,
+                SHOPEE_ESCROW_PATH,
+                ts,
+                "sandbox_token",
+                "100200",
+                &sign,
+            );
             Ok(Json(json!({
                 "provider": "shopee_v2",
                 "endpoint": "GET /api/sandbox/shopee/v2/payment/get_escrow_detail",

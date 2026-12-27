@@ -11,11 +11,7 @@ pub async fn status() -> Response {
     let cfg = app_cfg.section::<NusawacheIntegrations>();
     let started = Instant::now();
 
-    let db_result = tokio::time::timeout(
-        Duration::from_secs(3),
-        laravel::db::query!("SELECT 1").scalar::<i64>(),
-    )
-    .await;
+    let db_result = tokio::time::timeout(Duration::from_secs(3), laravel::db::query!("SELECT 1").scalar::<i64>()).await;
 
     let db_ok = matches!(db_result, Ok(Ok(Some(1))));
     let db_latency_ms = started.elapsed().as_millis() as u64;

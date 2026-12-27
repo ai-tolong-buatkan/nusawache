@@ -701,12 +701,7 @@ async fn try_biteship_cost(
     cfg: &NusawacheIntegrations,
     query: &OngkirQuery,
 ) -> (Result<Vec<DomesticCostOption>, String>, ProviderAttempt) {
-    let Some(api_key) = cfg
-        .biteship_api_key
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    else {
+    let Some(api_key) = cfg.biteship_api_key.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
         let msg = "BITESHIP_API_KEY belum diisi di .env.".to_string();
         return (
             Err(msg.clone()),
@@ -851,9 +846,14 @@ pub async fn check_ongkir_with_failover(cfg: &NusawacheIntegrations, query: &Ong
     let mut attempts = Vec::new();
     let courier = query.courier.trim().to_ascii_lowercase();
 
-    let (ro_res, ro_attempt) =
-        try_rajaongkir_cost(cfg, query.origin_id.trim(), query.destination_id.trim(), query.weight_grams, &courier)
-            .await;
+    let (ro_res, ro_attempt) = try_rajaongkir_cost(
+        cfg,
+        query.origin_id.trim(),
+        query.destination_id.trim(),
+        query.weight_grams,
+        &courier,
+    )
+    .await;
     attempts.push(ro_attempt);
     if let Ok(options) = ro_res {
         let result = json!({
@@ -950,12 +950,7 @@ pub async fn check_tracking_with_failover(cfg: &NusawacheIntegrations, waybill_i
 
     let mut attempts = Vec::new();
 
-    if let Some(api_key) = cfg
-        .biteship_api_key
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    {
+    if let Some(api_key) = cfg.biteship_api_key.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
         let url = format!("https://api.biteship.com/v1/trackings/{clean_waybill}/couriers/{clean_courier}");
         match client::get(&url).token(api_key).timeout(12.seconds()).await {
             Ok(resp) => {
@@ -985,7 +980,10 @@ pub async fn check_tracking_with_failover(cfg: &NusawacheIntegrations, waybill_i
                     provider: "biteship".into(),
                     status: "http_error".into(),
                     http_status: Some(status),
-                    message: parsed["error"].as_str().unwrap_or("Biteship menolak permintaan.").to_string(),
+                    message: parsed["error"]
+                        .as_str()
+                        .unwrap_or("Biteship menolak permintaan.")
+                        .to_string(),
                 });
             }
             Err(_) => {

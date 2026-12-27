@@ -166,7 +166,12 @@ pub fn parse_indonesian_ocr_text(raw_text: &str, mode: &str) -> OcrExtractionRes
     let notes = if cleaned.is_empty() {
         None
     } else {
-        let single_line = cleaned.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" | ");
+        let single_line = cleaned
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect::<Vec<_>>()
+            .join(" | ");
         Some(single_line.chars().take(200).collect())
     };
 
@@ -192,7 +197,8 @@ pub fn parse_indonesian_ocr_text(raw_text: &str, mode: &str) -> OcrExtractionRes
 }
 
 fn detect_order_code(upper: &str) -> Option<String> {
-    for token in upper.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | ':' | '(' | ')' | '[' | ']' | '"')) {
+    for token in upper.split(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | ':' | '(' | ')' | '[' | ']' | '"'))
+    {
         let t = token.trim_matches(|c: char| matches!(c, '.' | '/'));
         let bare = t.strip_prefix('#').unwrap_or(t);
         if (bare.starts_with("SHP-")
@@ -212,7 +218,10 @@ fn detect_order_code(upper: &str) -> Option<String> {
             return Some(bare.to_string());
         }
         // Real TikTok Shop 18-digit Order ID starting with 57/58
-        if bare.len() == 18 && bare.chars().all(|c| c.is_ascii_digit()) && (bare.starts_with("57") || bare.starts_with("58")) {
+        if bare.len() == 18
+            && bare.chars().all(|c| c.is_ascii_digit())
+            && (bare.starts_with("57") || bare.starts_with("58"))
+        {
             return Some(bare.to_string());
         }
     }
@@ -385,10 +394,7 @@ fn detect_rupiah_amount(text: &str) -> Option<i64> {
         }
     }
 
-    prioritized
-        .into_iter()
-        .max()
-        .or_else(|| general.into_iter().max())
+    prioritized.into_iter().max().or_else(|| general.into_iter().max())
 }
 
 fn extract_numbers_from_line(line: &str, allow_plain_thousands: bool) -> Vec<i64> {
@@ -408,7 +414,10 @@ fn extract_numbers_from_line(line: &str, allow_plain_thousands: bool) -> Vec<i64
             continue;
         }
         // Strip `,00` or `.00` trailing decimals if preceded by thousand separators
-        let stripped = if t.len() > 3 && (t.ends_with(",00") || t.ends_with(".00")) && (t[..t.len() - 3].contains('.') || t[..t.len() - 3].contains(',')) {
+        let stripped = if t.len() > 3
+            && (t.ends_with(",00") || t.ends_with(".00"))
+            && (t[..t.len() - 3].contains('.') || t[..t.len() - 3].contains(','))
+        {
             &t[..t.len() - 3]
         } else {
             t
@@ -467,11 +476,7 @@ fn detect_expense_category(lower: &str) -> (&'static str, &'static str) {
         || lower.contains("kampanye")
     {
         ("external_ads", "Biaya Iklan Luar Marketplace")
-    } else if lower.contains("gaji")
-        || lower.contains("upah")
-        || lower.contains("lembur")
-        || lower.contains("admin")
-    {
+    } else if lower.contains("gaji") || lower.contains("upah") || lower.contains("lembur") || lower.contains("admin") {
         ("payroll", "Upah & Operasional Tim Packing")
     } else if lower.contains("pln")
         || lower.contains("listrik")
@@ -668,7 +673,12 @@ pub async fn scan_document_image(
             let url = format!(
                 "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
             );
-            let Ok(resp) = client::post(&url).redact_url().timeout(18.seconds()).json(body.clone()).await else {
+            let Ok(resp) = client::post(&url)
+                .redact_url()
+                .timeout(18.seconds())
+                .json(body.clone())
+                .await
+            else {
                 continue;
             };
             let status = resp.status().as_u16();
@@ -741,12 +751,8 @@ pub async fn scan_document_image(
                     fallback_parsed.notes = Some(v.trim().to_string());
                 }
 
-                fallback_parsed.ledger_check = verify_against_ledger(
-                    owner_id,
-                    fallback_parsed.order_code.as_deref(),
-                    can_view_financials,
-                )
-                .await?;
+                fallback_parsed.ledger_check =
+                    verify_against_ledger(owner_id, fallback_parsed.order_code.as_deref(), can_view_financials).await?;
                 return Ok(fallback_parsed);
             }
         }

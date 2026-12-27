@@ -213,8 +213,8 @@ pub async fn store(
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("all"));
 
-    let run = agent_orchestrator::execute_audit_run_with_scope(&user, &safe_goal, true, platform_clean, period_clean)
-        .await?;
+    let run =
+        agent_orchestrator::execute_audit_run_with_scope(&user, &safe_goal, true, platform_clean, period_clean).await?;
     inertia::flash(
         "toast",
         format!(

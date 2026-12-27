@@ -2,16 +2,18 @@ use laravel::auth::Auth;
 use laravel::cache;
 use laravel::hash::{self, Password};
 use laravel::inertia::{self, Inertia, Page, props};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::time::ToSpan;
-use laravel::validation::{InvalidInput, ValidRequest};
+use laravel::time::{Timestamp, ToSpan};
+use laravel::validation::{InvalidInput, ValidRequest, invalid};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::actions::sandbox;
 use crate::config::services::NusawacheIntegrations;
 use crate::http::handlers::{dashboard, security};
-use crate::models::{ROLE_OWNER, Store, User};
+use crate::models::{ModelHasRole, ROLE_OWNER, Store, User, sync_user_role_pivot};
+use crate::services::audit;
 use crate::services::crypto::sha256_hex;
 
 const MAX_FAILED_LOGIN_ATTEMPTS: u32 = 5;
@@ -146,10 +148,88 @@ async fn record_failed_login(guard_key: &str, ip_guard_key: &str, now_sec: i64) 
     format!("Email atau kata sandi tidak cocok. Sisa {remaining} percobaan sebelum tunggu {LOGIN_LOCKOUT_SECS} detik.")
 }
 
+async fn increment_db_failed_attempts(account: &mut User, client_ip: &str) -> laravel::Result<()> {
+    let attempts = account.failed_login_attempts + 1;
+    if attempts >= 5 {
+        let lock_until = laravel::now().plus(15.minutes()).timestamp();
+        update!(account {
+            failed_login_attempts: attempts,
+            locked_until: Some(lock_until),
+        })
+        .await?;
+
+        let _ = audit::record(
+            account.id,
+            "SECURITY",
+            &account.name,
+            "security",
+            "ACCOUNT_LOCKED · Akun dikunci 15 menit setelah 5 percobaan gagal",
+            &format!("USER-{}", account.id),
+            &json!({ "attempts": attempts, "ip": client_ip }),
+            "Terkunci",
+        )
+        .await;
+    } else {
+        update!(account {
+            failed_login_attempts: attempts,
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+async fn finalize_authenticated_login(
+    auth: &Auth<User>,
+    request: &Request,
+    user: &mut User,
+    remember: bool,
+    from_admin_portal: bool,
+) -> laravel::Result<()> {
+    let client_ip = request.ip().to_string();
+    let now_ts = laravel::now().timestamp();
+    update!(user {
+        failed_login_attempts: 0,
+        locked_until: None::<Timestamp>,
+        last_login_at: Some(now_ts),
+        last_login_ip: Some(client_ip.clone()),
+    })
+    .await?;
+
+    let has_pivot = ModelHasRole::query()
+        .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(user.id))
+        .count()
+        .await?
+        > 0;
+    if !has_pivot {
+        sync_user_role_pivot(user.id, &user.role).await?;
+    }
+
+    auth.login(user).remember(remember).await?;
+
+    let _ = audit::record(
+        user.id,
+        if user.is_super_admin() { "SUPER_ADMIN" } else { "AUTH" },
+        &user.name,
+        "security",
+        if from_admin_portal || user.is_super_admin() {
+            "SUPER_ADMIN_LOGIN · Autentikasi Super Admin berhasil"
+        } else {
+            "USER_LOGIN · Autentikasi akun UMKM berhasil"
+        },
+        &format!("USER-{}", user.id),
+        &json!({ "ip": client_ip, "role": user.role }),
+        "Sukses",
+    )
+    .await;
+
+    Ok(())
+}
+
 pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     let now_sec = laravel::now().timestamp().as_second();
     let client_ip = request.ip_network();
+    let raw_ip = request.ip().to_string();
     let guard_key = login_guard_key(&form.email, &client_ip);
     let ip_guard_key = login_ip_guard_key(&client_ip);
 
@@ -184,17 +264,34 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel
     }
 
     let user_opt = User::first_where(User::email.eq(&form.email)).await?;
-    let Some(user) = user_opt else {
+    let Some(mut user) = user_opt else {
         let msg = record_failed_login(&guard_key, &ip_guard_key, now_sec).await;
         return Err(InvalidInput::new().with("email", msg).into());
     };
 
+    if let Err(reason) = user.can_sign_in() {
+        let _ = audit::record(
+            user.id,
+            "SECURITY",
+            &user.name,
+            "security",
+            "LOGIN_BLOCKED · Upaya masuk pada akun nonaktif/terkunci",
+            &format!("USER-{}", user.id),
+            &json!({ "reason": reason, "ip": raw_ip }),
+            "Ditolak",
+        )
+        .await;
+        return Err(InvalidInput::new().with("email", reason).into());
+    }
+
     let Some(ref password_hash) = user.password else {
+        increment_db_failed_attempts(&mut user, &raw_ip).await?;
         let msg = record_failed_login(&guard_key, &ip_guard_key, now_sec).await;
         return Err(InvalidInput::new().with("email", msg).into());
     };
 
     if !hash::check(form.password.as_str(), password_hash).await {
+        increment_db_failed_attempts(&mut user, &raw_ip).await?;
         let msg = record_failed_login(&guard_key, &ip_guard_key, now_sec).await;
         return Err(InvalidInput::new().with("email", msg).into());
     }
@@ -206,10 +303,86 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel
         return Ok(Redirect::to("/two-factor-challenge"));
     }
 
-    auth.login(&user).remember(form.remember).await?;
+    finalize_authenticated_login(&auth, &request, &mut user, form.remember, false).await?;
     security::notify_new_login(&user, "Email & Kata Sandi", &request).await;
+
+    if user.is_super_admin() {
+        inertia::flash("toast", "Selamat datang kembali di Konsol Super Admin Nusawache.")?;
+        return Ok(Redirect::intended(crate::http::handlers::super_admin::index, ()));
+    }
+
     inertia::flash("toast", "Selamat datang kembali di Nusawache.")?;
     Ok(Redirect::intended(dashboard::show, ()))
+}
+
+pub async fn authenticate_with_security(
+    auth: &Auth<User>,
+    request: &Request,
+    email: &str,
+    password: &Password,
+    remember: bool,
+    super_admin_only: bool,
+) -> laravel::Result<User> {
+    let normalized_email = email.trim().to_lowercase();
+    let client_ip = request.ip().to_string();
+
+    let existing = User::query().filter(User::email.eq(&normalized_email)).first().await?;
+
+    if let Some(ref account) = existing
+        && let Err(reason) = account.can_sign_in()
+    {
+        let _ = audit::record(
+            account.id,
+            "SECURITY",
+            &account.name,
+            "security",
+            "LOGIN_BLOCKED · Upaya masuk pada akun nonaktif/terkunci",
+            &format!("USER-{}", account.id),
+            &json!({ "reason": reason, "ip": client_ip }),
+            "Ditolak",
+        )
+        .await;
+
+        invalid!(email => reason);
+    }
+
+    let Some(mut user) = existing else {
+        invalid!(email => "Email atau kata sandi tidak sesuai dengan catatan kami.");
+    };
+
+    let valid_password = match user.password {
+        Some(ref password_hash) => hash::check(password.as_str(), password_hash).await,
+        None => false,
+    };
+
+    if !valid_password {
+        increment_db_failed_attempts(&mut user, &client_ip).await?;
+        invalid!(email => "Email atau kata sandi tidak sesuai dengan catatan kami.");
+    }
+
+    if super_admin_only && !user.is_super_admin() {
+        let _ = audit::record(
+            user.id,
+            "SECURITY",
+            &user.name,
+            "security",
+            "ADMIN_PORTAL_DENIED · Akun non-Super Admin mencoba masuk lewat /admin/login",
+            &format!("USER-{}", user.id),
+            &json!({ "role": user.role, "ip": client_ip }),
+            "Ditolak",
+        )
+        .await;
+
+        invalid!(email => "Portal ini khusus Super Admin pemilik platform. Gunakan /login untuk akun UMKM.");
+    }
+
+    if let Err(reason) = user.can_sign_in() {
+        invalid!(email => reason);
+    }
+
+    finalize_authenticated_login(auth, request, &mut user, remember, super_admin_only).await?;
+
+    Ok(user)
 }
 
 pub async fn show_register() -> Page {
@@ -257,7 +430,6 @@ pub async fn register(auth: Auth<User>, input: ValidRequest<RegisterInput>) -> l
             .into());
     }
     let _ = cache::put(&reg_key, &reg_state, IP_REGISTER_WINDOW_SECS.seconds()).await;
-
     let tax_status = if form.tax_status == "pkp_over_500m" {
         "pkp_over_500m"
     } else {
@@ -276,8 +448,12 @@ pub async fn register(auth: Auth<User>, input: ValidRequest<RegisterInput>) -> l
         tax_status,
         has_exemption_letter: has_exemption,
         is_sandbox: false,
+        is_active: true,
+        failed_login_attempts: 0,
     })
     .await?;
+
+    sync_user_role_pivot(user.id, ROLE_OWNER).await?;
 
     if form.load_sample {
         sandbox::seed_sandbox_for_user(&user, false).await?;

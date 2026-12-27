@@ -311,7 +311,8 @@ async fn verify_reauth(user: &mut User, input: &ReauthActionInput, client_ip: &s
     if !input.code.trim().is_empty()
         && let Some(secret) = decrypt_user_totp_secret(user)
     {
-        if let Some(step) = totp::verify_totp_with_replay_guard(&secret, &input.code, now_sec, user.two_factor_last_step)
+        if let Some(step) =
+            totp::verify_totp_with_replay_guard(&secret, &input.code, now_sec, user.two_factor_last_step)
         {
             if update!(*user {
                 two_factor_last_step: Some(step),
@@ -414,7 +415,10 @@ pub async fn begin_two_factor(Authenticated(mut user): Authenticated<User>) -> l
     })
     .await?;
 
-    inertia::flash("toast", "Pindai kode QR di aplikasi authenticator lalu konfirmasi 6 digit kode.")?;
+    inertia::flash(
+        "toast",
+        "Pindai kode QR di aplikasi authenticator lalu konfirmasi 6 digit kode.",
+    )?;
     Ok(Redirect::back())
 }
 
@@ -450,7 +454,10 @@ pub async fn confirm_two_factor(
     let Some(step) = totp::verify_totp_with_replay_guard(&secret, &input.code, now_sec, user.two_factor_last_step)
     else {
         return Err(InvalidInput::new()
-            .with("code", "Kode 6 digit tidak cocok. Pastikan jam perangkat Anda otomatis.")
+            .with(
+                "code",
+                "Kode 6 digit tidak cocok. Pastikan jam perangkat Anda otomatis.",
+            )
             .into());
     };
 
@@ -574,7 +581,10 @@ pub async fn resend_verification(
         if locked_until > now_sec {
             let wait = locked_until - now_sec;
             return Err(InvalidInput::new()
-                .with("email", format!("Tunggu {wait} detik sebelum mengirim ulang email verifikasi."))
+                .with(
+                    "email",
+                    format!("Tunggu {wait} detik sebelum mengirim ulang email verifikasi."),
+                )
                 .into());
         }
     }
@@ -776,8 +786,7 @@ pub async fn verify_two_factor_challenge(
             false
         }
     } else if let Some(secret) = decrypt_user_totp_secret(&user) {
-        if let Some(step) =
-            totp::verify_totp_with_replay_guard(&secret, &form.code, now_sec, user.two_factor_last_step)
+        if let Some(step) = totp::verify_totp_with_replay_guard(&secret, &form.code, now_sec, user.two_factor_last_step)
         {
             update!(user {
                 two_factor_last_step: Some(step),
@@ -884,8 +893,7 @@ pub async fn send_reset_link(input: ValidRequest<ForgotPasswordInput>) -> larave
     }
     let _ = cache::put(&ip_key, &ip_state, RESET_IP_WINDOW_SECS.seconds()).await;
 
-    let neutral_status =
-        "Jika email tersebut terdaftar, tautan atur ulang kata sandi telah dikirim. Periksa kotak masuk atau folder spam Anda.";
+    let neutral_status = "Jika email tersebut terdaftar, tautan atur ulang kata sandi telah dikirim. Periksa kotak masuk atau folder spam Anda.";
 
     let cooldown_key = reset_email_cooldown_key(&form.email);
     if let Ok(Some(next_allowed)) = cache::get::<i64>(&cooldown_key).await
@@ -1053,6 +1061,8 @@ pub async fn reset_password(input: ValidRequest<ResetPasswordInput>) -> laravel:
         "toast",
         "Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru Anda.",
     )?;
-    Ok(redirect!(auth_handler::show_login)
-        .with("status", "Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru Anda."))
+    Ok(redirect!(auth_handler::show_login).with(
+        "status",
+        "Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru Anda.",
+    ))
 }

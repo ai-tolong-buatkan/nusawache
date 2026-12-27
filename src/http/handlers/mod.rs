@@ -12,5 +12,6 @@ pub mod sandbox;
 pub mod sandbox_api;
 pub mod security;
 pub mod social;
+pub mod super_admin;
 pub mod system;
 pub mod tts;

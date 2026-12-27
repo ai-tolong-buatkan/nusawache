@@ -4,8 +4,8 @@ use serde_json::json;
 
 use crate::actions::agent_orchestrator;
 use crate::models::{
-    AgentRun, ApprovalGate, AuditLog, CodReturnInspection, CodRiskReview, DisputePack, EvidenceItem,
-    OperatingExpense, PromoProposal, SettlementRow, SkuCost, Store, StoreRule, TaxBupotRow, User,
+    AgentRun, ApprovalGate, AuditLog, CodReturnInspection, CodRiskReview, DisputePack, EvidenceItem, OperatingExpense,
+    PromoProposal, SettlementRow, SkuCost, Store, StoreRule, TaxBupotRow, User,
 };
 use crate::services::audit;
 use crate::services::crypto::sha256_hex;
@@ -398,7 +398,7 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
             file_path: path,
             mime_type: "image/svg+xml",
             sha256_hash: hash,
-            uploaded_by: "Admin Gudang · Sandbox",
+            uploaded_by: "Staf Gudang · Sandbox",
         })
         .await?;
     }

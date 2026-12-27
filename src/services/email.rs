@@ -32,12 +32,7 @@ fn email_shell(heading: &str, body_html: &str, footer_note: &str) -> String {
 async fn send_resend_email(to_email: &str, subject: &str, html: String, text: String, kind_label: &str) -> String {
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
-    let Some(api_key) = cfg
-        .resend_api_key
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    else {
+    let Some(api_key) = cfg.resend_api_key.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
         tracing::info!(
             to_email,
             kind_label,

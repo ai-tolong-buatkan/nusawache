@@ -4,12 +4,19 @@ use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
+pub const ROLE_SUPER_ADMIN: &str = "super_admin";
 pub const ROLE_OWNER: &str = "owner";
 pub const ROLE_FINANCE_ADMIN: &str = "finance_admin";
 pub const ROLE_WAREHOUSE_ADMIN: &str = "warehouse_admin";
 pub const ROLE_ACCOUNTANT: &str = "accountant";
 
-pub const VALID_ROLES: [&str; 4] = [ROLE_OWNER, ROLE_FINANCE_ADMIN, ROLE_WAREHOUSE_ADMIN, ROLE_ACCOUNTANT];
+pub const VALID_ROLES: [&str; 5] = [
+    ROLE_SUPER_ADMIN,
+    ROLE_OWNER,
+    ROLE_FINANCE_ADMIN,
+    ROLE_WAREHOUSE_ADMIN,
+    ROLE_ACCOUNTANT,
+];
 
 #[model]
 #[derive(Authenticatable)]
@@ -37,6 +44,15 @@ pub struct User {
     pub has_exemption_letter: bool,
     #[default]
     pub is_sandbox: bool,
+    #[default]
+    pub is_active: bool,
+    pub suspended_reason: Option<String>,
+    #[default]
+    #[serde(skip)]
+    pub failed_login_attempts: i32,
+    pub locked_until: Option<Timestamp>,
+    pub last_login_at: Option<Timestamp>,
+    pub last_login_ip: Option<String>,
     pub team_owner_id: Option<u64>,
     #[serde(skip)]
     pub two_factor_secret: Option<String>,
@@ -59,16 +75,46 @@ impl User {
     }
     pub fn role_label(&self) -> &'static str {
         match self.role.as_str() {
-            ROLE_OWNER => "Pemilik Toko",
-            ROLE_FINANCE_ADMIN => "Admin Keuangan",
-            ROLE_WAREHOUSE_ADMIN => "Admin Gudang",
-            ROLE_ACCOUNTANT => "Akuntan Eksternal",
-            _ => "Pemilik Toko",
+            ROLE_SUPER_ADMIN => "Super Admin · Pemilik Website",
+            ROLE_OWNER => "Owner · CEO UMKM",
+            ROLE_FINANCE_ADMIN => "Staf Keuangan",
+            ROLE_WAREHOUSE_ADMIN => "Staf Gudang",
+            ROLE_ACCOUNTANT => "Akuntan Pajak",
+            _ => "Owner · CEO UMKM",
         }
+    }
+
+    pub fn is_super_admin(&self) -> bool {
+        self.role == ROLE_SUPER_ADMIN
     }
 
     pub fn is_owner(&self) -> bool {
         self.role == ROLE_OWNER
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.locked_until
+            .is_some_and(|until| until > laravel::now().timestamp())
+    }
+
+    pub fn can_sign_in(&self) -> Result<(), String> {
+        if !self.is_active {
+            let reason = self
+                .suspended_reason
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or("Dinonaktifkan oleh Super Admin platform.");
+            return Err(format!("Akun ini dinonaktifkan: {reason}"));
+        }
+
+        if self.is_locked() {
+            return Err(
+                "Akun dikunci sementara karena percobaan login gagal berulang. Hubungi Super Admin atau coba beberapa menit lagi."
+                    .to_string(),
+            );
+        }
+
+        Ok(())
     }
 
     /// Returns the workspace owner's user ID (self for owners, `team_owner_id` for invited staff).
@@ -104,30 +150,34 @@ impl User {
     }
 
     pub fn can_export_tax(&self) -> bool {
-        matches!(self.role.as_str(), ROLE_OWNER | ROLE_FINANCE_ADMIN | ROLE_ACCOUNTANT)
+        matches!(
+            self.role.as_str(),
+            ROLE_SUPER_ADMIN | ROLE_OWNER | ROLE_FINANCE_ADMIN | ROLE_ACCOUNTANT
+        )
     }
 
     pub fn can_approve_gate(&self, gate_code: &str, max_price_change_pct: f64) -> Result<(), &'static str> {
         match self.role.as_str() {
+            ROLE_SUPER_ADMIN => Err(
+                "Super Admin mengelola pemeliharaan website dan platform; keputusan finansial & pajak tetap menjadi wewenang Owner UMKM.",
+            ),
             ROLE_OWNER => Ok(()),
             ROLE_FINANCE_ADMIN => {
                 if gate_code == "GATE_C" {
                     return Err(
-                        "Admin Keuangan tidak punya izin mengunci dokumen pajak PMK 37/2025. Gerbang C khusus Pemilik Toko.",
+                        "Staf Keuangan tidak berwenang mengunci dokumen pajak PMK 37/2025 (Gerbang C khusus Owner / CEO UMKM).",
                     );
                 }
                 if gate_code == "GATE_B" && max_price_change_pct > 10.0 {
                     return Err(
-                        "Kenaikan harga di atas 10% pada Gerbang B harus disetujui langsung oleh Pemilik Toko.",
+                        "Perubahan harga di atas 10% pada Gerbang B wajib disetujui langsung oleh Owner / CEO UMKM.",
                     );
                 }
                 Ok(())
             }
-            ROLE_WAREHOUSE_ADMIN => {
-                Err("Admin Gudang hanya punya akses unggah foto timbangan dan resi di Brankas Bukti.")
-            }
+            ROLE_WAREHOUSE_ADMIN => Err("Staf Gudang hanya memiliki akses unggah bukti packing di Brankas Bukti."),
             ROLE_ACCOUNTANT => {
-                Err("Akuntan Eksternal hanya punya akses baca dan unduh kertas kerja pajak yang sudah dikunci.")
+                Err("Akuntan Pajak hanya memiliki akses baca audit penjualan dan unduh CSV pajak terkunci.")
             }
             _ => Err("Peran ini tidak punya izin untuk memproses gerbang persetujuan."),
         }
@@ -150,6 +200,8 @@ impl UserFactory {
             tax_status: "under_500m",
             has_exemption_letter: true,
             is_sandbox: false,
+            is_active: true,
+            failed_login_attempts: 0,
         })
     }
 
@@ -164,5 +216,14 @@ impl UserFactory {
 
     pub fn sandbox(self) -> Self {
         self.state(|user, _| user.is_sandbox(true))
+    }
+
+    pub fn inactive(self, reason: impl Into<String>) -> Self {
+        let reason = reason.into();
+        self.state(move |user, _| user.is_active(false).suspended_reason(Some(reason.clone())))
+    }
+
+    pub fn locked(self, until: Timestamp) -> Self {
+        self.state(move |user, _| user.locked_until(Some(until)).failed_login_attempts(5))
     }
 }

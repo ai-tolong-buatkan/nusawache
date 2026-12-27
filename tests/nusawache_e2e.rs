@@ -555,7 +555,10 @@ async fn hmac_sha256_matches_rfc4231_and_sandbox_contracts_enforce_signature(app
 
     // RFC 4231 Test Case 2
     let digest = hmac_sha256_hex(b"Jefe", b"what do ya want for nothing?");
-    assert_eq!(digest, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    assert_eq!(
+        digest,
+        "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+    );
 
     let ts = 1_766_800_000i64;
     // Bad signature -> 401
@@ -1497,10 +1500,7 @@ async fn two_factor_totp_encrypts_secret_guards_login_prevents_replay_and_suppor
         .json(json!({ "code": valid_code, "mode": "totp" }))
         .await;
     challenge_ok.assert_redirect_to("/dashboard");
-    app.get("/dashboard")
-        .with_cookies_from(&challenge_ok)
-        .await
-        .assert_ok();
+    app.get("/dashboard").with_cookies_from(&challenge_ok).await.assert_ok();
 
     // Known recovery code works exactly once, then is consumed and rejected on replay
     let known_recovery = "AB23-CD45";

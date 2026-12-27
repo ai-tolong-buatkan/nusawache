@@ -128,8 +128,7 @@ pub async fn execute_audit_run_with_scope(
 
     let t1 = Instant::now();
     let stores = Store::query().filter(Store::user_id.eq(owner_id)).get().await?;
-    let payout_report =
-        forensics::run_payout_forensics_filtered(user, true, platform_filter, period_filter).await?;
+    let payout_report = forensics::run_payout_forensics_filtered(user, true, platform_filter, period_filter).await?;
     let total_orders = payout_report.total_orders as i32;
 
     if existing_steps == 0 {

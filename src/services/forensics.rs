@@ -3,9 +3,7 @@ use std::collections::HashMap;
 use laravel::model::update;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{
-    CodReturnInspection, EvidenceItem, SettlementRow, SkuCost, Store, StoreRule, TaxBupotRow, User,
-};
+use crate::models::{CodReturnInspection, EvidenceItem, SettlementRow, SkuCost, Store, StoreRule, TaxBupotRow, User};
 use crate::services::crypto::short_hash;
 
 pub const PMK37_THRESHOLD_IDR: i64 = 500_000_000;
@@ -337,9 +335,7 @@ pub async fn run_payout_forensics_filtered(
 
     // Include Owner-approved damaged/lost COD return inspections in dispute claims
     let approved_returns = CodReturnInspection::query()
-        .filter(
-            CodReturnInspection::user_id.eq(owner_id) & CodReturnInspection::review_status.eq("approved_claim"),
-        )
+        .filter(CodReturnInspection::user_id.eq(owner_id) & CodReturnInspection::review_status.eq("approved_claim"))
         .get()
         .await?;
     for ret in approved_returns {
@@ -643,8 +639,8 @@ pub async fn detect_bleeding_skus(user: &User) -> laravel::Result<BleedingSkuRep
         } else if let Some(cap_pct) = global_max_pct
             && recommended_price_idr > cost.current_price_idr
         {
-            let capped = (((cost.current_price_idr as f64 * (1.0 + cap_pct.max(0.0) / 100.0)) / 1000.0).floor() as i64)
-                * 1000;
+            let capped =
+                (((cost.current_price_idr as f64 * (1.0 + cap_pct.max(0.0) / 100.0)) / 1000.0).floor() as i64) * 1000;
             recommended_price_idr = recommended_price_idr.min(capped.max(cost.current_price_idr));
         }
 

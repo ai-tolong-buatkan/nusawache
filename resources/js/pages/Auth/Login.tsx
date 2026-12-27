@@ -11,12 +11,38 @@ interface LoginProps {
     googleAuthEnabled?: boolean;
 }
 
-const SANDBOX_CHIPS = [
-    { key: 'owner', labelKey: 'auth.chipOwner' },
-    { key: 'finance_admin', labelKey: 'auth.chipFinance' },
-    { key: 'warehouse_admin', labelKey: 'auth.chipWarehouse' },
-    { key: 'accountant', labelKey: 'auth.chipAccountant' },
-] as const;
+const SANDBOX_CHIPS: readonly {
+    key: string;
+    label?: string;
+    labelKey?: string;
+    desc: string;
+}[] = [
+    {
+        key: 'super_admin',
+        label: 'Super Admin',
+        desc: 'Pemilik website Nusawache: akses konsol /admin, saklar Mode Maintenance (HTTP 503), tata kelola peran & diagnostik.',
+    },
+    {
+        key: 'owner',
+        labelKey: 'auth.chipOwner',
+        desc: '1 akun utama pemilik UMKM saat registrasi: kontrol penuh penjualan, pajak PPh 22 & otorisasi eksklusif Gate C.',
+    },
+    {
+        key: 'finance_admin',
+        labelKey: 'auth.chipFinance',
+        desc: 'Staf keuangan internal: unggah CSV, jalankan agen audit, dan putuskan Gate A/B <=10% (Gate C diblokir HTTP 403).',
+    },
+    {
+        key: 'warehouse_admin',
+        labelKey: 'auth.chipWarehouse',
+        desc: 'Staf packing gudang: hanya unggah foto timbangan & resi ke Brankas Bukti (tanpa akses omzet, pajak, atau agen AI).',
+    },
+    {
+        key: 'accountant',
+        labelKey: 'auth.chipAccountant',
+        desc: 'Akuntan pajak eksternal: mode baca-saja audit penjualan, kuota PMK 37/2025 & unduh CSV Coretax.',
+    },
+];
 
 function GoogleMark() {
     return (
@@ -387,7 +413,7 @@ export default function Login({ googleAuthEnabled = false }: LoginProps) {
                                     </button>
                                 </div>
                                 <div
-                                    className="grid grid-cols-4 gap-1.5 p-1 rounded-full bg-white/10 border border-[#E8DCC4]/25"
+                                    className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white/10 border border-[#E8DCC4]/25"
                                     role="group"
                                     aria-label={t('app.activeRoleAria')}
                                 >
@@ -401,28 +427,43 @@ export default function Login({ googleAuthEnabled = false }: LoginProps) {
                                                 onClick={() => setSelectedRole(chip.key)}
                                                 className={
                                                     isActive
-                                                        ? 'py-1.5 rounded-full bg-[#ACBD5E] text-[#1F3D2B] font-label text-[12px] font-semibold'
-                                                        : 'py-1.5 rounded-full font-label text-[12px] text-[#E8DCC4] hover:text-[#FAF8F3]'
+                                                        ? 'py-1.5 px-2 rounded-full bg-[#ACBD5E] text-[#1F3D2B] font-label text-[12px] font-semibold'
+                                                        : 'py-1.5 px-2 rounded-full font-label text-[12px] text-[#E8DCC4] hover:text-[#FAF8F3]'
                                                 }
                                             >
-                                                {t(chip.labelKey)}
+                                                {chip.labelKey ? t(chip.labelKey) : chip.label}
                                             </button>
                                         );
                                     })}
                                 </div>
+                                <p className="font-body text-[12.5px] leading-[1.45] text-[#E8DCC4]/90">
+                                    {SANDBOX_CHIPS.find((chip) => chip.key === selectedRole)?.desc}
+                                </p>
                             </div>
                         </div>
                     </div>
 
-                    <p className="mt-6 font-body text-[15px] text-[#1F3D2B]/80">
-                        {t('auth.noAccount')}{' '}
-                        <Link
-                            href="/register"
-                            className="font-semibold text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F]"
-                        >
-                            {t('common.registerSme')}
-                        </Link>
-                    </p>
+                    <div className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-body text-[15px] text-[#1F3D2B]/80">
+                        <span>
+                            {t('auth.noAccount')}{' '}
+                            <Link
+                                href="/register"
+                                className="font-semibold text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F]"
+                            >
+                                {t('common.registerSme')}
+                            </Link>
+                        </span>
+                        <span className="text-[#1F3D2B]/35">·</span>
+                        <span>
+                            Pemilik website?{' '}
+                            <Link
+                                href="/admin/login"
+                                className="font-semibold text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F]"
+                            >
+                                Portal Super Admin
+                            </Link>
+                        </span>
+                    </div>
                 </div>
             </main>
 

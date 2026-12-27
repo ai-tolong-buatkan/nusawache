@@ -1591,10 +1591,16 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                         </h2>
 
                         <div className="mt-[56px] grid grid-cols-1 md:grid-cols-3 gap-[16px]">
-                            <div className="p-4 sm:p-6 flex flex-col justify-start">
+                            <div className="p-4 sm:p-6 flex flex-col justify-between">
                                 <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[280px]">
                                     {t('landing.rolesIntro')}
                                 </p>
+                                <div className="hidden md:block pt-6">
+                                    <div className="credix-line mb-3" />
+                                    <p className="font-mono text-[12px] text-[#1F3D2B]/75">
+                                        Maintenance 503 · RBAC HTTP 403 · Idempotency HTTP 409
+                                    </p>
+                                </div>
                             </div>
 
                             {rbacCards.map((card, idx) => (
@@ -1635,7 +1641,6 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     </div>
                                 </Reveal>
                             ))}
-
                             <div className="hidden md:flex p-6 flex-col justify-end">
                                 <div className="credix-line mb-4" />
                                 <p className="font-body text-[13px] leading-[1.5] text-[#1F3D2B]/78">

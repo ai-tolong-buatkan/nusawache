@@ -230,7 +230,10 @@ pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> 
     let text = payload.text.trim();
     let char_count = text.chars().count();
     if char_count == 0 || char_count > MAX_TEXT_CHARS {
-        return Err(laravel::abort_with(422, "Teks pembaca suara harus 1 sampai 600 karakter."));
+        return Err(laravel::abort_with(
+            422,
+            "Teks pembaca suara harus 1 sampai 600 karakter.",
+        ));
     }
 
     let lang = normalize_lang(payload.lang.as_deref());
@@ -240,10 +243,7 @@ pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> 
     let hash = cache_key(lang, voice, text);
     let cache_path = cache_dir.join(format!("{hash}.wav"));
 
-    if tokio::fs::metadata(&cache_path)
-        .await
-        .is_ok_and(|meta| meta.len() > 44)
-    {
+    if tokio::fs::metadata(&cache_path).await.is_ok_and(|meta| meta.len() > 44) {
         return Ok(File::new(cache_path).content_type("audio/wav"));
     }
 
@@ -355,10 +355,7 @@ pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> 
                 }
             }
 
-            if tokio::fs::metadata(&cache_path)
-                .await
-                .is_ok_and(|meta| meta.len() > 44)
-            {
+            if tokio::fs::metadata(&cache_path).await.is_ok_and(|meta| meta.len() > 44) {
                 return Ok(File::new(cache_path).content_type("audio/wav"));
             }
         }
