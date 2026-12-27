@@ -78,6 +78,7 @@ Jangan pernah memasukkan file `.env` ke Git. File `.env` sudah masuk `.gitignore
 | `BITESHIP_API_KEY` | Opsional | Prioritas 1 lacak resi dan prioritas 3 cek ongkir (kode pos 5 digit). Order/webhook sandbox `Rp 0`; cek tarif `Rp 5/hit`, tracking publik `Rp 10/hit` |
 | `SHOPEE_PARTNER_ID`, `SHOPEE_PARTNER_KEY`, `SHOPEE_API_BASE_URL` | Opsional | Bila kosong, memakai simulator lokal HMAC-SHA256 |
 | `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET`, `TIKTOK_SHOP_API_BASE_URL` | Opsional | Bila kosong, memakai simulator lokal HMAC-SHA256 |
+| `SERPAPI_API_KEY` | Opsional | Pembanding harga pasar Google Shopping pada `/analytics` (cache `24` jam, rate limit `15`/menit per workspace) |
 
 ### E. Variabel bawaan framework (tidak dipakai alur inti Nusawache)
 
@@ -222,12 +223,15 @@ location / {
 
 ---
 
-## 5. Daftar 32 pengujian otomatis (`cargo test`)
+## 5. Daftar 39 pengujian otomatis (`cargo test`)
 
-Unit test (`src/services/totp.rs`, 3 tes):
+Unit test (`src/services/totp.rs`, `sanitize.rs`, `market_price.rs`, 6 tes):
 - `rfc6238_sha1_test_vectors_match`
 - `base32_roundtrip_and_replay_guard_work`
 - `recovery_codes_are_single_use`
+- `sanitizers_block_crlf_unsafe_urls_and_traversal`
+- `upload_magic_bytes_reject_html_and_svg_scripts`
+- `parses_prices_strips_unsafe_links_and_computes_stats`
 
 API test (`tests/api.rs`, 1 tes):
 - `the_api_reports_laravels_version`
@@ -238,7 +242,7 @@ Route dan page test (`tests/welcome.rs`, 4 tes):
 - `guests_are_redirected_from_workspace_pages`
 - `authenticated_users_can_view_all_workspace_pages`
 
-End-to-end test (`tests/nusawache_e2e.rs`, 24 tes):
+End-to-end test (`tests/nusawache_e2e.rs`, 28 tes):
 - `csv_parser_normalizes_indonesian_formats_and_builds_coretax_csv`
 - `pdf_generator_produces_valid_pdf14_magic_bytes`
 - `judge_sandbox_seeds_450_orders_and_computes_forensics_tax_and_drift`
@@ -263,3 +267,7 @@ End-to-end test (`tests/nusawache_e2e.rs`, 24 tes):
 - `global_ip_login_throttle_and_register_throttle_protect_endpoints`
 - `password_reset_token_flow_is_neutral_hashed_expiring_and_single_use`
 - `two_factor_reauth_locks_out_after_five_failures_and_logs_event`
+- `sandbox_role_switch_and_reset_block_non_sandbox_users`
+- `csv_export_neutralizes_formula_injection_and_contact_rate_limits`
+- `evidence_upload_rejects_script_payloads_and_unknown_sample_kind`
+- `market_price_check_parses_serpapi_caches_24h_and_enforces_rbac`

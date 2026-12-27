@@ -54,6 +54,8 @@ pub struct NusawacheIntegrations {
     pub tiktok_shop_app_secret: Option<String>,
     #[env("TIKTOK_SHOP_API_BASE_URL")]
     pub tiktok_shop_api_base_url: Option<String>,
+    #[env("SERPAPI_API_KEY")]
+    pub serpapi_api_key: Option<String>,
 }
 
 impl NusawacheIntegrations {
@@ -158,6 +160,10 @@ impl NusawacheIntegrations {
                 .tiktok_shop_app_secret
                 .as_deref()
                 .is_some_and(|v| !v.trim().is_empty())
+    }
+
+    pub fn has_serpapi(&self) -> bool {
+        self.serpapi_api_key.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 }
 

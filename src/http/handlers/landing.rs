@@ -1,10 +1,16 @@
 use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::validation::{InvalidInput, ValidRequest};
 use serde_json::{Value, json};
 
 use crate::config::services::NusawacheIntegrations;
 use crate::models::User;
+use crate::services::crypto::sha256_hex;
+use crate::services::sanitize;
+
+const CONTACT_MAX_PER_WINDOW: u32 = 5;
+const CONTACT_WINDOW_SECS: i64 = 300;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -99,21 +105,35 @@ pub async fn contact(auth: Auth<User>) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn submit_contact(Valid(input): Valid<ContactInput>) -> laravel::Result<Redirect> {
+pub async fn submit_contact(input: ValidRequest<ContactInput>) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+    let rl_key = format!("nw_rl_contact_{}", sha256_hex(request.ip_network().as_bytes()));
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, CONTACT_MAX_PER_WINDOW, CONTACT_WINDOW_SECS).await {
+        return Err(InvalidInput::new()
+            .with(
+                "email",
+                format!("Terlalu banyak pesan dikirim dari jaringan ini. Silakan tunggu {wait_secs} detik."),
+            )
+            .into());
+    }
+
+    let safe_first = sanitize::clean_single_line(&form.first_name, 80);
+    let safe_last = sanitize::clean_single_line(&form.last_name, 80);
+    let safe_email = sanitize::clean_single_line(&form.email, 160);
+
     tracing::info!(
-        first_name = %input.first_name,
-        last_name = %input.last_name,
-        email = %input.email,
-        agreed = input.agreed,
+        first_name = %safe_first,
+        last_name = %safe_last,
+        email = %safe_email,
+        agreed = form.agreed,
         "Nusawache public contact inquiry received"
     );
 
-    let trimmed_name = input.first_name.trim().to_string();
-    inertia::flash("contact_sent_name", trimmed_name.clone())?;
+    inertia::flash("contact_sent_name", safe_first.clone())?;
     inertia::flash(
         "contact_sent",
         format!(
-            "Terima kasih, {trimmed_name}! Pesan Anda sudah kami terima dan akan segera ditindaklanjuti oleh tim Nusawache."
+            "Terima kasih, {safe_first}! Pesan Anda sudah kami terima dan akan segera ditindaklanjuti oleh tim Nusawache."
         ),
     )?;
     Ok(Redirect::back())

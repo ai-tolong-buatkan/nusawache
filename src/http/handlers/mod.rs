@@ -6,6 +6,7 @@ pub mod auth;
 pub mod dashboard;
 pub mod ingest;
 pub mod landing;
+pub mod market;
 pub mod operations;
 pub mod sandbox;
 pub mod sandbox_api;

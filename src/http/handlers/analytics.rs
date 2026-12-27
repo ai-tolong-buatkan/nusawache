@@ -2,6 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use serde_json::{Value, json};
 
+use crate::config::services::NusawacheIntegrations;
 use crate::models::{CodRiskReview, OperatingExpense, PromoProposal, SettlementRow, SkuCost, User};
 use crate::services::crypto::format_idr;
 use crate::services::forensics;
@@ -27,6 +28,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                 canManageFin => false,
                 canScreenCod => false,
                 canViewFinancials => false,
+                serpapiConfigured => false,
             },
         ));
     }
@@ -160,6 +162,9 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         })
         .collect();
 
+    let app_cfg = laravel::config();
+    let cfg = app_cfg.section::<NusawacheIntegrations>();
+
     Ok(inertia::render(
         "Analytics/Index",
         props! {
@@ -178,6 +183,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             canManageFin => user.can_ingest_csv(),
             canScreenCod => user.can_upload_evidence(),
             canViewFinancials => true,
+            serpapiConfigured => cfg.has_serpapi(),
         },
     ))
 }

@@ -4,11 +4,15 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use laravel::http::{File, client};
-use laravel::prelude::*;
+use laravel::validation::ValidRequest;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::config::services::NusawacheIntegrations;
+use crate::services::crypto::sha256_hex;
+use crate::services::sanitize;
+
+const TTS_UNCACHED_MAX_PER_MIN: u32 = 30;
 
 const ALLOWED_VOICES: &[&str] = &["Kore", "Aoede", "Charon", "Puck"];
 // Try cheapest/fastest model across primary + backup keys first, then step up to next TTS tier.
@@ -221,7 +225,8 @@ fn ensure_wav_bytes(bytes: Vec<u8>, mime_type: &str) -> Vec<u8> {
     wav
 }
 
-pub async fn synthesize(Valid(payload): Valid<TtsInput>) -> laravel::Result<File> {
+pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> {
+    let (payload, request) = input.into_parts();
     let text = payload.text.trim();
     let char_count = text.chars().count();
     if char_count == 0 || char_count > MAX_TEXT_CHARS {
@@ -240,6 +245,14 @@ pub async fn synthesize(Valid(payload): Valid<TtsInput>) -> laravel::Result<File
 
     if tokio::fs::metadata(&cache_path).await.is_ok_and(|meta| meta.len() > 44) {
         return Ok(File::new(cache_path).content_type("audio/wav"));
+    }
+
+    let rl_key = format!("nw_rl_tts_{}", sha256_hex(request.ip_network().as_bytes()));
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, TTS_UNCACHED_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak permintaan sintesis suara baru. Tunggu {wait_secs} detik."),
+        ));
     }
 
     let app_cfg = laravel::config();

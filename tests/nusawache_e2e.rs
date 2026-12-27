@@ -725,6 +725,7 @@ async fn shipping_failover_chain_and_24h_cache_work_end_to_end(_app: Application
         tiktok_shop_app_key: None,
         tiktok_shop_app_secret: None,
         tiktok_shop_api_base_url: None,
+        serpapi_api_key: None,
     };
 
     // Case 1: RajaOngkir 429 -> falls over to BinderByte, then second call hits 24h cache.
@@ -1264,6 +1265,7 @@ async fn security_headers_are_applied_to_web_and_api_without_hsts_on_http(app: A
         resp.assert_header("referrer-policy", "strict-origin-when-cross-origin");
         resp.assert_header_contains("permissions-policy", "camera=()");
         resp.assert_header_contains("content-security-policy", "default-src 'self'");
+        resp.assert_header_contains("content-security-policy", "form-action 'self'");
         resp.assert_header_missing("strict-transport-security");
     }
 
@@ -1864,6 +1866,249 @@ async fn two_factor_reauth_locks_out_after_five_failures_and_logs_event(app: App
 
     let logs = AuditLog::query().filter(AuditLog::user_id.eq(owner.id)).get().await?;
     assert!(logs.iter().any(|l| l.action.contains("2FA_REAUTH_LOCKED")));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sandbox_role_switch_and_reset_block_non_sandbox_users(app: Application) -> laravel::Result<()> {
+    let real_staff = User::factory().with_role(ROLE_WAREHOUSE_ADMIN).create().await?;
+
+    // Real non-sandbox staff must NOT escalate to owner or wipe workspace via sandbox endpoints.
+    app.patch("/sandbox/role")
+        .acting_as(&real_staff)
+        .json(json!({ "role": "owner" }))
+        .await
+        .assert_status(403);
+    app.post("/sandbox/reset")
+        .acting_as(&real_staff)
+        .await
+        .assert_status(403);
+
+    let reloaded = User::find_or_fail(real_staff.id).await?;
+    assert_eq!(reloaded.role, ROLE_WAREHOUSE_ADMIN);
+
+    // Sandbox account can still switch roles and reset cleanly.
+    let sandbox_user = User::factory().with_role(ROLE_OWNER).sandbox().create().await?;
+    app.patch("/sandbox/role")
+        .from("/dashboard")
+        .acting_as(&sandbox_user)
+        .json(json!({ "role": "finance_admin" }))
+        .await
+        .assert_redirect_back();
+
+    let updated = User::find_or_fail(sandbox_user.id).await?;
+    assert_eq!(updated.role, ROLE_FINANCE_ADMIN);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn csv_export_neutralizes_formula_injection_and_contact_rate_limits(app: Application) -> laravel::Result<()> {
+    use app::models::{Store, TaxBupotRow};
+    use laravel::model::create;
+
+    let mut user = User::factory().with_role(ROLE_OWNER).create().await?;
+    user.entity_name = "=CMD|' /C calc'!A0".into();
+    let store = create!(Store {
+        user_id: user.id,
+        name: "Toko Formula Uji",
+        platform: "shopee",
+        shop_code: "SHP-FORM-1",
+        contract_fee_bps: 600,
+        active: true,
+    })
+    .await?;
+    let row = create!(TaxBupotRow {
+        user_id: user.id,
+        store_id: store.id,
+        platform: "shopee",
+        period_month: "2026-12",
+        bupot_number: "+BP-1",
+        order_code: "@ORD-1",
+        reported_dpp_idr: 100_000,
+        valid_dpp_idr: 100_000,
+        pph22_reported_idr: 500,
+        pph22_expected_idr: 500,
+        pph22_diff_idr: 0,
+        issue_note: Some("-formula".to_string()),
+    })
+    .await?;
+    let csv = build_coretax_csv(&[row], &user);
+    assert!(csv.contains("'=CMD|' /C calc'!A0"));
+    assert!(csv.contains("'+BP-1"));
+    assert!(csv.contains("'@ORD-1"));
+    assert!(csv.contains("'-formula"));
+
+    // Public contact endpoint rate-limits after 5 submissions per window.
+    for idx in 0..5 {
+        app.post("/contact")
+            .from("/contact")
+            .json(json!({
+                "first_name": format!("User{idx}"),
+                "last_name": "Uji",
+                "email": "uji@toko.id",
+                "message": "Pesan uji rate limit form kontak publik Nusawache.",
+                "agreed": true,
+            }))
+            .await
+            .assert_redirect_back();
+    }
+    let sixth = app
+        .post("/contact")
+        .from("/contact")
+        .json(json!({
+            "first_name": "Spammer",
+            "last_name": "Bot",
+            "email": "spam@toko.id",
+            "message": "Pesan keenam seharusnya tertahan oleh rate limit.",
+            "agreed": true,
+        }))
+        .await;
+    sixth.assert_status(422);
+    assert!(sixth.text().contains("Terlalu banyak pesan"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn evidence_upload_rejects_script_payloads_and_unknown_sample_kind(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().with_role(ROLE_OWNER).create().await?;
+
+    // Reject arbitrary sample download kind.
+    app.get("/ingest/samples/../../.env")
+        .acting_as(&owner)
+        .await
+        .assert_status(404);
+    app.get("/ingest/samples/invalid_kind")
+        .acting_as(&owner)
+        .await
+        .assert_status(422);
+
+    // Reject HTML/SVG script disguised as evidence image upload using raw multipart payload.
+    let boundary = "----nwtestboundary";
+    let body = format!(
+        "--{b}\r\nContent-Disposition: form-data; name=\"order_code\"\r\n\r\n#SHP-XSS-1\r\n\
+         --{b}\r\nContent-Disposition: form-data; name=\"platform\"\r\n\r\nshopee\r\n\
+         --{b}\r\nContent-Disposition: form-data; name=\"weight_grams\"\r\n\r\n500\r\n\
+         --{b}\r\nContent-Disposition: form-data; name=\"description\"\r\n\r\nPercobaan upload XSS\r\n\
+         --{b}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"evil.svg\"\r\nContent-Type: image/svg+xml\r\n\r\n<svg><script>alert(1)</script></svg>\r\n\
+         --{b}--\r\n",
+        b = boundary
+    );
+    app.post("/ingest/evidence")
+        .acting_as(&owner)
+        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .body(body)
+        .await
+        .assert_status(422);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn market_price_check_parses_serpapi_caches_24h_and_enforces_rbac(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().with_role(ROLE_OWNER).create().await?;
+    let warehouse = User::factory().with_role(ROLE_WAREHOUSE_ADMIN).create().await?;
+
+    // Warehouse admin cannot query competitor market pricing.
+    app.post("/analytics/market-price")
+        .acting_as(&warehouse)
+        .json(json!({ "query": "Kamis Batik Modern" }))
+        .await
+        .assert_status(403);
+
+    // Without SERPAPI_API_KEY configured, returns honest not_configured mode without calling external HTTP.
+    let app_cfg = laravel::config();
+    let empty_cfg = app_cfg.section::<app::config::services::NusawacheIntegrations>();
+    let mut cfg_no_key = empty_cfg.clone();
+    cfg_no_key.serpapi_api_key = None;
+    let offline_report = app::services::market_price::check_competitor_prices(
+        &cfg_no_key,
+        "Kamis Batik Modern",
+        Some("Kamis-Batik-M"),
+        Some(129_000),
+        Some(149_000),
+    )
+    .await;
+    assert!(!offline_report.configured);
+    assert_eq!(offline_report.mode, "not_configured");
+    assert!(offline_report.listings.is_empty());
+
+    // With fake SerpApi key & HTTP fake, parses shopping results, strips unsafe links, and caches 24h.
+    let http = laravel::http::client::fake().with(
+        "serpapi.com/*",
+        laravel::http::client::response().status(200).json(json!({
+            "shopping_results": [
+                {
+                    "title": "Kamis Batik Modern A",
+                    "source": "Tokopedia",
+                    "extracted_price": 135000,
+                    "product_link": "https://www.tokopedia.com/demo/a"
+                },
+                {
+                    "title": "Kamis Batik Modern B",
+                    "source": "Shopee",
+                    "price": "Rp 155.000",
+                    "product_link": "javascript:alert(1)"
+                },
+                {
+                    "title": "Kamis Batik Modern C",
+                    "source": "Blibli",
+                    "extracted_price": 145000,
+                    "link": "https://www.blibli.com/demo/c"
+                }
+            ]
+        })),
+    );
+
+    let mut cfg_live = empty_cfg.clone();
+    cfg_live.serpapi_api_key = Some("fake-serp-key".into());
+    let first = app::services::market_price::check_competitor_prices(
+        &cfg_live,
+        "Kamis Batik Modern Uji Cache",
+        Some("Kamis-Batik-M"),
+        Some(129_000),
+        Some(145_000),
+    )
+    .await;
+    assert!(first.configured);
+    assert_eq!(first.mode, "live");
+    assert!(!first.cache_hit);
+    assert_eq!(first.listings.len(), 3);
+    assert!(first.listings[1].link.is_none());
+    let summary = first.summary.expect("summary");
+    assert_eq!(summary.min_price_idr, 135_000);
+    assert_eq!(summary.median_price_idr, 145_000);
+    assert_eq!(summary.max_price_idr, 155_000);
+    assert_eq!(first.current_position.as_deref(), Some("below_market"));
+    assert_eq!(first.recommended_position.as_deref(), Some("competitive"));
+
+    let sent_after_first = http.sent().len();
+    assert_eq!(sent_after_first, 1);
+
+    let second = app::services::market_price::check_competitor_prices(
+        &cfg_live,
+        "Kamis Batik Modern Uji Cache",
+        Some("Kamis-Batik-M"),
+        Some(129_000),
+        Some(145_000),
+    )
+    .await;
+    assert!(second.cache_hit);
+    assert_eq!(http.sent().len(), sent_after_first);
+
+    // Owner request through HTTP endpoint succeeds cleanly.
+    app.post("/analytics/market-price")
+        .acting_as(&owner)
+        .json(json!({
+            "query": "Kamis Batik Modern Uji Cache",
+            "sku_code": "Kamis-Batik-M",
+            "current_price_idr": 129000,
+            "recommended_price_idr": 145000
+        }))
+        .await
+        .assert_ok();
 
     Ok(())
 }

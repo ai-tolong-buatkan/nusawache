@@ -11,6 +11,9 @@ use crate::services::connectors::{
     shopee_sandbox_partner_key, sign_shopee_v2, sign_tiktok_v2, tiktok_sandbox_app_secret, verify_shopee_v2_sign,
     verify_tiktok_v2_sign,
 };
+use crate::services::sanitize;
+
+const SHIPPING_CHECK_MAX_PER_MIN: u32 = 20;
 
 #[laravel::query]
 pub struct ShopeeEscrowQuery {
@@ -174,6 +177,14 @@ pub async fn check_ongkir(
         ));
     }
 
+    let rl_key = format!("nw_rl_ship_{}", user.owner_id());
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, SHIPPING_CHECK_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak permintaan cek ongkir. Tunggu {wait_secs} detik."),
+        ));
+    }
+
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
     let result = check_ongkir_with_failover(
@@ -200,6 +211,14 @@ pub async fn check_tracking(
 ) -> laravel::Result<Json<Value>> {
     if !user.can_upload_evidence() && !user.can_view_financials() {
         return Err(laravel::abort_with(403, "Peran Anda tidak diizinkan melacak resi."));
+    }
+
+    let rl_key = format!("nw_rl_track_{}", user.owner_id());
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, SHIPPING_CHECK_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak permintaan lacak resi. Tunggu {wait_secs} detik."),
+        ));
     }
 
     let app_cfg = laravel::config();
