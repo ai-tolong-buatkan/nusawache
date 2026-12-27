@@ -97,15 +97,20 @@ pub async fn maintenance_mode(request: Request, next: Next) -> Response {
                 "updated_at": state.updated_at,
             })),
         )
-            .into_response();
+            .into_response()
+            .with_header("retry-after", "3600");
     }
 
     if let Some(inertia_ctx) = request.inertia() {
         let page = inertia_ctx.render("Maintenance", props! { maintenance => &state });
-        return (StatusCode::SERVICE_UNAVAILABLE, page).into_response();
+        return (StatusCode::SERVICE_UNAVAILABLE, page)
+            .into_response()
+            .with_header("retry-after", "3600");
     }
 
-    (StatusCode::SERVICE_UNAVAILABLE, state.message).into_response()
+    (StatusCode::SERVICE_UNAVAILABLE, state.message)
+        .into_response()
+        .with_header("retry-after", "3600")
 }
 
 fn is_bypassed_path(path: &str) -> bool {
@@ -114,7 +119,18 @@ fn is_bypassed_path(path: &str) -> bool {
 
     matches!(
         normalized,
-        "/admin" | "/login" | "/logout" | "/sandbox/enter" | "/sandbox/role" | "/up"
+        "/admin"
+            | "/login"
+            | "/logout"
+            | "/sandbox/enter"
+            | "/sandbox/role"
+            | "/up"
+            | "/robots.txt"
+            | "/sitemap.xml"
+            | "/site.webmanifest"
+            | "/favicon.ico"
+            | "/favicon.png"
+            | "/apple-touch-icon.png"
     ) || normalized.starts_with("/admin/")
         || normalized.starts_with("/build/")
         || normalized.starts_with("/images/")

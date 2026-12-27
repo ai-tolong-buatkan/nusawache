@@ -236,15 +236,18 @@ export default function About({ signedIn, stats }: AboutProps) {
                 {/* 1. Credix /about Full-Bleed Photo Hero + Asymmetric Editorial Mosaic */}
                 <section className="relative overflow-hidden">
                     <div className="relative">
-                        <img
-                            src="/images/credix/hero-canopy.jpg"
-                            alt=""
-                            aria-hidden="true"
-                            width={1600}
-                            height={900}
-                            fetchPriority="high"
-                            className="absolute inset-0 w-full h-[760px] object-cover object-center"
-                        />
+                        <picture>
+                            <source srcSet="/images/credix/hero-canopy.webp" type="image/webp" />
+                            <img
+                                src="/images/credix/hero-canopy.jpg"
+                                alt=""
+                                aria-hidden="true"
+                                width={1600}
+                                height={900}
+                                fetchPriority="high"
+                                className="absolute inset-0 w-full h-[760px] object-cover object-center"
+                            />
+                        </picture>
                         <div
                             aria-hidden="true"
                             className="absolute inset-0 h-[760px] bg-gradient-to-b from-[#13261B]/86 via-[#1F3D2B]/76 to-[#13261B]/68"
@@ -256,8 +259,11 @@ export default function About({ signedIn, stats }: AboutProps) {
 
                         <div className="credix-container relative z-10 pt-[132px] sm:pt-[154px] pb-10">
                             <div className="max-w-[820px]">
-                                <h1 className="kc-load-1 font-display text-[32px] sm:text-[48px] lg:text-[60px] font-normal leading-[1.12] tracking-[-0.025em] text-[#FAF8F3] break-words">
-                                    {t('about.heroTitle')}
+                                <h1 className="kc-load-1 flex flex-col gap-3 font-display text-[32px] sm:text-[48px] lg:text-[60px] font-normal leading-[1.12] tracking-[-0.025em] text-[#FAF8F3] break-words">
+                                    <span className="font-label text-[13px] font-semibold tracking-[0.07em] uppercase text-[#C2D275]">
+                                        Nusawache.web.id · Arsitektur Human-in-the-Loop
+                                    </span>
+                                    <span>{t('about.heroTitle')}</span>
                                 </h1>
                                 <p className="kc-load-2 mt-5 font-body text-[16px] sm:text-[18px] leading-[1.6] text-[#E8DCC4]/95 max-w-[610px]">
                                     {t('about.heroSubtitle')}
@@ -268,23 +274,29 @@ export default function About({ signedIn, stats }: AboutProps) {
                             <div className="kc-load-3 mt-12 sm:mt-16 grid grid-cols-1 lg:grid-cols-[1.06fr_0.94fr] gap-6 items-stretch">
                                 <div className="flex flex-col gap-6">
                                     <div className="rounded-[25px] overflow-hidden border border-white/20 credix-shadow bg-[#13261B]">
-                                        <img
-                                            src="/images/credix/umkm-packing.jpg"
-                                            alt="Staf pengemasan memeriksa daftar kirim dan resi pada paket kardus di meja kayu"
-                                            width={1280}
-                                            height={853}
-                                            className="w-full aspect-[16/10] object-cover object-[50%_20%]"
-                                        />
+                                        <picture>
+                                            <source srcSet="/images/credix/umkm-packing.webp" type="image/webp" />
+                                            <img
+                                                src="/images/credix/umkm-packing.jpg"
+                                                alt="Staf pengemasan memeriksa daftar kirim dan resi pada paket kardus di meja kayu"
+                                                width={1280}
+                                                height={853}
+                                                className="w-full aspect-[16/10] object-cover object-[50%_20%]"
+                                            />
+                                        </picture>
                                     </div>
                                     <div className="rounded-[25px] overflow-hidden border border-[#1F3D2B]/14 bg-[#E8DCC4]">
-                                        <img
-                                            src="/images/credix/team-reconcile.jpg"
-                                            alt="Dua pelaku usaha mencocokkan laporan pencairan dan catatan keuangan di meja kerja"
-                                            width={1280}
-                                            height={854}
-                                            loading="lazy"
-                                            className="w-full aspect-[16/9] object-cover object-center"
-                                        />
+                                        <picture>
+                                            <source srcSet="/images/credix/team-reconcile.webp" type="image/webp" />
+                                            <img
+                                                src="/images/credix/team-reconcile.jpg"
+                                                alt="Dua pelaku usaha mencocokkan laporan pencairan dan catatan keuangan di meja kerja"
+                                                width={1280}
+                                                height={854}
+                                                loading="lazy"
+                                                className="w-full aspect-[16/9] object-cover object-center"
+                                            />
+                                        </picture>
                                     </div>
                                 </div>
 
@@ -421,6 +433,7 @@ export default function About({ signedIn, stats }: AboutProps) {
                                                 }`}
                                             >
                                                 {slide.label}
+                                                <span className="sr-only"> — {slide.desc}</span>
                                             </span>
                                         </span>
                                         <span
@@ -703,14 +716,20 @@ export default function About({ signedIn, stats }: AboutProps) {
                             </p>
                             <figure className="mt-6">
                                 <div className="aspect-[16/10] w-full rounded-[24px] overflow-hidden border border-[#1F3D2B]/12 bg-[#1F3D2B]">
-                                    <img
-                                        src="/images/credix/owner-accountant-handshake.jpg"
-                                        alt="Pemilik usaha berjabat tangan dengan akuntan pendamping di ruang kerja"
-                                        loading="lazy"
-                                        width={1280}
-                                        height={855}
-                                        className="w-full h-full object-cover object-[50%_30%]"
-                                    />
+                                    <picture>
+                                        <source
+                                            srcSet="/images/credix/owner-accountant-handshake.webp"
+                                            type="image/webp"
+                                        />
+                                        <img
+                                            src="/images/credix/owner-accountant-handshake.jpg"
+                                            alt="Pemilik usaha berjabat tangan dengan akuntan pendamping di ruang kerja"
+                                            loading="lazy"
+                                            width={1280}
+                                            height={855}
+                                            className="w-full h-full object-cover object-[50%_30%]"
+                                        />
+                                    </picture>
                                 </div>
                                 <figcaption className="mt-2.5 font-body text-[13px] leading-[1.5] text-[#355240]">
                                     Menghubungkan keputusan pemilik usaha dengan audit pencairan dan pajak bersama

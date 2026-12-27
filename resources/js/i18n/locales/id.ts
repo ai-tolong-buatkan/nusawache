@@ -74,7 +74,7 @@ export const id = {
         line3Word4: 'Disetujui',
         line3Suffix: 'Anda.',
         subtitle:
-            'Nusawache mengecek selisih ongkir retur COD, memantau pajak PPh 22 PMK 37/2025 lintas toko, dan menjaga margin usaha Anda lewat 3 gerbang persetujuan.',
+            'Nusawache.web.id mengecek selisih ongkir retur COD, memantau pajak PPh 22 PMK 37/2025 lintas toko, dan menjaga margin usaha Anda lewat 3 gerbang persetujuan.',
         tryWithoutSignup: 'Coba Sandbox 450 pesanan tanpa daftar',
         preparingOrders: 'Menyiapkan 450 pesanan...',
         runningSimulation: 'Berjalan tanpa API key (mode simulasi)',
@@ -251,7 +251,7 @@ export const id = {
         roleAccountantScope: 'Baca dan ekspor rekonsiliasi',
         roleAccountantDesc:
             'Memeriksa catatan audit permanen, selisih dasar pajak PPh 22, dan mengunduh kertas kerja Coretax tanpa mengubah data toko.',
-        faqTitle: 'Pertanyaan Seputar Nusawache',
+        faqTitle: 'Pertanyaan Seputar Nusawache.web.id',
         faqDesc:
             'Jawaban singkat seputar file toko yang didukung, bukti klaim, persetujuan pemilik, dan pajak PMK 37/2025.',
         faqCtaTitle: 'Siap mencoba simulasi 450 pesanan dari tiga marketplace?',
@@ -321,7 +321,7 @@ export const id = {
     about: {
         heroTitle: 'Merancang Kolaborasi Agen AI dan Manusia yang Dapat Diaudit',
         heroSubtitle:
-            'Nusawache membantu UMKM multi-marketplace menjawab potongan tersembunyi, retur COD, dan kepatuhan pajak PMK 37/2025 dengan kendali pemilik toko.',
+            'Nusawache.web.id membantu UMKM multi-marketplace menjawab potongan tersembunyi, retur COD, dan kepatuhan pajak PMK 37/2025 dengan kendali pemilik toko.',
         bgEyebrow: 'Latar Belakang',
         bgTitle: 'Mengapa Tanya Jawab Teks Saja Tidak Cukup untuk Keuangan Toko',
         bgP1: 'Banyak penjual daring baru menyadari marginnya tergerus saat kas menipis di akhir bulan, karena potongan layanan, diskon promo, retur COD, dan bukti potong PPh 22 tersebar di tiga portal berbeda.',
@@ -359,14 +359,14 @@ export const id = {
     blog: {
         title: 'Wawasan & Panduan Operasional UMKM',
         subtitle:
-            'Catatan domain dan arsitektur dari tim Nusawache seputar PMK 37/2025, forensik selisih pencairan marketplace, analisis margin SKU, dan tata kelola agen AI.',
+            'Catatan domain dan arsitektur dari tim Nusawache.web.id seputar PMK 37/2025, forensik selisih pencairan marketplace, analisis margin SKU, dan tata kelola agen AI.',
         readFeatured: 'Baca Artikel Utama',
         readMore: 'Baca Selengkapnya',
         keyPoints: 'Poin Penting',
     },
     contact: {
-        eyebrow: 'Kontak',
-        title: 'Hubungi Tim Nusawache',
+        eyebrow: 'Kontak · Nusawache.web.id',
+        title: 'Hubungi Tim Nusawache.web.id',
         subtitle:
             'Sampaikan pertanyaan seputar rekonsiliasi pencairan toko, format CSV marketplace, atau pengujian fitur langsung kepada tim kami.',
         firstName: 'Nama Depan',

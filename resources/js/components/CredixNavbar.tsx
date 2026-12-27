@@ -61,7 +61,14 @@ export function CredixNavbar({ mode = 'solid', activeRoute = 'home', signedIn = 
                 </Link>
             );
         }
-        return null;
+        if (activeRoute === 'register') {
+            return null;
+        }
+        return (
+            <Link href="/register" onClick={() => setMobileOpen(false)} className={`credix-btn ${sizeClass}`}>
+                {t('common.registerSme')}
+            </Link>
+        );
     };
 
     const desktopCta = renderCta(false);

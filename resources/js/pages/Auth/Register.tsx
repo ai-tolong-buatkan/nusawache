@@ -1,5 +1,5 @@
 import { Link, useForm } from '@inertiajs/react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CredixFooter } from '../../components/CredixFooter';
@@ -35,14 +35,11 @@ function GoogleMark() {
 
 export default function Register({ googleAuthEnabled = false }: RegisterProps) {
     const { t } = useTranslation();
-    const initialEmail =
-        typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('email') ?? '') : '';
-
     const [errorPulse, setErrorPulse] = useState(0);
 
     const form = useForm({
         name: '',
-        email: initialEmail,
+        email: '',
         password: '',
         entity_name: '',
         tax_id: '',
@@ -52,6 +49,14 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
         tokopedia: true,
         load_sample: false,
     });
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const queryEmail = new URLSearchParams(window.location.search).get('email')?.trim() ?? '';
+        if (queryEmail && !form.data.email) {
+            form.setData('email', queryEmail);
+        }
+    }, []);
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -89,13 +94,17 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
                     </div>
 
                     <div className="mt-[38px] sm:mt-[46px] w-full max-w-[850px] rounded-[20px] p-[10px] sm:p-[29px] bg-[#1F3D2B] relative overflow-hidden credix-shadow">
-                        <img
-                            src="/images/credix/hero-canopy.jpg"
-                            alt=""
-                            width={1200}
-                            height={720}
-                            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-55"
-                        />
+                        <picture>
+                            <source srcSet="/images/credix/hero-canopy.webp" type="image/webp" />
+                            <img
+                                src="/images/credix/hero-canopy.jpg"
+                                alt=""
+                                aria-hidden="true"
+                                width={1200}
+                                height={720}
+                                className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-55"
+                            />
+                        </picture>
                         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#13261B]/66" />
 
                         <div className="relative z-10 p-[18px] sm:p-[30px] flex flex-col gap-[18px]">

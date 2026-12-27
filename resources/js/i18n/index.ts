@@ -1,5 +1,4 @@
 import i18n from 'i18next';
-import LanguageDetector from 'i18next-browser-languagedetector';
 import { initReactI18next } from 'react-i18next';
 
 import { id, type TranslationSchema } from './locales/id';
@@ -59,8 +58,18 @@ export function applyDocumentLanguage(code: SupportedLocale): void {
 
 const isBrowser = typeof window !== 'undefined';
 
-function getInitialLocale(): SupportedLocale {
-    if (!isBrowser) return 'id';
+function readExplicitUserLocale(): SupportedLocale | null {
+    if (!isBrowser) return null;
+
+    try {
+        const queryLang = new URLSearchParams(window.location.search).get('lang');
+        if (queryLang) {
+            return normalizeLocale(queryLang);
+        }
+    } catch {
+        // Ignore URL parsing errors.
+    }
+
     try {
         const stored = window.localStorage.getItem(STORAGE_KEY);
         if (stored) {
@@ -69,18 +78,16 @@ function getInitialLocale(): SupportedLocale {
     } catch {
         // Ignore storage errors (private mode / blocked storage).
     }
-    return normalizeLocale(window.navigator?.language);
+
+    // Never fall back to navigator.language so search crawlers (e.g. Googlebot en-US)
+    // always index pure Bahasa Indonesia matching server-rendered <head> metadata and SSR HTML.
+    return null;
 }
 
-// Snapshot before i18next init so the splash screen and initial HTML attributes read the true saved/browser locale.
-export const INITIAL_LOCALE: SupportedLocale = getInitialLocale();
+// Initial SSR and synchronous hydration render always start in Bahasa Indonesia ('id').
+export const INITIAL_LOCALE: SupportedLocale = 'id';
 
-const instance = i18n.use(initReactI18next);
-if (isBrowser) {
-    instance.use(LanguageDetector);
-}
-
-void instance.init({
+void i18n.use(initReactI18next).init({
     resources: {
         id: { translation: id },
     },
@@ -91,12 +98,6 @@ void instance.init({
     nonExplicitSupportedLngs: true,
     interpolation: {
         escapeValue: false,
-    },
-    detection: {
-        order: ['localStorage', 'navigator'],
-        lookupLocalStorage: STORAGE_KEY,
-        // Persist only via switchLanguage() so init(lng: 'id') never overwrites a saved non-ID locale on refresh.
-        caches: [],
     },
     react: {
         useSuspense: false,
@@ -121,13 +122,18 @@ export async function switchLanguage(next: SupportedLocale): Promise<void> {
 }
 
 if (isBrowser) {
-    applyDocumentLanguage(INITIAL_LOCALE);
-    if (INITIAL_LOCALE !== 'id') {
-        void switchLanguage(INITIAL_LOCALE);
-    }
     i18n.on('languageChanged', (lng) => {
         applyDocumentLanguage(normalizeLocale(lng));
     });
+
+    const savedUserLocale = readExplicitUserLocale();
+    if (savedUserLocale && savedUserLocale !== 'id') {
+        queueMicrotask(() => {
+            void switchLanguage(savedUserLocale);
+        });
+    } else {
+        applyDocumentLanguage('id');
+    }
 }
 
 export default i18n;

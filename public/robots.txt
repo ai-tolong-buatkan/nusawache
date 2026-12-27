@@ -1,2 +1,19 @@
 User-agent: *
-Disallow:
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /ingest
+Disallow: /agent
+Disallow: /approvals
+Disallow: /analytics
+Disallow: /audit
+Disallow: /security
+Disallow: /sandbox/
+Disallow: /email/
+Disallow: /forgot-password
+Disallow: /reset-password/
+Disallow: /two-factor-challenge
+
+Sitemap: https://nusawache.web.id/sitemap.xml

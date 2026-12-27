@@ -1,13 +1,12 @@
 import { Link, router } from '@inertiajs/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CountUpNumber } from '../components/CountUpNumber';
 import { CredixCtaBanner } from '../components/CredixCtaBanner';
 import { CredixFooter } from '../components/CredixFooter';
 import { CredixNavbar } from '../components/CredixNavbar';
-import { FeaturesCommandPreviewSkeleton } from '../components/PreviewSkeletons';
-import { useInViewReveal, usePrefersReducedMotion } from '../hooks/useScrollMotion';
+import { useInViewReveal } from '../hooks/useScrollMotion';
 
 interface FeaturesProps {
     signedIn: boolean;
@@ -363,26 +362,13 @@ const PILLAR_TABS: {
 
 export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProps) {
     const { t } = useTranslation();
-    const reducedMotion = usePrefersReducedMotion();
     const [entering, setEntering] = useState(false);
     const [activePillar, setActivePillar] = useState<PillarTabKey>('tools');
-    const [previewLoading, setPreviewLoading] = useState(() => !reducedMotion);
-
-    useEffect(() => {
-        if (reducedMotion) {
-            setPreviewLoading(false);
-            return;
-        }
-        const timer = window.setTimeout(() => setPreviewLoading(false), 650);
-        return () => window.clearTimeout(timer);
-    }, [reducedMotion]);
 
     const enterSandbox = () => {
         setEntering(true);
         router.post('/sandbox/enter', { role: 'owner' }, { onFinish: () => setEntering(false) });
     };
-
-    const currentPillar = PILLAR_TABS.find((item) => item.key === activePillar) ?? PILLAR_TABS[0];
 
     return (
         <div className="min-h-screen bg-[#FAF8F3] text-[#1F3D2B]">
@@ -393,8 +379,11 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                 <section className="relative overflow-hidden bg-[#E8DCC4] pt-[124px] sm:pt-[142px] pb-0">
                     <div className="credix-container">
                         <div className="max-w-[780px]">
-                            <h1 className="kc-load-1 font-display text-[38px] sm:text-[52px] lg:text-[60px] font-medium leading-[1.12] tracking-[-0.025em] text-[#1F3D2B]">
-                                {t('features.heroTitle')}
+                            <h1 className="kc-load-1 flex flex-col gap-2.5 font-display text-[38px] sm:text-[52px] lg:text-[60px] font-medium leading-[1.12] tracking-[-0.025em] text-[#1F3D2B]">
+                                <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                                    Nusawache.web.id · Fitur Audit &amp; Pajak UMKM
+                                </span>
+                                <span>{t('features.heroTitle')}</span>
                             </h1>
                             <p className="kc-load-2 mt-5 font-body text-[16px] sm:text-[18px] leading-[1.55] text-[#1F3D2B]/82 max-w-[620px]">
                                 {t('features.heroSubtitle')}
@@ -431,108 +420,104 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                             />
                             <div className="mx-auto max-w-[1040px] lg:[transform:rotateX(16deg)_rotateY(12deg)_rotateZ(-10deg)] transition-transform duration-700">
                                 <div className="rounded-[34px] credix-bezel">
-                                    {previewLoading ? (
-                                        <FeaturesCommandPreviewSkeleton />
-                                    ) : (
-                                        <div className="kc-tab-enter rounded-[28px] bg-[#FAF8F3] credix-shadow overflow-hidden border border-[#1F3D2B]/12">
-                                            <div className="px-6 py-4 bg-[#1F3D2B] text-[#FAF8F3] flex flex-wrap items-center justify-between gap-3">
-                                                <div className="flex items-center gap-3">
-                                                    <span className="font-display text-[14px] font-extrabold uppercase tracking-[0.04em]">
-                                                        Nusawache Command
-                                                    </span>
-                                                    <span className="font-body text-[12px] text-[#ACBD5E]">
-                                                        {aiEngineMode === 'gemini_live'
-                                                            ? 'Terhubung ke Gemini'
-                                                            : 'Mode simulasi aktif'}
-                                                    </span>
-                                                </div>
-                                                <span className="font-body text-[12px] text-[#E8DCC4]">
-                                                    Pratinjau struktur ruang kerja
+                                    <div className="kc-tab-enter rounded-[28px] bg-[#FAF8F3] credix-shadow overflow-hidden border border-[#1F3D2B]/12">
+                                        <div className="px-6 py-4 bg-[#1F3D2B] text-[#FAF8F3] flex flex-wrap items-center justify-between gap-3">
+                                            <div className="flex items-center gap-3">
+                                                <span className="font-display text-[14px] font-extrabold uppercase tracking-[0.04em]">
+                                                    Nusawache Command
+                                                </span>
+                                                <span className="font-body text-[12px] text-[#ACBD5E]">
+                                                    {aiEngineMode === 'gemini_live'
+                                                        ? 'Terhubung ke Gemini'
+                                                        : 'Mode simulasi aktif'}
                                                 </span>
                                             </div>
+                                            <span className="font-body text-[12px] text-[#E8DCC4]">
+                                                Pratinjau struktur ruang kerja
+                                            </span>
+                                        </div>
 
-                                            <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-5">
-                                                <div className="md:col-span-5 rounded-[22px] bg-[#1F3D2B] text-[#FAF8F3] p-5 flex flex-col justify-between gap-4">
-                                                    <div>
-                                                        <p className="font-mono text-[11px] text-[#ACBD5E] uppercase">
-                                                            Ringkasan Audit CSV
-                                                        </p>
-                                                        <p className="mt-1 font-mono text-[24px] sm:text-[28px] font-bold">
-                                                            Dari CSV Anda
-                                                        </p>
-                                                        <p className="mt-1 font-body text-[13px] text-[#E8DCC4]/88">
-                                                            Diisi otomatis setelah Anda mengunggah file mutasi atau
-                                                            masuk ke Sandbox
-                                                        </p>
-                                                    </div>
-                                                    <div className="grid grid-cols-2 gap-2.5">
-                                                        <div className="rounded-[14px] bg-white/10 p-3">
-                                                            <p className="font-label text-[11px] text-[#E8DCC4]">
-                                                                Gerbang Izin
-                                                            </p>
-                                                            <p className="font-mono text-[18px] font-bold mt-0.5">
-                                                                <CountUpNumber
-                                                                    value={stats.gatesEnforced}
-                                                                    suffix=" Gerbang"
-                                                                    durationMs={900}
-                                                                />
-                                                            </p>
-                                                        </div>
-                                                        <div className="rounded-[14px] bg-white/10 p-3">
-                                                            <p className="font-label text-[11px] text-[#E8DCC4]">
-                                                                Batas PMK 37
-                                                            </p>
-                                                            <p className="font-mono text-[18px] font-bold text-[#ACBD5E] mt-0.5">
-                                                                Rp 500 Jt
-                                                            </p>
-                                                        </div>
-                                                    </div>
+                                        <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-5">
+                                            <div className="md:col-span-5 rounded-[22px] bg-[#1F3D2B] text-[#FAF8F3] p-5 flex flex-col justify-between gap-4">
+                                                <div>
+                                                    <p className="font-mono text-[11px] text-[#ACBD5E] uppercase">
+                                                        Ringkasan Audit CSV
+                                                    </p>
+                                                    <p className="mt-1 font-mono text-[24px] sm:text-[28px] font-bold">
+                                                        Dari CSV Anda
+                                                    </p>
+                                                    <p className="mt-1 font-body text-[13px] text-[#E8DCC4]/88">
+                                                        Diisi otomatis setelah Anda mengunggah file mutasi atau masuk ke
+                                                        Sandbox
+                                                    </p>
                                                 </div>
-
-                                                <div className="md:col-span-7 flex flex-col gap-3">
-                                                    {[
-                                                        {
-                                                            id: 'GATE A',
-                                                            title: 'Selisih Biaya Admin, Ongkir Retur & Paket Hilang',
-                                                            note: 'PDF + Bukti',
-                                                            noteColor: 'text-[#7A1F1A]',
-                                                        },
-                                                        {
-                                                            id: 'GATE B',
-                                                            title: 'Usulan Harga SKU Rugi & Jeda COD Wilayah',
-                                                            note: 'Bisa diedit',
-                                                            noteColor: 'text-[#4A551F]',
-                                                        },
-                                                        {
-                                                            id: 'GATE C',
-                                                            title: 'Kertas Kerja CSV Coretax PPh 22 PMK 37/2025',
-                                                            note: 'Khusus pemilik',
-                                                            noteColor: 'text-[#15473E]',
-                                                        },
-                                                    ].map((row) => (
-                                                        <div
-                                                            key={row.id}
-                                                            className="rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
-                                                        >
-                                                            <div className="flex items-center gap-3 min-w-0">
-                                                                <span className="font-mono text-[11px] font-bold text-[#4A551F] shrink-0">
-                                                                    {row.id}
-                                                                </span>
-                                                                <span className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
-                                                                    {row.title}
-                                                                </span>
-                                                            </div>
-                                                            <span
-                                                                className={`font-body text-[12px] font-medium shrink-0 ${row.noteColor}`}
-                                                            >
-                                                                {row.note}
-                                                            </span>
-                                                        </div>
-                                                    ))}
+                                                <div className="grid grid-cols-2 gap-2.5">
+                                                    <div className="rounded-[14px] bg-white/10 p-3">
+                                                        <p className="font-label text-[11px] text-[#E8DCC4]">
+                                                            Gerbang Izin
+                                                        </p>
+                                                        <p className="font-mono text-[18px] font-bold mt-0.5">
+                                                            <CountUpNumber
+                                                                value={stats.gatesEnforced}
+                                                                suffix=" Gerbang"
+                                                                durationMs={900}
+                                                            />
+                                                        </p>
+                                                    </div>
+                                                    <div className="rounded-[14px] bg-white/10 p-3">
+                                                        <p className="font-label text-[11px] text-[#E8DCC4]">
+                                                            Batas PMK 37
+                                                        </p>
+                                                        <p className="font-mono text-[18px] font-bold text-[#ACBD5E] mt-0.5">
+                                                            Rp 500 Jt
+                                                        </p>
+                                                    </div>
                                                 </div>
                                             </div>
+
+                                            <div className="md:col-span-7 flex flex-col gap-3">
+                                                {[
+                                                    {
+                                                        id: 'GATE A',
+                                                        title: 'Selisih Biaya Admin, Ongkir Retur & Paket Hilang',
+                                                        note: 'PDF + Bukti',
+                                                        noteColor: 'text-[#7A1F1A]',
+                                                    },
+                                                    {
+                                                        id: 'GATE B',
+                                                        title: 'Usulan Harga SKU Rugi & Jeda COD Wilayah',
+                                                        note: 'Bisa diedit',
+                                                        noteColor: 'text-[#4A551F]',
+                                                    },
+                                                    {
+                                                        id: 'GATE C',
+                                                        title: 'Kertas Kerja CSV Coretax PPh 22 PMK 37/2025',
+                                                        note: 'Khusus pemilik',
+                                                        noteColor: 'text-[#15473E]',
+                                                    },
+                                                ].map((row) => (
+                                                    <div
+                                                        key={row.id}
+                                                        className="rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
+                                                    >
+                                                        <div className="flex items-center gap-3 min-w-0">
+                                                            <span className="font-mono text-[11px] font-bold text-[#4A551F] shrink-0">
+                                                                {row.id}
+                                                            </span>
+                                                            <span className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
+                                                                {row.title}
+                                                            </span>
+                                                        </div>
+                                                        <span
+                                                            className={`font-body text-[12px] font-medium shrink-0 ${row.noteColor}`}
+                                                        >
+                                                            {row.note}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
                                         </div>
-                                    )}
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -571,13 +556,20 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                         <span>{item.name}</span>
                                     </div>
                                 ))}
-                                <div className="credix-marquee-dup flex items-center" aria-hidden="true">
+                                <div
+                                    className="credix-marquee-dup flex items-center"
+                                    aria-hidden="true"
+                                    data-nosnippet=""
+                                >
                                     {MARQUEE_ITEMS.map((item) => (
                                         <div
                                             key={`b-${item.name}`}
                                             className="flex items-center gap-2.5 px-8 text-[#1F3D2B]/70 font-display text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap"
                                         >
-                                            <span className="material-symbols-outlined text-[22px] text-[#4A551F]">
+                                            <span
+                                                className="material-symbols-outlined text-[22px] text-[#4A551F]"
+                                                aria-hidden="true"
+                                            >
                                                 {item.icon}
                                             </span>
                                             <span>{item.name}</span>
@@ -774,14 +766,17 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                             </div>
                             <figure className="mt-3 max-w-[360px]">
                                 <div className="aspect-[4/5] w-full rounded-[24px] overflow-hidden border border-[#1F3D2B]/12 bg-[#1F3D2B]">
-                                    <img
-                                        src="/images/credix/packing-station-full.jpg"
-                                        alt="Stasiun pengemasan paket UMKM dengan rak dus dan komputer pencatat resi"
-                                        loading="lazy"
-                                        width={1080}
-                                        height={1620}
-                                        className="w-full h-full object-cover object-[50%_20%]"
-                                    />
+                                    <picture>
+                                        <source srcSet="/images/credix/packing-station-full.webp" type="image/webp" />
+                                        <img
+                                            src="/images/credix/packing-station-full.jpg"
+                                            alt="Stasiun pengemasan paket UMKM dengan rak dus dan komputer pencatat resi"
+                                            loading="lazy"
+                                            width={1080}
+                                            height={1620}
+                                            className="w-full h-full object-cover object-[50%_20%]"
+                                        />
+                                    </picture>
                                 </div>
                                 <figcaption className="mt-2.5 font-body text-[13px] leading-[1.5] text-[#355240]">
                                     Dokumentasi stasiun packing sebagai rujukan bukti timbangan dan resi.
@@ -920,14 +915,17 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                             <Reveal key={shot.src} delayMs={idx * 55}>
                                 <figure className="flex flex-col gap-2.5">
                                     <div className="aspect-[16/10] w-full rounded-[20px] overflow-hidden border border-[#1F3D2B]/12 bg-[#1F3D2B]">
-                                        <img
-                                            src={shot.src}
-                                            alt={shot.alt}
-                                            loading="lazy"
-                                            width={1280}
-                                            height={853}
-                                            className="w-full h-full object-cover object-center"
-                                        />
+                                        <picture>
+                                            <source srcSet={shot.src.replace(/\.jpg$/, '.webp')} type="image/webp" />
+                                            <img
+                                                src={shot.src}
+                                                alt={shot.alt}
+                                                loading="lazy"
+                                                width={1280}
+                                                height={853}
+                                                className="w-full h-full object-cover object-center"
+                                            />
+                                        </picture>
                                     </div>
                                     <figcaption className="flex flex-col gap-0.5 px-0.5">
                                         <span className="font-display text-[17px] font-medium leading-[1.3] text-[#1F3D2B]">
@@ -998,65 +996,71 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                             })}
                         </div>
 
-                        <div
-                            key={currentPillar.key}
-                            id={`pillar-panel-${currentPillar.key}`}
-                            role="tabpanel"
-                            aria-labelledby={`pillar-tab-${currentPillar.key}`}
-                            className="kc-tab-enter rounded-[32px] sm:rounded-[36px] bg-[#E8DCC4] border border-[#1F3D2B]/14 p-6 sm:p-10 flex flex-col justify-between gap-7"
-                        >
-                            <div>
-                                <span className="font-label text-[12.5px] font-semibold uppercase tracking-[0.05em] text-[#4A551F]">
-                                    {currentPillar.badge}
-                                </span>
-                                <h3 className="mt-3 font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] tracking-[-0.02em]">
-                                    {currentPillar.heading}
-                                </h3>
-                                <p className="mt-3 font-body text-[15.5px] leading-[1.6] text-[#1F3D2B]/80">
-                                    {currentPillar.summary}
-                                </p>
+                        {PILLAR_TABS.map((pillar) => {
+                            const isActive = pillar.key === activePillar;
+                            return (
+                                <div
+                                    key={pillar.key}
+                                    id={`pillar-panel-${pillar.key}`}
+                                    role="tabpanel"
+                                    aria-labelledby={`pillar-tab-${pillar.key}`}
+                                    hidden={!isActive}
+                                    className="kc-tab-enter rounded-[32px] sm:rounded-[36px] bg-[#E8DCC4] border border-[#1F3D2B]/14 p-6 sm:p-10 flex flex-col justify-between gap-7"
+                                >
+                                    <div>
+                                        <span className="font-label text-[12.5px] font-semibold uppercase tracking-[0.05em] text-[#4A551F]">
+                                            {pillar.badge}
+                                        </span>
+                                        <h3 className="mt-3 font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] tracking-[-0.02em]">
+                                            {pillar.heading}
+                                        </h3>
+                                        <p className="mt-3 font-body text-[15.5px] leading-[1.6] text-[#1F3D2B]/80">
+                                            {pillar.summary}
+                                        </p>
 
-                                <div className="mt-6 flex flex-col gap-3">
-                                    {currentPillar.items.map((item) => (
-                                        <div
-                                            key={item.code}
-                                            className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                                        >
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2.5 flex-wrap">
-                                                    <span className="font-mono text-[11px] font-bold text-[#4A551F]">
-                                                        {item.code}
-                                                    </span>
-                                                    <span className="font-mono text-[13.5px] font-semibold text-[#1F3D2B] break-all">
-                                                        {item.label}
+                                        <div className="mt-6 flex flex-col gap-3">
+                                            {pillar.items.map((item) => (
+                                                <div
+                                                    key={item.code}
+                                                    className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                                >
+                                                    <div className="min-w-0">
+                                                        <div className="flex items-center gap-2.5 flex-wrap">
+                                                            <span className="font-mono text-[11px] font-bold text-[#4A551F]">
+                                                                {item.code}
+                                                            </span>
+                                                            <span className="font-mono text-[13.5px] font-semibold text-[#1F3D2B] break-all">
+                                                                {item.label}
+                                                            </span>
+                                                        </div>
+                                                        <p className="mt-1 font-body text-[13.5px] text-[#355240]">
+                                                            {item.meta}
+                                                        </p>
+                                                    </div>
+                                                    <span className="self-start sm:self-center font-body text-[12.5px] font-semibold text-[#4A551F] shrink-0">
+                                                        {item.status}
                                                     </span>
                                                 </div>
-                                                <p className="mt-1 font-body text-[13.5px] text-[#355240]">
-                                                    {item.meta}
-                                                </p>
-                                            </div>
-                                            <span className="self-start sm:self-center font-body text-[12.5px] font-semibold text-[#4A551F] shrink-0">
-                                                {item.status}
-                                            </span>
+                                            ))}
                                         </div>
-                                    ))}
-                                </div>
-                            </div>
+                                    </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#1F3D2B]/14">
-                                <p className="font-body text-[13.5px] text-[#1F3D2B]/78">
-                                    Untuk mencoba memakai data contoh, buka Sandbox 450 pesanan.
-                                </p>
-                                <button
-                                    type="button"
-                                    disabled={entering}
-                                    onClick={enterSandbox}
-                                    className="credix-btn-solid"
-                                >
-                                    {entering ? 'Memuat...' : 'Buka Sandbox'}
-                                </button>
-                            </div>
-                        </div>
+                                    <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#1F3D2B]/14">
+                                        <p className="font-body text-[13.5px] text-[#1F3D2B]/78">
+                                            Untuk mencoba memakai data contoh, buka Sandbox 450 pesanan.
+                                        </p>
+                                        <button
+                                            type="button"
+                                            disabled={entering}
+                                            onClick={enterSandbox}
+                                            className="credix-btn-solid"
+                                        >
+                                            {entering ? 'Memuat...' : 'Buka Sandbox'}
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })}
                     </div>
                 </section>
 

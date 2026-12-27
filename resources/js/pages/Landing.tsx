@@ -182,12 +182,16 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
         desc: string;
         metric: string;
         image: string;
+        webp: string;
+        imageAlt: string;
         objectPosition?: string;
     }> = [
         {
             code: 'T1',
             archetype: 'photo',
             image: '/images/credix/courier-van-cod.jpg',
+            webp: '/images/credix/courier-van-cod.webp',
+            imageAlt: 'Kurir pengiriman paket COD UMKM untuk pemetaan wilayah retur di Nusawache.web.id',
             objectPosition: 'object-[52%_30%]',
             icon: 'map',
             title: t('landing.t1Title'),
@@ -198,6 +202,8 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
             code: 'T2',
             archetype: 'sand',
             image: '/images/credix/calc-desk.jpg',
+            webp: '/images/credix/calc-desk.webp',
+            imageAlt: 'Simulasi margin harga produk dan potongan biaya marketplace di Nusawache.web.id',
             objectPosition: 'object-center',
             icon: 'tune',
             title: t('landing.t2Title'),
@@ -208,6 +214,8 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
             code: 'T3',
             archetype: 'forest',
             image: '/images/credix/sealing-parcel-box.jpg',
+            webp: '/images/credix/sealing-parcel-box.webp',
+            imageAlt: 'Penyegelan paket dan arsip foto timbangan ber-hash SHA-256 di Nusawache.web.id',
             objectPosition: 'object-center',
             icon: 'photo_camera',
             title: t('landing.t3Title'),
@@ -218,6 +226,8 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
             code: 'T4',
             archetype: 'photo',
             image: '/images/credix/team-reconcile.jpg',
+            webp: '/images/credix/team-reconcile.webp',
+            imageAlt: 'Tim keuangan UMKM merekonsiliasi batas waktu klaim dan kuota pajak PMK 37/2025',
             objectPosition: 'object-[60%_50%]',
             icon: 'notifications_active',
             title: t('landing.t4Title'),
@@ -228,6 +238,8 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
             code: 'T5',
             archetype: 'sand',
             image: '/images/credix/seller-tablet-shelf.jpg',
+            webp: '/images/credix/seller-tablet-shelf.webp',
+            imageAlt: 'Penjual UMKM menguji simulasi Sandbox 450 pesanan multi-marketplace di Nusawache.web.id',
             objectPosition: 'object-[78%_30%]',
             icon: 'science',
             title: t('landing.t5Title'),
@@ -238,6 +250,8 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
             code: 'T6',
             archetype: 'forest',
             image: '/images/credix/warehouse-aisle.jpg',
+            webp: '/images/credix/warehouse-aisle.webp',
+            imageAlt: 'Gudang operasional e-commerce untuk pemantauan kenaikan tarif layanan marketplace',
             objectPosition: 'object-center',
             icon: 'compare_arrows',
             title: t('landing.t6Title'),
@@ -342,17 +356,8 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
         { q: t('landing.faq5Q'), a: t('landing.faq5A') },
     ] as const;
     const [heroEmail, setHeroEmail] = useState('');
-    const [heroPreviewLoading, setHeroPreviewLoading] = useState(() => !reducedMotion);
+    const heroPreviewLoading = false;
     const [activeSlide, setActiveSlide] = useState(0);
-
-    useEffect(() => {
-        if (reducedMotion) {
-            setHeroPreviewLoading(false);
-            return;
-        }
-        const timer = window.setTimeout(() => setHeroPreviewLoading(false), 650);
-        return () => window.clearTimeout(timer);
-    }, [reducedMotion]);
     const GATE_KEYS: readonly GateTabKey[] = ['GATE_A', 'GATE_B', 'GATE_C'];
     const [activeGateTab, setActiveGateTab] = useState<GateTabKey>('GATE_A');
     const [pillRect, setPillRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -693,14 +698,18 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                 {/* 1. Full-Bleed Photo Hero + Glass Pill Form + Sticky 3D Scrub Dashboard */}
                 <section className="relative bg-[#152B1E] pt-[120px] sm:pt-[134px] pb-16 sm:pb-24 lg:pb-[210px] overflow-x-clip">
                     {/* Background Landscape Photo with Dark Readability Scrim */}
-                    <img
-                        src="/images/credix/hero-canopy.jpg"
-                        alt=""
-                        width={1600}
-                        height={960}
-                        fetchPriority="high"
-                        className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-75"
-                    />
+                    <picture>
+                        <source srcSet="/images/credix/hero-canopy.webp" type="image/webp" />
+                        <img
+                            src="/images/credix/hero-canopy.jpg"
+                            alt=""
+                            aria-hidden="true"
+                            width={1600}
+                            height={960}
+                            fetchPriority="high"
+                            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-75"
+                        />
+                    </picture>
                     <div
                         aria-hidden="true"
                         className="pointer-events-none absolute inset-0"
@@ -716,6 +725,9 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                             onMouseEnter={() => setHeroWordsPaused(true)}
                             onMouseLeave={() => setHeroWordsPaused(false)}
                         >
+                            <span className="block mb-3 font-label text-[12.5px] sm:text-[13.5px] font-semibold tracking-[0.08em] uppercase text-[#C2D275]">
+                                Nusawache.web.id · Audit Pencairan &amp; Pajak UMKM
+                            </span>
                             <span className="kc-mask-line">
                                 <span className="kc-mask-rise kc-mask-rise-1">
                                     {t('hero.line1Prefix')}
@@ -798,7 +810,7 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                 {/* Left Secondary Hero Narrative */}
                                 <div
                                     ref={heroNarrativeRef}
-                                    className="mt-6 lg:mt-0 lg:w-[33%] lg:max-w-[400px] lg:absolute lg:left-0 lg:top-1/2 z-20 text-left rounded-[24px] bg-[#13261B]/92 lg:bg-transparent border border-[#E8DCC4]/20 lg:border-0 p-6 lg:p-0 lg:opacity-0 lg:pointer-events-none lg:will-change-[transform,opacity]"
+                                    className="nw-hero-narrative mt-6 lg:mt-0 lg:w-[33%] lg:max-w-[400px] lg:absolute lg:left-0 lg:top-1/2 z-20 text-left rounded-[24px] bg-[#13261B]/92 lg:bg-transparent border border-[#E8DCC4]/20 lg:border-0 p-6 lg:p-0 lg:will-change-[transform,opacity]"
                                 >
                                     <h2 className="font-display text-[28px] sm:text-[36px] lg:text-[42px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#FAF8F3]">
                                         {t('hero.sideTitle')}
@@ -886,7 +898,11 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                         <span>{item.name}</span>
                                     </div>
                                 ))}
-                                <div className="credix-marquee-dup flex items-center" aria-hidden="true">
+                                <div
+                                    className="credix-marquee-dup flex items-center"
+                                    aria-hidden="true"
+                                    data-nosnippet=""
+                                >
                                     {MARQUEE_ITEMS.map((item) => (
                                         <div
                                             key={`b-${item.name}`}
@@ -979,14 +995,17 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     variant="right"
                                     className="relative aspect-[547/554] w-full max-w-[547px] lg:ml-auto rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
                                 >
-                                    <img
-                                        src="/images/credix/umkm-packing.jpg"
-                                        alt=""
-                                        loading="lazy"
-                                        width={1280}
-                                        height={853}
-                                        className="w-full h-full object-cover object-[50%_20%]"
-                                    />
+                                    <picture>
+                                        <source srcSet="/images/credix/umkm-packing.webp" type="image/webp" />
+                                        <img
+                                            src="/images/credix/umkm-packing.jpg"
+                                            alt="Staf gudang UMKM mendokumentasikan paket dan foto timbangan SHA-256 untuk bukti klaim di Nusawache.web.id"
+                                            loading="lazy"
+                                            width={1280}
+                                            height={853}
+                                            className="w-full h-full object-cover object-[50%_20%]"
+                                        />
+                                    </picture>
                                     <div
                                         aria-hidden="true"
                                         className="pointer-events-none absolute inset-0"
@@ -1009,14 +1028,17 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     variant="left"
                                     className="order-2 lg:order-1 relative aspect-[547/554] w-full max-w-[547px] rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
                                 >
-                                    <img
-                                        src="/images/credix/umkm-ledger.jpg"
-                                        alt=""
-                                        loading="lazy"
-                                        width={1280}
-                                        height={854}
-                                        className="w-full h-full object-cover object-[42%_45%]"
-                                    />
+                                    <picture>
+                                        <source srcSet="/images/credix/umkm-ledger.webp" type="image/webp" />
+                                        <img
+                                            src="/images/credix/umkm-ledger.jpg"
+                                            alt="Pemilik usaha memeriksa kertas kerja rekonsiliasi pajak PPh 22 PMK 37/2025 dan Coretax di Nusawache.web.id"
+                                            loading="lazy"
+                                            width={1280}
+                                            height={854}
+                                            className="w-full h-full object-cover object-[42%_45%]"
+                                        />
+                                    </picture>
                                     <div
                                         aria-hidden="true"
                                         className="pointer-events-none absolute inset-0"
@@ -1060,14 +1082,17 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     variant="right"
                                     className="relative aspect-[547/554] w-full max-w-[547px] lg:ml-auto rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
                                 >
-                                    <img
-                                        src="/images/credix/courier-van-cod.jpg"
-                                        alt=""
-                                        loading="lazy"
-                                        width={1280}
-                                        height={853}
-                                        className="w-full h-full object-cover object-[50%_22%]"
-                                    />
+                                    <picture>
+                                        <source srcSet="/images/credix/courier-van-cod.webp" type="image/webp" />
+                                        <img
+                                            src="/images/credix/courier-van-cod.jpg"
+                                            alt="Pemeriksaan resi kurir dan ongkir retur COD ganda lintas wilayah di Nusawache.web.id"
+                                            loading="lazy"
+                                            width={1280}
+                                            height={853}
+                                            className="w-full h-full object-cover object-[50%_22%]"
+                                        />
+                                    </picture>
                                     <div
                                         aria-hidden="true"
                                         className="pointer-events-none absolute inset-0"
@@ -1090,14 +1115,17 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     variant="left"
                                     className="order-2 lg:order-1 relative aspect-[547/554] w-full max-w-[547px] rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
                                 >
-                                    <img
-                                        src="/images/credix/online-payment-laptop.jpg"
-                                        alt=""
-                                        loading="lazy"
-                                        width={1280}
-                                        height={853}
-                                        className="w-full h-full object-cover object-center"
-                                    />
+                                    <picture>
+                                        <source srcSet="/images/credix/online-payment-laptop.webp" type="image/webp" />
+                                        <img
+                                            src="/images/credix/online-payment-laptop.jpg"
+                                            alt="Audit pencairan bersih terhadap HPP, voucher toko, dan komisi afiliasi marketplace di Nusawache.web.id"
+                                            loading="lazy"
+                                            width={1280}
+                                            height={853}
+                                            className="w-full h-full object-cover object-center"
+                                        />
+                                    </picture>
                                     <div
                                         aria-hidden="true"
                                         className="pointer-events-none absolute inset-0"
@@ -1171,16 +1199,19 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                                     : 'opacity-92'
                                             }`}
                                         >
-                                            <img
-                                                src={slide.image}
-                                                alt=""
-                                                loading="lazy"
-                                                width={1280}
-                                                height={853}
-                                                className={`pointer-events-none absolute inset-0 w-full h-full object-cover ${
-                                                    slide.objectPosition ?? 'object-center'
-                                                }`}
-                                            />
+                                            <picture>
+                                                <source srcSet={slide.webp} type="image/webp" />
+                                                <img
+                                                    src={slide.image}
+                                                    alt={slide.imageAlt}
+                                                    loading="lazy"
+                                                    width={1280}
+                                                    height={853}
+                                                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover ${
+                                                        slide.objectPosition ?? 'object-center'
+                                                    }`}
+                                                />
+                                            </picture>
                                             <div
                                                 aria-hidden="true"
                                                 className="pointer-events-none absolute inset-0"
@@ -1407,6 +1438,27 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                         </div>
                                     </div>
                                 </div>
+
+                                {GATE_KEYS.filter((key) => key !== activeGateTab).map((key) => {
+                                    const inactiveGate = hitlGates[key];
+                                    return (
+                                        <div
+                                            key={key}
+                                            id={`kc-gate-panel-${key}`}
+                                            role="tabpanel"
+                                            aria-labelledby={`kc-gate-tab-${key}`}
+                                            hidden
+                                        >
+                                            <span>{inactiveGate.label}</span>
+                                            <span>{inactiveGate.authority}</span>
+                                            <p>{inactiveGate.impact}</p>
+                                            <p>{inactiveGate.summary}</p>
+                                            <p>
+                                                {t('landing.gateOutputPrefix')} {inactiveGate.output}
+                                            </p>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </div>
 
@@ -1474,12 +1526,14 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     return (
                                         <button
                                             key={key}
+                                            id={`kc-wf-tab-${key}`}
                                             ref={(el) => {
                                                 workflowTabRefs.current[key] = el;
                                             }}
                                             type="button"
                                             role="tab"
                                             aria-selected={active}
+                                            aria-controls={`kc-wf-panel-${key}`}
                                             onClick={() => setActiveWorkflow(key)}
                                             style={{ transitionDelay: `${idx * 45}ms` }}
                                             className={
@@ -1496,6 +1550,9 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
 
                             <div
                                 key={activeWorkflow}
+                                id={`kc-wf-panel-${activeWorkflow}`}
+                                role="tabpanel"
+                                aria-labelledby={`kc-wf-tab-${activeWorkflow}`}
                                 data-active={workflowVisible ? 'true' : 'false'}
                                 className="kc-wf-stage w-full max-w-[1066px] flex flex-col items-center gap-[14px]"
                             >
@@ -1579,6 +1636,22 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     {workflowData.desc}
                                 </p>
                             </div>
+
+                            {WORKFLOW_KEYS.filter((key) => key !== activeWorkflow).map((key) => {
+                                const inactiveWf = workflowTabs[key];
+                                return (
+                                    <div
+                                        key={key}
+                                        id={`kc-wf-panel-${key}`}
+                                        role="tabpanel"
+                                        aria-labelledby={`kc-wf-tab-${key}`}
+                                        hidden
+                                    >
+                                        <p>{inactiveWf.tools.join(' · ')}</p>
+                                        <p>{inactiveWf.desc}</p>
+                                    </div>
+                                );
+                            })}
                         </div>
                     </div>
                 </section>

@@ -55,8 +55,24 @@ function isMotionPausedInPrefs(): boolean {
     }
 }
 
+const BOT_UA_PATTERN =
+    /bot|crawl|spider|slurp|mediapartners|adsbot|lighthouse|chrome-lighthouse|pagespeed|gtmetrix|facebookexternalhit|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot/i;
+
+export function isCrawlerOrAutomatedBrowser(): boolean {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+        return true;
+    }
+    if (navigator.webdriver) {
+        return true;
+    }
+    return BOT_UA_PATTERN.test(navigator.userAgent || '');
+}
+
 export function shouldShowSplash(): boolean {
     if (typeof window === 'undefined') {
+        return false;
+    }
+    if (isCrawlerOrAutomatedBrowser()) {
         return false;
     }
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -118,13 +134,13 @@ export function SplashScreen({ onDone }: SplashScreenProps) {
         }
         doneTimerRef.current = window.setTimeout(() => {
             onDone();
-        }, 640);
+        }, 320);
     }, [onDone]);
 
     useEffect(() => {
         const exitTimer = window.setTimeout(() => {
             triggerExit();
-        }, 1450);
+        }, 650);
 
         return () => {
             window.clearTimeout(exitTimer);

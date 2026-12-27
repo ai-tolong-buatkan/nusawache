@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
+const CRAWLER_UA_PATTERN =
+    /bot|crawl|spider|slurp|mediapartners|adsbot|lighthouse|chrome-lighthouse|pagespeed|gtmetrix|facebookexternalhit|twitterbot|linkedinbot|whatsapp|telegrambot|discordbot/i;
+
 function readMotionReduced(): boolean {
     if (typeof window === 'undefined') {
-        return false;
+        return true;
+    }
+    if (
+        typeof navigator !== 'undefined' &&
+        (navigator.webdriver || CRAWLER_UA_PATTERN.test(navigator.userAgent || ''))
+    ) {
+        return true;
     }
     const osReduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     if (osReduced) {
