@@ -57,6 +57,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             storeCount => store_count,
             aiEngineMode => integrations.engine_mode(),
             aiModelName => integrations.model_name(),
+            maintenanceMode => crate::http::middleware::get_maintenance_state().await,
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
     }

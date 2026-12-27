@@ -169,7 +169,7 @@ const HITL_GATES: Record<
         code: 'Gate A',
         label: 'Banding Payout',
         impact: 'Rp 2.184.000',
-        authority: 'Owner & Admin Keuangan',
+        authority: 'Owner & Staf Keuangan',
         summary: 'Tinjau order selisih & bukti timbangan SHA-256 sebelum PDF resmi dibuat.',
         output: 'PDF Banding + Webhook',
     },
@@ -177,7 +177,7 @@ const HITL_GATES: Record<
         code: 'Gate B',
         label: 'Harga & COD',
         impact: '3 SKU Pulih',
-        authority: 'Owner & Admin Keuangan',
+        authority: 'Owner & Staf Keuangan (<=10%)',
         summary: 'Edit harga usulan atau tolak dengan catatan untuk memicu Adaptive Re-Plan.',
         output: 'Update sku_costs + Audit',
     },
@@ -185,7 +185,7 @@ const HITL_GATES: Record<
         code: 'Gate C',
         label: 'Kunci Coretax',
         impact: '89,7% Kuota',
-        authority: 'Khusus Owner (HTTP 403)',
+        authority: 'Khusus Owner / CEO UMKM (HTTP 403)',
         summary: 'Validasi DPP voucher toko & kunci kertas kerja pajak PMK 37/2025.',
         output: 'CSV Coretax + PDF PPh 22',
     },
@@ -220,32 +220,39 @@ const WORKFLOW_TABS: Record<WorkflowTabKey, { label: string; desc: string; tools
 
 const RBAC_CARDS = [
     {
+        role: 'super_admin',
+        icon: 'admin_panel_settings',
+        title: 'Super Admin',
+        scope: 'Pemilik Website & Maintenance',
+        desc: 'Pemilik atau developer platform Nusawache. Mengelola saklar mode maintenance (HTTP 503), tata kelola peran user, dan diagnostik sistem.',
+    },
+    {
         role: 'owner',
         icon: 'shield_person',
-        title: 'Owner UMKM',
-        scope: 'Akses Penuh 3 Gerbang',
-        desc: 'Memegang otorisasi penuh atas banding payout, koreksi harga SKU, serta penguncian eksklusif dokumen pajak PMK 37/2025 di Gate C.',
+        title: 'Owner (CEO UMKM)',
+        scope: '1 Akun Utama · Akses Penuh',
+        desc: 'Pemilik bisnis UMKM yang mendaftar 1 akun utama. Memegang otorisasi penuh banding, koreksi harga >10%, dan kunci pajak PMK 37/2025 di Gate C.',
     },
     {
         role: 'finance_admin',
         icon: 'account_balance_wallet',
-        title: 'Admin Keuangan',
-        scope: 'Gate A & B · Gate C Terkunci',
-        desc: 'Mengunggah CSV mutasi, menjalankan agen audit, dan memproses Gate A/B. Akses penguncian Gate C otomatis diblokir backend (HTTP 403).',
+        title: 'Staf Keuangan',
+        scope: 'Gate A & B <=10% · Gate C Terkunci',
+        desc: 'Staf operasional keuangan yang mengunggah CSV mutasi, menjalankan agen audit, dan memproses Gate A/B <=10%. Gate C diblokir server (HTTP 403).',
     },
     {
         role: 'warehouse_admin',
         icon: 'inventory_2',
-        title: 'Admin Gudang',
+        title: 'Staf Gudang',
         scope: 'Fokus Evidence Vault',
-        desc: 'Mengunggah foto timbangan dan label resi paket ber-hash SHA-256 sebagai bukti klaim. Diblokir dari eksekusi agen keuangan dan pajak.',
+        desc: 'Petugas packing yang mengunggah foto timbangan dan resi ber-hash SHA-256 sebagai bukti klaim. Diblokir dari data omzet, pajak, dan agen AI.',
     },
     {
         role: 'accountant',
         icon: 'menu_book',
-        title: 'Akuntan Eksternal',
-        scope: 'Baca & Ekspor Rekonsiliasi',
-        desc: 'Memeriksa jejak audit append-only, laporan selisih DPP PPh 22, dan mengunduh kertas kerja Coretax tanpa mengubah data operasional.',
+        title: 'Akuntan Pajak',
+        scope: 'Baca Audit & Ekspor Coretax',
+        desc: 'Konsultan atau akuntan yang memeriksa jejak audit append-only, laporan selisih DPP PPh 22, dan mengunduh CSV Coretax tanpa mengubah transaksi.',
     },
 ] as const;
 
@@ -1210,15 +1217,21 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                 <section id="peran" className="py-[68px] scroll-mt-20">
                     <div className="credix-container">
                         <h2 className="text-center font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
-                            Empat Peran Tim dengan Otorisasi Nyata
+                            Lima Peran dengan Pemisahan Tugas Nyata
                         </h2>
 
                         <div className="mt-[56px] grid grid-cols-1 md:grid-cols-3 gap-[16px]">
-                            <div className="p-4 sm:p-6 flex flex-col justify-start">
+                            <div className="p-4 sm:p-6 flex flex-col justify-between">
                                 <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[280px]">
-                                    Seluruh batas otorisasi divalidasi langsung di server Rust. Pilih salah satu peran
-                                    berikut untuk langsung mengujinya di Judge Sandbox berisi 450 order.
+                                    Setiap UMKM cukup memakai 1 akun utama sebagai Owner (CEO). Seluruh batas otorisasi
+                                    hingga Super Admin platform divalidasi langsung di server Rust.
                                 </p>
+                                <div className="hidden md:block pt-6">
+                                    <div className="credix-line mb-3" />
+                                    <p className="font-mono text-[12px] text-[#1F3D2B]/75">
+                                        Maintenance 503 · RBAC HTTP 403 · Idempotency HTTP 409
+                                    </p>
+                                </div>
                             </div>
 
                             {RBAC_CARDS.map((card, idx) => (
@@ -1259,13 +1272,6 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                                     </div>
                                 </Reveal>
                             ))}
-
-                            <div className="hidden md:flex p-6 flex-col justify-end">
-                                <div className="credix-line mb-4" />
-                                <p className="font-mono text-[12px] text-[#1F3D2B]/75">
-                                    Signed Approval Token · RBAC HTTP 403 · Idempotency HTTP 409
-                                </p>
-                            </div>
                         </div>
                     </div>
                 </section>

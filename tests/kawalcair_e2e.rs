@@ -1,8 +1,8 @@
 use app::actions::sandbox;
 use app::ai::agents::{AuditNarrativeOutput, KawalCairAgent};
 use app::models::{
-    AgentRun, ApprovalGate, AuditLog, DisputePack, ROLE_FINANCE_ADMIN, ROLE_OWNER,
-    ROLE_WAREHOUSE_ADMIN, SettlementRow, SkuCost, User,
+    AgentRun, ApprovalGate, AuditLog, DisputePack, ROLE_FINANCE_ADMIN, ROLE_OWNER, ROLE_WAREHOUSE_ADMIN, SettlementRow,
+    SkuCost, User,
 };
 use app::services::csv_parser::{build_coretax_csv, parse_settlement_csv};
 use app::services::forensics;
@@ -12,9 +12,7 @@ use laravel::testing::prelude::*;
 use serde_json::json;
 
 #[laravel::test]
-async fn csv_parser_normalizes_indonesian_formats_and_builds_coretax_csv(
-    _app: Application,
-) -> laravel::Result<()> {
+async fn csv_parser_normalizes_indonesian_formats_and_builds_coretax_csv(_app: Application) -> laravel::Result<()> {
     let sample = "Order SN;SKU;Gross Amount;Seller Voucher;Service Fee;Total Settlement (IDR);Payment Method;Provinsi;Period\r\n\
                   SHP-001;Kamis-Batik-M;200000;30000;12000;158000;COD;Sumatera Utara;2026-12\r\n\
                   SHP-002;Tunik-Linen-Cream;150000;0;9000;141000;Non COD;Jawa Barat;2026-12\r\n";
@@ -50,13 +48,8 @@ async fn pdf_generator_produces_valid_pdf14_magic_bytes(_app: Application) {
 }
 
 #[laravel::test]
-async fn judge_sandbox_seeds_450_orders_and_computes_forensics_tax_and_drift(
-    app: Application,
-) -> laravel::Result<()> {
-    let resp = app
-        .post("/sandbox/enter")
-        .json(json!({ "role": "owner" }))
-        .await;
+async fn judge_sandbox_seeds_450_orders_and_computes_forensics_tax_and_drift(app: Application) -> laravel::Result<()> {
+    let resp = app.post("/sandbox/enter").json(json!({ "role": "owner" })).await;
     resp.assert_redirect();
 
     let user = User::query()
@@ -102,9 +95,7 @@ async fn judge_sandbox_seeds_450_orders_and_computes_forensics_tax_and_drift(
 }
 
 #[laravel::test]
-async fn rbac_blocks_warehouse_from_agent_and_finance_admin_from_gate_c(
-    app: Application,
-) -> laravel::Result<()> {
+async fn rbac_blocks_warehouse_from_agent_and_finance_admin_from_gate_c(app: Application) -> laravel::Result<()> {
     let warehouse = User::factory().with_role(ROLE_WAREHOUSE_ADMIN).create().await?;
     app.post("/agent/runs")
         .acting_as(&warehouse)
@@ -220,19 +211,14 @@ async fn hitl_reject_triggers_replan_and_approve_generates_real_files_and_preven
     assert!(sku.current_price_idr >= 129_000);
 
     // Verify append-only audit log captured human approvals & replan
-    let audit_count = AuditLog::query()
-        .filter(AuditLog::user_id.eq(owner.id))
-        .count()
-        .await?;
+    let audit_count = AuditLog::query().filter(AuditLog::user_id.eq(owner.id)).count().await?;
     assert!(audit_count >= 5);
 
     Ok(())
 }
 
 #[laravel::test]
-async fn ai_agent_tool_calling_works_with_faked_gemini_provider(
-    _app: Application,
-) -> laravel::Result<()> {
+async fn ai_agent_tool_calling_works_with_faked_gemini_provider(_app: Application) -> laravel::Result<()> {
     let user = User::factory().with_role(ROLE_OWNER).create().await?;
     let run = laravel::model::create!(AgentRun {
         user_id: user.id,
@@ -273,9 +259,7 @@ async fn ai_agent_tool_calling_works_with_faked_gemini_provider(
 }
 
 #[laravel::test]
-async fn auth_register_logout_and_login_flow_persists_entity_profile(
-    app: Application,
-) -> laravel::Result<()> {
+async fn auth_register_logout_and_login_flow_persists_entity_profile(app: Application) -> laravel::Result<()> {
     app.post("/register")
         .json(json!({
             "name": "Budi Santoso",
@@ -314,9 +298,7 @@ async fn auth_register_logout_and_login_flow_persists_entity_profile(
 }
 
 #[laravel::test]
-async fn all_authenticated_pages_render_inertia_cleanly(
-    app: Application,
-) -> laravel::Result<()> {
+async fn all_authenticated_pages_render_inertia_cleanly(app: Application) -> laravel::Result<()> {
     let owner = User::factory().with_role(ROLE_OWNER).create().await?;
     sandbox::seed_sandbox_for_user(&owner, false).await?;
 
@@ -342,9 +324,7 @@ async fn all_authenticated_pages_render_inertia_cleanly(
 }
 
 #[laravel::test]
-async fn sse_agent_stream_and_early_warning_alert_dispatch_work_end_to_end(
-    app: Application,
-) -> laravel::Result<()> {
+async fn sse_agent_stream_and_early_warning_alert_dispatch_work_end_to_end(app: Application) -> laravel::Result<()> {
     let owner = User::factory().with_role(ROLE_OWNER).create().await?;
     sandbox::seed_sandbox_for_user(&owner, false).await?;
 
@@ -375,10 +355,7 @@ async fn sse_agent_stream_and_early_warning_alert_dispatch_work_end_to_end(
         .await
         .assert_redirect_back();
 
-    let logs = AuditLog::query()
-        .filter(AuditLog::user_id.eq(owner.id))
-        .get()
-        .await?;
+    let logs = AuditLog::query().filter(AuditLog::user_id.eq(owner.id)).get().await?;
     assert!(
         logs.iter().any(|l| l.action.contains("ALERT_DISPATCH")),
         "expected ALERT_DISPATCH entry in audit_logs"

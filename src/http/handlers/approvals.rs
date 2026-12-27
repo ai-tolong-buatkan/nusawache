@@ -39,10 +39,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                 .unwrap_or(12)
                 .max(1);
             let proposed: Value = serde_json::from_str(&g.proposed_json).unwrap_or_else(|_| json!({}));
-            let edited: Option<Value> = g
-                .edited_json
-                .as_deref()
-                .and_then(|s| serde_json::from_str(s).ok());
+            let edited: Option<Value> = g.edited_json.as_deref().and_then(|s| serde_json::from_str(s).ok());
             let allowed = user.can_approve_gate(&g.gate_code, 0.0);
             json!({
                 "id": g.id,

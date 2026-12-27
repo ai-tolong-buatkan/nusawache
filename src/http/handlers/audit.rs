@@ -78,10 +78,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     ))
 }
 
-pub async fn download_pack(
-    Authenticated(user): Authenticated<User>,
-    Params(id): Params<u64>,
-) -> laravel::Result<File> {
+pub async fn download_pack(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<File> {
     let pack = DisputePack::query()
         .filter(DisputePack::id.eq(id) & DisputePack::user_id.eq(user.id))
         .first_or_fail()

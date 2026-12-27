@@ -47,10 +47,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .order_by(EvidenceItem::id.desc())
         .get()
         .await?;
-    let stores = Store::query()
-        .filter(Store::user_id.eq(user.id))
-        .get()
-        .await?;
+    let stores = Store::query().filter(Store::user_id.eq(user.id)).get().await?;
 
     let latest_row = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(user.id))
@@ -159,10 +156,7 @@ pub async fn store_csv(
 
     for row in &parsed.rows {
         let exists = SettlementRow::query()
-            .filter(
-                SettlementRow::store_id.eq(store.id)
-                    & SettlementRow::order_code.eq(row.order_code.clone()),
-            )
+            .filter(SettlementRow::store_id.eq(store.id) & SettlementRow::order_code.eq(row.order_code.clone()))
             .first()
             .await?;
         if exists.is_some() {
@@ -245,11 +239,7 @@ pub async fn store_evidence(
 
     let bytes = input.image.bytes().await?;
     let digest = sha256_hex(&bytes);
-    let ext = input
-        .image
-        .extension()
-        .unwrap_or("bin")
-        .to_string();
+    let ext = input.image.extension().unwrap_or("bin").to_string();
     let mime = input
         .image
         .content_type()

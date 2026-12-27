@@ -7,4 +7,5 @@ pub mod dashboard;
 pub mod ingest;
 pub mod landing;
 pub mod sandbox;
+pub mod super_admin;
 pub mod welcome;

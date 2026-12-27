@@ -70,7 +70,14 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
     let col_order = find_col(
         &header_index,
         &records[0],
-        &["order_sn", "order_id", "order_code", "no_pesanan", "invoice", "nomor_invoice"],
+        &[
+            "order_sn",
+            "order_id",
+            "order_code",
+            "no_pesanan",
+            "invoice",
+            "nomor_invoice",
+        ],
         "order_code",
         &mut mappings,
     );
@@ -172,12 +179,7 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
     let col_service = find_col(
         &header_index,
         &records[0],
-        &[
-            "service_fee_idr",
-            "service_fee",
-            "biaya_layanan",
-            "service_&_admin_fee",
-        ],
+        &["service_fee_idr", "service_fee", "biaya_layanan", "service_&_admin_fee"],
         "service_fee_idr",
         &mut mappings,
     );
@@ -210,13 +212,7 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
     let col_pph22 = find_col(
         &header_index,
         &records[0],
-        &[
-            "pph22_withheld_idr",
-            "pph22_withheld",
-            "pph22",
-            "pph_22",
-            "pajak_pph22",
-        ],
+        &["pph22_withheld_idr", "pph22_withheld", "pph22", "pph_22", "pajak_pph22"],
         "pph22_withheld_idr",
         &mut mappings,
     );
@@ -291,20 +287,12 @@ pub fn parse_settlement_csv(raw: &str, hint_platform: Option<&str>) -> ParsedSet
 
         let sku_code = {
             let v = get_str(record, col_sku);
-            if v.is_empty() {
-                "Kamis-Batik-M".to_string()
-            } else {
-                v
-            }
+            if v.is_empty() { "Kamis-Batik-M".to_string() } else { v }
         };
 
         let shipping_region = {
             let v = get_str(record, col_region);
-            if v.is_empty() {
-                "Jawa Barat".to_string()
-            } else {
-                v
-            }
+            if v.is_empty() { "Jawa Barat".to_string() } else { v }
         };
 
         let period_month = {
@@ -463,10 +451,7 @@ fn get_i64(record: &[String], col: Option<usize>) -> i64 {
     } else {
         cleaned.replace(',', "")
     };
-    normalized
-        .parse::<f64>()
-        .map(|v| v.round() as i64)
-        .unwrap_or(0)
+    normalized.parse::<f64>().map(|v| v.round() as i64).unwrap_or(0)
 }
 
 fn parse_rfc4180(input: &str, delimiter: char) -> Vec<Vec<String>> {

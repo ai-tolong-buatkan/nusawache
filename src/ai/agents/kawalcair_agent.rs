@@ -49,10 +49,7 @@ async fn log_step(
 #[ai::tool]
 async fn ingest_settlement_files(agent: &KawalCairAgent) -> laravel::Result<Value> {
     let started = Instant::now();
-    let stores = Store::query()
-        .filter(Store::user_id.eq(agent.user_id))
-        .get()
-        .await?;
+    let stores = Store::query().filter(Store::user_id.eq(agent.user_id)).get().await?;
     let total_rows = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(agent.user_id))
         .count()
@@ -69,7 +66,10 @@ async fn ingest_settlement_files(agent: &KawalCairAgent) -> laravel::Result<Valu
         1,
         "ingest_settlement_files",
         "ok",
-        &format!("READ_LEDGER · {total_rows} order dimuat dari {} toko aktif", stores.len()),
+        &format!(
+            "READ_LEDGER · {total_rows} order dimuat dari {} toko aktif",
+            stores.len()
+        ),
         &json!({ "user_id": agent.user_id }),
         &out,
         started.elapsed().as_millis() as i32,

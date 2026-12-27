@@ -3,13 +3,23 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { KawalCairLogo } from '../components/KawalCairLogo';
 
-export type NavKey = 'dashboard' | 'ingest' | 'agent' | 'approvals' | 'analytics' | 'audit';
+export type NavKey =
+    | 'dashboard'
+    | 'ingest'
+    | 'agent'
+    | 'approvals'
+    | 'analytics'
+    | 'audit'
+    | 'admin'
+    | 'admin-users'
+    | 'admin-rbac'
+    | 'admin-audits';
 
 interface SharedUser {
     id: number;
     name: string;
     email: string;
-    role: 'owner' | 'finance_admin' | 'warehouse_admin' | 'accountant';
+    role: 'super_admin' | 'owner' | 'finance_admin' | 'warehouse_admin' | 'accountant';
     entity_name: string;
     npwp16: string;
     tax_status: string;
@@ -24,6 +34,13 @@ interface PendingGatePreview {
     sla: string;
 }
 
+interface MaintenanceBannerState {
+    enabled: boolean;
+    message: string;
+    updated_by?: string | null;
+    updated_at?: string | null;
+}
+
 export interface SharedPageProps {
     [key: string]: unknown;
     name?: string;
@@ -33,6 +50,7 @@ export interface SharedPageProps {
     storeCount?: number;
     aiEngineMode?: 'gemini_live' | 'deterministic_fallback';
     aiModelName?: string;
+    maintenanceMode?: MaintenanceBannerState | null;
     status?: string | null;
 }
 
@@ -45,13 +63,14 @@ interface AppShellProps {
 }
 
 const ROLE_OPTIONS = [
-    { value: 'owner', label: 'Owner · Akses Penuh' },
-    { value: 'finance_admin', label: 'Admin Keuangan' },
-    { value: 'warehouse_admin', label: 'Admin Gudang' },
-    { value: 'accountant', label: 'Akuntan Eksternal' },
+    { value: 'super_admin', label: 'Super Admin · Pemilik Website' },
+    { value: 'owner', label: 'Owner · CEO UMKM' },
+    { value: 'finance_admin', label: 'Staf Keuangan' },
+    { value: 'warehouse_admin', label: 'Staf Gudang' },
+    { value: 'accountant', label: 'Akuntan Pajak' },
 ] as const;
 
-const NAV_GROUPS: {
+const BASE_NAV_GROUPS: {
     label: string;
     items: { key: NavKey; href: string; icon: string; label: string }[];
 }[] = [
@@ -91,7 +110,44 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     const previewQueue = page.props.pendingGatesPreview ?? [];
     const storeCount = page.props.storeCount ?? 0;
     const engineMode = page.props.aiEngineMode ?? 'deterministic_fallback';
+    const maintenanceMode = page.props.maintenanceMode ?? null;
     const flashToast = typeof page.flash?.toast === 'string' ? page.flash.toast : null;
+    const isSuperAdmin = user?.role === 'super_admin';
+    const isSandbox = Boolean(user?.is_sandbox);
+    const activeRoleLabel = ROLE_OPTIONS.find((item) => item.value === user?.role)?.label ?? 'Owner · CEO UMKM';
+    const navGroups = isSuperAdmin
+        ? [
+              {
+                  label: 'Super Admin',
+                  items: [
+                      {
+                          key: 'admin' as NavKey,
+                          href: '/admin',
+                          icon: 'admin_panel_settings',
+                          label: 'Ringkasan',
+                      },
+                      {
+                          key: 'admin-users' as NavKey,
+                          href: '/admin/users',
+                          icon: 'manage_accounts',
+                          label: 'Kelola Akun',
+                      },
+                      {
+                          key: 'admin-rbac' as NavKey,
+                          href: '/admin/rbac',
+                          icon: 'key',
+                          label: 'Atur Hak Akses',
+                      },
+                      {
+                          key: 'admin-audits' as NavKey,
+                          href: '/admin/audits',
+                          icon: 'policy',
+                          label: 'Log Keamanan',
+                      },
+                  ],
+              },
+          ]
+        : BASE_NAV_GROUPS;
 
     const [resetting, setResetting] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -115,7 +171,13 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     }, [mobileMenuOpen, notifOpen]);
 
     const handleRoleChange = (nextRole: string) => {
-        router.patch('/sandbox/role', { role: nextRole }, { preserveScroll: true });
+        if (isSandbox) {
+            router.patch('/sandbox/role', { role: nextRole }, { preserveScroll: true });
+            return;
+        }
+        if (isSuperAdmin) {
+            router.post('/sandbox/enter', { role: nextRole });
+        }
     };
 
     const handleResetSandbox = () => {
@@ -144,7 +206,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                 </Link>
 
                 <nav className="flex flex-col gap-5" aria-label="Navigasi Utama">
-                    {NAV_GROUPS.map((group) => (
+                    {navGroups.map((group) => (
                         <div key={group.label} className="flex flex-col gap-1">
                             <span className="px-3 pb-1 font-label text-[11px] font-semibold uppercase tracking-[0.06em] text-light-on-surface-muted/80">
                                 {group.label}
@@ -234,7 +296,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                 {user?.entity_name ?? 'Fesyen Nusantara'}
                             </p>
                             <p className="font-mono text-[11px] text-light-on-surface-muted truncate">
-                                {storeCount} Toko Aktif
+                                {isSuperAdmin ? 'Platform Owner' : `${storeCount} Toko Aktif`}
                             </p>
                         </div>
                     </div>
@@ -310,30 +372,43 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                         </div>
 
                         <div className="flex items-center gap-2.5 shrink-0">
-                            <label htmlFor="rbac-role" className="sr-only">
-                                Pilih Peran RBAC
-                            </label>
-                            <select
-                                id="rbac-role"
-                                value={user?.role ?? 'owner'}
-                                onChange={(event) => handleRoleChange(event.target.value)}
-                                className="optical-well rounded-full px-3.5 py-1.5 font-label text-label-sm text-light-on-surface"
-                            >
-                                {ROLE_OPTIONS.map((item) => (
-                                    <option key={item.value} value={item.value}>
-                                        {item.label}
-                                    </option>
-                                ))}
-                            </select>
+                            {isSandbox || isSuperAdmin ? (
+                                <>
+                                    <label htmlFor="rbac-role" className="sr-only">
+                                        Pilih Peran RBAC
+                                    </label>
+                                    <select
+                                        id="rbac-role"
+                                        value={user?.role ?? 'owner'}
+                                        onChange={(event) => handleRoleChange(event.target.value)}
+                                        className="optical-well rounded-full px-3.5 py-1.5 font-label text-label-sm text-light-on-surface"
+                                    >
+                                        {ROLE_OPTIONS.map((item) => (
+                                            <option key={item.value} value={item.value}>
+                                                {item.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </>
+                            ) : (
+                                <span
+                                    title="Akun utama UMKM berstatus tetap (1 UMKM = 1 akun Owner/CEO)"
+                                    className="optical-well rounded-full px-3.5 py-1.5 font-label text-label-sm font-semibold text-light-on-surface"
+                                >
+                                    {activeRoleLabel}
+                                </span>
+                            )}
 
-                            <button
-                                type="button"
-                                disabled={resetting}
-                                onClick={handleResetSandbox}
-                                className="hidden sm:inline-flex optical-well rounded-full px-4 py-1.5 font-label text-label-sm font-semibold text-light-primary hover:opacity-85 transition-opacity disabled:opacity-60"
-                            >
-                                {resetting ? 'Mereset...' : 'Reset Sandbox 450'}
-                            </button>
+                            {(isSandbox || isSuperAdmin) && (
+                                <button
+                                    type="button"
+                                    disabled={resetting}
+                                    onClick={handleResetSandbox}
+                                    className="hidden sm:inline-flex optical-well rounded-full px-4 py-1.5 font-label text-label-sm font-semibold text-light-primary hover:opacity-85 transition-opacity disabled:opacity-60"
+                                >
+                                    {resetting ? 'Mereset...' : 'Reset Sandbox 450'}
+                                </button>
+                            )}
 
                             {showNotifications && (
                                 <div className="relative">
@@ -393,6 +468,26 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             )}
                         </div>
                     </header>
+
+                    {maintenanceMode?.enabled && isSuperAdmin && (
+                        <div
+                            role="status"
+                            className="tag-warning rounded-full px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 font-body text-body-sm text-light-primary"
+                        >
+                            <span>
+                                Mode Maintenance Website sedang AKTIF (pengunjung &amp; akun UMKM dialihkan ke halaman
+                                503). Anda tetap dapat mengakses platform sebagai Super Admin.
+                            </span>
+                            {activeNav !== 'admin' && (
+                                <Link
+                                    href="/admin"
+                                    className="font-label text-label-sm font-semibold underline underline-offset-2"
+                                >
+                                    Kelola Maintenance
+                                </Link>
+                            )}
+                        </div>
+                    )}
 
                     {activeToast && (
                         <div

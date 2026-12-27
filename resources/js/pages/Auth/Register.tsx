@@ -34,13 +34,13 @@ export default function Register() {
                 <div className="credix-container flex flex-col items-center">
                     {/* Credix /contact-style Centered Header */}
                     <div className="flex flex-col items-center text-center gap-[9px]">
-                        <span className="credix-tag">Aktivasi Entitas</span>
+                        <span className="credix-tag">Aktivasi 1 Akun Utama · Owner (CEO UMKM)</span>
                         <h1 className="font-display text-[34px] sm:text-[48px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
                             Daftarkan UMKM Anda
                         </h1>
-                        <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
-                            Lengkapi profil operasional untuk mengaktifkan audit pencairan dan pelindung pajak PMK
-                            37/2025 lintas marketplace.
+                        <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[560px]">
+                            Setiap UMKM cukup mendaftarkan 1 akun utama sebagai Owner (CEO) untuk mengelola audit
+                            pencairan dan kepatuhan pajak PMK 37/2025 lintas marketplace.
                         </p>
                     </div>
 

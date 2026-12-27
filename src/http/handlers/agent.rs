@@ -100,10 +100,7 @@ pub async fn store(
     Ok(Redirect::back())
 }
 
-pub async fn stream(
-    Authenticated(user): Authenticated<User>,
-    Params(id): Params<u64>,
-) -> laravel::Result<Streamed> {
+pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Streamed> {
     let run = AgentRun::query()
         .filter(AgentRun::id.eq(id) & AgentRun::user_id.eq(user.id))
         .first_or_fail()

@@ -1068,12 +1068,13 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                     </span>
                                 </div>
                                 <h3 className="mt-5 font-display text-[24px] sm:text-[28px] font-medium leading-[1.2]">
-                                    Kontrol Akses 4 Peran Tim Operasional UMKM
+                                    Kontrol Akses 5 Peran Platform &amp; Operasional UMKM
                                 </h3>
                                 <p className="mt-3 font-body text-[15.5px] leading-[1.6] text-[#1F3D2B]/80">
-                                    Pemisahan hak akses ketat antara Owner, Admin Keuangan, Admin Gudang, dan Akuntan
-                                    Eksternal. Uji langsung pergantian peran di Judge Sandbox untuk melihat proteksi
-                                    HTTP 403 bekerja.
+                                    Pemisahan hak akses ketat antara Super Admin (pemilik website untuk maintenance),
+                                    Owner / CEO UMKM (1 akun utama bisnis), Staf Keuangan, Staf Gudang, dan Akuntan
+                                    Pajak. Uji langsung pergantian peran di Judge Sandbox untuk melihat proteksi HTTP
+                                    403 bekerja.
                                 </p>
                             </div>
                             <Link

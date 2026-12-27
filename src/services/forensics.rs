@@ -128,7 +128,10 @@ pub fn expected_payout_for_row(row: &SettlementRow, store_contract_fee_bps: i32,
     if row.order_status == "lost_parcel" {
         let claim_basis = valid_dpp - valid_admin;
         if row.actual_payout_idr < claim_basis - PAYOUT_GAP_THRESHOLD_IDR {
-            return (claim_basis, Some("Paket hilang ekspedisi belum dikompensasi asuransi".into()));
+            return (
+                claim_basis,
+                Some("Paket hilang ekspedisi belum dikompensasi asuransi".into()),
+            );
         }
     }
 
@@ -136,7 +139,10 @@ pub fn expected_payout_for_row(row: &SettlementRow, store_contract_fee_bps: i32,
         let valid_cod_fee = row.cod_return_fee_idr.min(18_000);
         let expected = -valid_cod_fee;
         if row.actual_payout_idr < expected - PAYOUT_GAP_THRESHOLD_IDR {
-            return (expected, Some("Ongkir retur COD dipotong ganda melebihi tarif standar".into()));
+            return (
+                expected,
+                Some("Ongkir retur COD dipotong ganda melebihi tarif standar".into()),
+            );
         }
         return (expected, None);
     }
@@ -178,18 +184,9 @@ pub fn expected_pph22_idr(valid_dpp_idr: i64, order_status: &str, user: &User) -
     (valid_dpp_idr.max(0) * 5) / 1_000
 }
 
-pub async fn run_payout_forensics(
-    user: &User,
-    persist_updates: bool,
-) -> laravel::Result<PayoutForensicsReport> {
-    let stores = Store::query()
-        .filter(Store::user_id.eq(user.id))
-        .get()
-        .await?;
-    let store_fee_map: HashMap<u64, i32> = stores
-        .iter()
-        .map(|s| (s.id, s.contract_fee_bps))
-        .collect();
+pub async fn run_payout_forensics(user: &User, persist_updates: bool) -> laravel::Result<PayoutForensicsReport> {
+    let stores = Store::query().filter(Store::user_id.eq(user.id)).get().await?;
+    let store_fee_map: HashMap<u64, i32> = stores.iter().map(|s| (s.id, s.contract_fee_bps)).collect();
 
     let rows = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(user.id))
@@ -245,11 +242,7 @@ pub async fn run_payout_forensics(
             let (evidence_label, evidence_hash) = if let Some(found) = ev {
                 evidence_linked_count += 1;
                 (
-                    format!(
-                        "{} · {}",
-                        found.description,
-                        short_hash(&found.sha256_hash)
-                    ),
+                    format!("{} · {}", found.description, short_hash(&found.sha256_hash)),
                     Some(found.sha256_hash.clone()),
                 )
             } else {
@@ -358,10 +351,7 @@ pub async fn audit_pmk37_tax(user: &User) -> laravel::Result<TaxAuditReport> {
 }
 
 pub async fn detect_bleeding_skus(user: &User) -> laravel::Result<BleedingSkuReport> {
-    let sku_costs = SkuCost::query()
-        .filter(SkuCost::user_id.eq(user.id))
-        .get()
-        .await?;
+    let sku_costs = SkuCost::query().filter(SkuCost::user_id.eq(user.id)).get().await?;
     let rows = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(user.id))
         .get()

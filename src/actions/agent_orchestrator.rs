@@ -10,10 +10,7 @@ use serde_json::{Value, json};
 
 use crate::ai::agents::KawalCairAgent;
 use crate::config::services::KawalCairIntegrations;
-use crate::models::{
-    AgentRun, AgentStep, ApprovalGate, DisputePack, SettlementRow, SkuCost, Store, TaxBupotRow,
-    User,
-};
+use crate::models::{AgentRun, AgentStep, ApprovalGate, DisputePack, SettlementRow, SkuCost, Store, TaxBupotRow, User};
 use crate::services::audit;
 use crate::services::crypto::{format_idr, sha256_hex, short_hash, sign_approval_token, verify_approval_token};
 use crate::services::csv_parser::build_coretax_csv;
@@ -29,11 +26,7 @@ pub struct GateDecisionInput {
     pub idempotency_key: Option<String>,
 }
 
-pub async fn execute_audit_run(
-    user: &User,
-    goal_prompt: &str,
-    _lock_ledger_only: bool,
-) -> laravel::Result<AgentRun> {
+pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only: bool) -> laravel::Result<AgentRun> {
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<KawalCairIntegrations>();
     let now = laravel::now();
@@ -79,10 +72,7 @@ pub async fn execute_audit_run(
         .await?;
 
     let t1 = Instant::now();
-    let stores = Store::query()
-        .filter(Store::user_id.eq(user.id))
-        .get()
-        .await?;
+    let stores = Store::query().filter(Store::user_id.eq(user.id)).get().await?;
     let total_orders = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(user.id))
         .count()
@@ -109,13 +99,18 @@ pub async fn execute_audit_run(
             agent_run_id: run.id,
             step_order: 2,
             tool_name: "run_payout_forensics",
-            status: if payout_report.anomaly_count > 0 { "warning" } else { "ok" },
+            status: if payout_report.anomaly_count > 0 {
+                "warning"
+            } else {
+                "ok"
+            },
             summary: format!(
                 "CALC_FEE_DIFF · Terdeteksi {} order selisih fee & ongkir ({})",
                 payout_report.anomaly_count,
                 format_idr(payout_report.total_claim_idr)
             ),
-            input_json: json!({ "persist_updates": true, "gap_threshold_idr": forensics::PAYOUT_GAP_THRESHOLD_IDR }).to_string(),
+            input_json: json!({ "persist_updates": true, "gap_threshold_idr": forensics::PAYOUT_GAP_THRESHOLD_IDR })
+                .to_string(),
             output_json: serde_json::to_string(&payout_report).unwrap_or_else(|_| "{}".into()),
             latency_ms: (t2.elapsed().as_millis() as i32).max(34),
         })
@@ -129,7 +124,11 @@ pub async fn execute_audit_run(
             agent_run_id: run.id,
             step_order: 3,
             tool_name: "audit_pmk37_tax",
-            status: if tax_report.utilization_pct >= 80.0 || tax_report.affected_orders > 0 { "warning" } else { "ok" },
+            status: if tax_report.utilization_pct >= 80.0 || tax_report.affected_orders > 0 {
+                "warning"
+            } else {
+                "ok"
+            },
             summary: format!(
                 "CHECK_PMK_37_2025 · Omzet bruto {} ({:.1}% kuota bebas Rp 500 Jt)",
                 format_idr(tax_report.ytd_gross_idr),
@@ -220,7 +219,8 @@ pub async fn execute_audit_run(
         status: "pending",
         impact_idr: sku_report.potential_monthly_recovery_idr,
         sla_deadline_at: now.clone() + 6.hours(),
-        before_json: json!({ "bleeding_count": sku_report.bleeding_count, "thin_count": sku_report.thin_count }).to_string(),
+        before_json: json!({ "bleeding_count": sku_report.bleeding_count, "thin_count": sku_report.thin_count })
+            .to_string(),
         proposed_json: serde_json::to_string(&gate_b_proposed).unwrap_or_else(|_| "{}".into()),
     })
     .await?;
@@ -383,7 +383,10 @@ pub async fn decide_approval_gate(
             step_order: next_order,
             tool_name: "adaptive_replan",
             status: "warning",
-            summary: format!("REPLAN_{} · Rencana diperbarui berdasarkan catatan Owner", gate.gate_code),
+            summary: format!(
+                "REPLAN_{} · Rencana diperbarui berdasarkan catatan Owner",
+                gate.gate_code
+            ),
             input_json: json!({ "gate": gate.gate_code, "reason": reason }).to_string(),
             output_json: replanned_json,
             latency_ms: 42,
@@ -474,12 +477,21 @@ pub async fn decide_approval_gate(
                 &[
                     ("Entitas Usaha".into(), user.entity_name.clone()),
                     ("NPWP / NIK (16 Digit)".into(), user.npwp16.clone()),
-                    ("Disetujui Oleh (HITL)".into(), format!("{} ({})", user.name, user.role_label())),
+                    (
+                        "Disetujui Oleh (HITL)".into(),
+                        format!("{} ({})", user.name, user.role_label()),
+                    ),
                     ("Total Nominal Klaim".into(), format_idr(total_claim)),
                     ("Jumlah Order Diklaim".into(), format!("{} order", included.len())),
                     ("Waktu Otorisasi".into(), now.to_string()),
                 ],
-                &["Order".into(), "Kanal".into(), "Temuan Anomali".into(), "Klaim".into(), "Bukti SHA-256".into()],
+                &[
+                    "Order".into(),
+                    "Kanal".into(),
+                    "Temuan Anomali".into(),
+                    "Klaim".into(),
+                    "Bukti SHA-256".into(),
+                ],
                 &table_rows,
                 &[
                     "Seluruh angka dihitung oleh mesin forensik deterministik Nusawache (0% halusinasi LLM).".into(),
@@ -521,7 +533,11 @@ pub async fn decide_approval_gate(
                 "HUMAN",
                 &user.name,
                 "claim",
-                &format!("APPROVE_GATE_A · {} order ({})", included.len(), format_idr(total_claim)),
+                &format!(
+                    "APPROVE_GATE_A · {} order ({})",
+                    included.len(),
+                    format_idr(total_claim)
+                ),
                 &gate.gate_code,
                 &json!({ "gate_id": gate.id, "total_claim_idr": total_claim, "file_sha256": file_hash }),
                 "Selesai",
@@ -567,7 +583,9 @@ pub async fn decide_approval_gate(
                     .first()
                     .await?
                 {
-                    let target_price = new_price.unwrap_or(sku.current_price_idr).max(sku.hpp_idr + sku.packaging_cost_idr);
+                    let target_price = new_price
+                        .unwrap_or(sku.current_price_idr)
+                        .max(sku.hpp_idr + sku.packaging_cost_idr);
                     let old_price = sku.current_price_idr;
                     let regions_json = serde_json::to_string(&paused_regions).unwrap_or_else(|_| "[]".into());
                     update!(sku {
@@ -579,7 +597,11 @@ pub async fn decide_approval_gate(
                         sku_code.to_string(),
                         format_idr(old_price),
                         format_idr(target_price),
-                        if paused_regions.is_empty() { "Tidak".into() } else { paused_regions.join(", ") },
+                        if paused_regions.is_empty() {
+                            "Tidak".into()
+                        } else {
+                            paused_regions.join(", ")
+                        },
                     ]);
                     updated_skus += 1;
                 }
@@ -593,11 +615,19 @@ pub async fn decide_approval_gate(
                 "Dokumen Perubahan Harga Terotorisasi HITL - Nusawache",
                 &[
                     ("Entitas Usaha".into(), user.entity_name.clone()),
-                    ("Disetujui Oleh".into(), format!("{} ({})", user.name, user.role_label())),
+                    (
+                        "Disetujui Oleh".into(),
+                        format!("{} ({})", user.name, user.role_label()),
+                    ),
                     ("Jumlah SKU Diperbarui".into(), format!("{updated_skus} SKU")),
                     ("Potensi Pemulihan/Bulan".into(), format_idr(gate.impact_idr)),
                 ],
-                &["SKU".into(), "Harga Lama".into(), "Harga Baru".into(), "Pause COD Wilayah".into()],
+                &[
+                    "SKU".into(),
+                    "Harga Lama".into(),
+                    "Harga Baru".into(),
+                    "Pause COD Wilayah".into(),
+                ],
                 &snapshot_rows,
                 &["Perubahan harga telah disimpan ke tabel sku_costs di basis data Nusawache.".into()],
                 &short_hash(&seal),
@@ -738,7 +768,10 @@ pub async fn decide_approval_gate(
                 "HUMAN",
                 &user.name,
                 "tax",
-                &format!("APPROVE_GATE_C · PMK 37/2025 ({:.1}% kuota)", tax_report.utilization_pct),
+                &format!(
+                    "APPROVE_GATE_C · PMK 37/2025 ({:.1}% kuota)",
+                    tax_report.utilization_pct
+                ),
                 &gate.gate_code,
                 &json!({ "gate_id": gate.id, "diff_idr": tax_report.over_deducted_diff_idr, "csv_sha256": csv_hash }),
                 "Terverifikasi",
@@ -779,10 +812,7 @@ fn extract_max_price_change_pct(gate: &ApprovalGate, edited_json: Option<&str>) 
     };
     let mut max_pct = 0.0f64;
     for item in items {
-        let old = item
-            .get("current_price_idr")
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.0);
+        let old = item.get("current_price_idr").and_then(|v| v.as_f64()).unwrap_or(0.0);
         let new = item
             .get("recommended_price_idr")
             .or_else(|| item.get("draft_price_idr"))
@@ -806,10 +836,7 @@ fn adaptive_replan(gate: &ApprovalGate, reason: &str) -> String {
         let cap_pct = parse_percent_cap(&lower).unwrap_or(if lower.contains("jangan naik") { 0.0 } else { 8.0 });
         if let Some(items) = payload.get_mut("items").and_then(|v| v.as_array_mut()) {
             for item in items {
-                let current = item
-                    .get("current_price_idr")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(0);
+                let current = item.get("current_price_idr").and_then(|v| v.as_i64()).unwrap_or(0);
                 let capped = if cap_pct <= 0.0 {
                     current
                 } else {
@@ -846,7 +873,9 @@ fn parse_percent_cap(text: &str) -> Option<f64> {
     for (idx, &b) in bytes.iter().enumerate() {
         if b == b'%' {
             let mut start = idx;
-            while start > 0 && (bytes[start - 1].is_ascii_digit() || bytes[start - 1] == b'.' || bytes[start - 1] == b',') {
+            while start > 0
+                && (bytes[start - 1].is_ascii_digit() || bytes[start - 1] == b'.' || bytes[start - 1] == b',')
+            {
                 start -= 1;
             }
             if start < idx {

@@ -4,8 +4,7 @@ use serde_json::json;
 
 use crate::actions::agent_orchestrator;
 use crate::models::{
-    AgentRun, ApprovalGate, AuditLog, DisputePack, EvidenceItem, SettlementRow, SkuCost, Store,
-    TaxBupotRow, User,
+    AgentRun, ApprovalGate, AuditLog, DisputePack, EvidenceItem, SettlementRow, SkuCost, Store, TaxBupotRow, User,
 };
 use crate::services::audit;
 use crate::services::crypto::sha256_hex;
@@ -57,12 +56,60 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
 
     // 2. Seed 6 SKUs (3 bleeding + 3 healthy)
     let skus = [
-        ("Kamis-Batik-M", "Kamis Batik Modern Lengan Panjang", "Fesyen Muslim", 129_000i64, 96_000i64, 4_000i64, 1000i32),
-        ("Tunik-Linen-Cream", "Tunik Linen Premium Cream", "Fesyen Muslim", 158_000, 118_000, 4_500, 1000),
-        ("Rok-Plisket-Navy", "Rok Plisket Mayung Navy", "Bawahan", 89_000, 64_000, 3_500, 1000),
-        ("Outer-Tenun-Sage", "Outer Tenun Nusantara Sage", "Outerwear", 215_000, 128_000, 5_000, 1200),
-        ("Pashmina-Ceruty-Bundle", "Pashmina Ceruty Bundle 3pcs", "Hijab", 125_000, 70_000, 3_000, 1200),
-        ("Kemeja-Linen-Putih", "Kemeja Linen Oversize Putih", "Atasan", 175_000, 98_000, 4_000, 1200),
+        (
+            "Kamis-Batik-M",
+            "Kamis Batik Modern Lengan Panjang",
+            "Fesyen Muslim",
+            129_000i64,
+            96_000i64,
+            4_000i64,
+            1000i32,
+        ),
+        (
+            "Tunik-Linen-Cream",
+            "Tunik Linen Premium Cream",
+            "Fesyen Muslim",
+            158_000,
+            118_000,
+            4_500,
+            1000,
+        ),
+        (
+            "Rok-Plisket-Navy",
+            "Rok Plisket Mayung Navy",
+            "Bawahan",
+            89_000,
+            64_000,
+            3_500,
+            1000,
+        ),
+        (
+            "Outer-Tenun-Sage",
+            "Outer Tenun Nusantara Sage",
+            "Outerwear",
+            215_000,
+            128_000,
+            5_000,
+            1200,
+        ),
+        (
+            "Pashmina-Ceruty-Bundle",
+            "Pashmina Ceruty Bundle 3pcs",
+            "Hijab",
+            125_000,
+            70_000,
+            3_000,
+            1200,
+        ),
+        (
+            "Kemeja-Linen-Putih",
+            "Kemeja Linen Oversize Putih",
+            "Atasan",
+            175_000,
+            98_000,
+            4_000,
+            1200,
+        ),
     ];
 
     for (code, name, cat, price, hpp, pkg, target_bps) in skus {
@@ -120,7 +167,13 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
 
         let sku_idx = i % skus.len();
         let (sku_code, _, _, unit_price, _, _, _) = skus[sku_idx];
-        let qty = if i % 5 == 0 { 8 } else if i % 3 == 0 { 7 } else { 6 };
+        let qty = if i % 5 == 0 {
+            8
+        } else if i % 3 == 0 {
+            7
+        } else {
+            6
+        };
         let gross = unit_price * qty;
 
         let region = region_pool[(i * 7 + 3) % region_pool.len()];
@@ -164,7 +217,11 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
 
         let mut admin_fee = (gross * base_admin_bps) / 10_000;
         let mut service_fee = (gross * service_bps) / 10_000;
-        let affiliate_fee = if sku_idx <= 2 { (gross * 1100) / 10_000 } else { (gross * 400) / 10_000 };
+        let affiliate_fee = if sku_idx <= 2 {
+            (gross * 1100) / 10_000
+        } else {
+            (gross * 400) / 10_000
+        };
         let ad_cost = if sku_idx <= 2 { 16_000 * qty } else { 4_000 * qty };
         let mut cod_return_fee = if order_status == "returned_cod" { 18_000 } else { 0 };
         let mut pph22_withheld = 0i64;
@@ -320,7 +377,7 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
             file_path: path,
             mime_type: "image/svg+xml",
             sha256_hash: hash,
-            uploaded_by: "Admin Gudang · Sandbox",
+            uploaded_by: "Staf Gudang · Sandbox",
         })
         .await?;
     }
@@ -357,14 +414,8 @@ async fn clear_user_data(user_id: u64) -> laravel::Result<()> {
         .filter(ApprovalGate::user_id.eq(user_id))
         .delete()
         .await?;
-    AgentRun::query()
-        .filter(AgentRun::user_id.eq(user_id))
-        .delete()
-        .await?;
-    AuditLog::query()
-        .filter(AuditLog::user_id.eq(user_id))
-        .delete()
-        .await?;
+    AgentRun::query().filter(AgentRun::user_id.eq(user_id)).delete().await?;
+    AuditLog::query().filter(AuditLog::user_id.eq(user_id)).delete().await?;
     EvidenceItem::query()
         .filter(EvidenceItem::user_id.eq(user_id))
         .delete()
@@ -377,13 +428,7 @@ async fn clear_user_data(user_id: u64) -> laravel::Result<()> {
         .filter(SettlementRow::user_id.eq(user_id))
         .delete()
         .await?;
-    SkuCost::query()
-        .filter(SkuCost::user_id.eq(user_id))
-        .delete()
-        .await?;
-    Store::query()
-        .filter(Store::user_id.eq(user_id))
-        .delete()
-        .await?;
+    SkuCost::query().filter(SkuCost::user_id.eq(user_id)).delete().await?;
+    Store::query().filter(Store::user_id.eq(user_id)).delete().await?;
     Ok(())
 }

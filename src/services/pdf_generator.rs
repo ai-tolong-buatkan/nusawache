@@ -186,11 +186,7 @@ fn assemble_pdf(page_streams: &[String]) -> Vec<u8> {
         objects.push(format!(
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents {content_id} 0 R >>"
         ));
-        objects.push(format!(
-            "<< /Length {} >>\nstream\n{}endstream",
-            stream.len(),
-            stream
-        ));
+        objects.push(format!("<< /Length {} >>\nstream\n{}endstream", stream.len(), stream));
     }
 
     let mut out = Vec::new();

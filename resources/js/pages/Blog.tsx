@@ -183,7 +183,7 @@ const ARTICLES: ArticleItem[] = [
         imageAlt: 'Verifikasi dokumentasi bukti pengiriman untuk arsip sengketa',
         paragraphs: [
             'Banyak pengajuan banding penjual ditolak bukan karena klaimnya salah, melainkan karena bukti resi, foto timbangan, dan rincian selisih nominal tercecer di obrolan terpisah atau terlambat dikirim melewati batas waktu.',
-            'Evidence Vault pada Nusawache menautkan langsung dokumen foto timbang dari Admin Gudang ke nomor invoice anomali dan mencatat sidik jari kriptografi SHA-256 saat berkas diunggah.',
+            'Evidence Vault pada Nusawache menautkan langsung dokumen foto timbang dari Staf Gudang ke nomor invoice anomali dan mencatat sidik jari kriptografi SHA-256 saat berkas diunggah.',
             'Begitu pemilik menekan Setujui pada Gate A, generator PDF 1.4 native Rust langsung merakit lembar ringkasan sengketa lengkap dengan tabel selisih dan referensi bukti yang siap diunggah ke pusat resolusi marketplace.',
         ],
         takeaways: [

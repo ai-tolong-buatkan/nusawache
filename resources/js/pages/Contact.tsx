@@ -21,7 +21,7 @@ const CONTACT_FAQS = [
     },
     {
         q: 'Bagaimana pembagian hak akses antar peran pengguna di Nusawache?',
-        a: 'Terdapat empat peran: Owner (akses penuh dan pengesahan Gate A, B, C), Admin Keuangan (audit dan draf Gate B), Admin Gudang (unggah bukti timbang ke Evidence Vault), serta Akuntan Eksternal (reviu dan finalisasi CSV Coretax Gate C). Aksi di luar peran ditolak server dengan HTTP 403.',
+        a: 'Terdapat lima peran terpisah: Super Admin (pemilik website untuk maintenance & tata kelola), Owner / CEO UMKM (1 akun utama pemilik bisnis dengan otorisasi penuh Gate A, B, C), Staf Keuangan (audit & Gate A/B <=10%), Staf Gudang (unggah bukti timbang SHA-256), serta Akuntan Pajak (baca audit & unduh CSV Coretax tanpa mengubah data). Aksi di luar peran ditolak server dengan HTTP 403.',
     },
     {
         q: 'Apakah Nusawache menggantikan peran konsultan pajak resmi?',

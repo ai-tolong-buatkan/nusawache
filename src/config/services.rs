@@ -28,9 +28,7 @@ pub struct KawalCairIntegrations {
 
 impl KawalCairIntegrations {
     pub fn has_gemini_key(&self) -> bool {
-        self.gemini_api_key
-            .as_deref()
-            .is_some_and(|key| !key.trim().is_empty())
+        self.gemini_api_key.as_deref().is_some_and(|key| !key.trim().is_empty())
     }
 
     pub fn engine_mode(&self) -> &'static str {
@@ -49,28 +47,26 @@ impl KawalCairIntegrations {
     }
 
     pub fn has_telegram(&self) -> bool {
-        self.telegram_bot_token
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
-            && self
-                .telegram_chat_id
-                .as_deref()
-                .is_some_and(|v| !v.trim().is_empty())
+        self.telegram_bot_token.as_deref().is_some_and(|v| !v.trim().is_empty())
+            && self.telegram_chat_id.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 
     pub fn has_webhook(&self) -> bool {
-        self.webhook_url
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
+        self.webhook_url.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 
     pub fn has_resend(&self) -> bool {
-        self.resend_api_key
-            .as_deref()
-            .is_some_and(|v| !v.trim().is_empty())
-            && self
-                .alert_email
-                .as_deref()
-                .is_some_and(|v| !v.trim().is_empty())
+        self.resend_api_key.as_deref().is_some_and(|v| !v.trim().is_empty())
+            && self.alert_email.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
+}
+
+#[derive(Debug, Clone, Section)]
+pub struct SuperAdminConfig {
+    #[env("SUPER_ADMIN_NAME", default = "Super Admin Nusawache")]
+    pub name: String,
+    #[env("SUPER_ADMIN_EMAIL", default = "root@nusawache.id")]
+    pub email: String,
+    #[env("SUPER_ADMIN_PASSWORD", default = "SuperAdmin#2026")]
+    pub password: String,
 }

@@ -24,7 +24,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                    .append(example_middleware)
+                    .append(crate::http::middleware::account_security_headers)
+                    .append(crate::http::middleware::maintenance_mode);
             });
         })
 }
