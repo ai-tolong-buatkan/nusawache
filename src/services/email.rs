@@ -3,6 +3,18 @@ use serde_json::json;
 
 use crate::config::services::NusawacheIntegrations;
 
+const BRAND_EMBLEM_URL: &str =
+    "https://raw.githubusercontent.com/ai-tolong-buatkan/nusawache/main/public/images/brand/nusawache-emblem-512.png";
+const ICON_SHIELD_URL: &str = "https://img.icons8.com/fluency-systems-regular/48/1f3d2b/shield.png";
+const ICON_KEY_URL: &str = "https://img.icons8.com/fluency-systems-regular/48/1f3d2b/key.png";
+const ICON_CLOCK_URL: &str = "https://img.icons8.com/fluency-systems-regular/48/1f3d2b/clock.png";
+const ICON_GLOBE_URL: &str = "https://img.icons8.com/fluency-systems-regular/48/1f3d2b/globe.png";
+const ICON_MONITOR_URL: &str = "https://img.icons8.com/fluency-systems-regular/48/1f3d2b/monitor.png";
+const ICON_MAIL_URL: &str = "https://img.icons8.com/fluency-systems-regular/48/1f3d2b/new-post.png";
+const ICON_LOCK_URL: &str = "https://img.icons8.com/fluency-systems-regular/48/1f3d2b/lock.png";
+const ICON_WARN_URL: &str = "https://img.icons8.com/fluency-systems-regular/48/7a1f1a/error.png";
+const ICON_CHECK_URL: &str = "https://img.icons8.com/fluency-systems-regular/48/4a551f/checkmark--v1.png";
+
 fn escape_html(raw: &str) -> String {
     raw.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -11,28 +23,343 @@ fn escape_html(raw: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-fn email_shell(heading: &str, body_html: &str, footer_note: &str) -> String {
+/// Inserts zero-width spaces after dots in IP/version strings so Gmail stops auto-linking them as phone numbers.
+fn prevent_gmail_autolink(escaped: &str) -> String {
+    escaped.replace('.', ".&#8203;")
+}
+
+fn extract_origin(url: &str) -> String {
+    if let Some(pos) = url.find("://") {
+        let rest = &url[pos + 3..];
+        let end = rest.find('/').unwrap_or(rest.len());
+        return url[..pos + 3 + end].to_string();
+    }
+    laravel::config().app.url.trim_end_matches('/').to_string()
+}
+
+fn is_leap_year(year: i32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+}
+
+fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if is_leap_year(year) {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 30,
+    }
+}
+
+fn month_name_id(month: u32) -> &'static str {
+    match month {
+        1 => "Jan",
+        2 => "Feb",
+        3 => "Mar",
+        4 => "Apr",
+        5 => "Mei",
+        6 => "Jun",
+        7 => "Jul",
+        8 => "Agu",
+        9 => "Sep",
+        10 => "Okt",
+        11 => "Nov",
+        12 => "Des",
+        _ => "Jan",
+    }
+}
+
+/// Formats `YYYY-MM-DD HH:MM:SS` UTC into `(WIB display, UTC display)`.
+pub fn format_login_time_pair(occurred_at_utc: &str) -> (String, String) {
+    let trimmed = occurred_at_utc.trim().replace('T', " ");
+    let parts: Vec<&str> = trimmed.split_whitespace().collect();
+    if parts.len() >= 2 {
+        let d: Vec<&str> = parts[0].split('-').collect();
+        let t: Vec<&str> = parts[1].split(':').collect();
+        if d.len() == 3
+            && t.len() >= 3
+            && let (Ok(mut year), Ok(mut month), Ok(mut day), Ok(mut hour), Ok(min), Ok(sec)) = (
+                d[0].parse::<i32>(),
+                d[1].parse::<u32>(),
+                d[2].parse::<u32>(),
+                t[0].parse::<u32>(),
+                t[1].parse::<u32>(),
+                t[2].chars().take(2).collect::<String>().parse::<u32>(),
+            )
+        {
+            hour += 7;
+            if hour >= 24 {
+                hour -= 24;
+                day += 1;
+                if day > days_in_month(year, month) {
+                    day = 1;
+                    month += 1;
+                    if month > 12 {
+                        month = 1;
+                        year += 1;
+                    }
+                }
+            }
+            let wib = format!("{day:02} {} {year}, {hour:02}:{min:02}:{sec:02} WIB", month_name_id(month));
+            let utc = format!(
+                "{} {} UTC",
+                parts[0],
+                parts[1].chars().take(8).collect::<String>()
+            );
+            return (wib, utc);
+        }
+    }
+    (format!("{trimmed} UTC"), String::new())
+}
+
+fn extract_major_version(ua: &str, token: &str) -> Option<String> {
+    let idx = ua.find(token)?;
+    let tail = &ua[idx + token.len()..];
+    let ver: String = tail.chars().take_while(|c| c.is_ascii_digit()).collect();
+    (!ver.is_empty()).then_some(ver)
+}
+
+/// Converts a raw User-Agent string into a concise human-readable summary.
+pub fn summarize_device(user_agent: &str) -> String {
+    let ua = user_agent.trim();
+    if ua.is_empty() || ua.eq_ignore_ascii_case("Perangkat tidak diketahui") {
+        return "Perangkat tidak diketahui".into();
+    }
+
+    let browser = if let Some(v) = extract_major_version(ua, "Edg/") {
+        format!("Microsoft Edge {v}")
+    } else if let Some(v) = extract_major_version(ua, "OPR/") {
+        format!("Opera {v}")
+    } else if let Some(v) = extract_major_version(ua, "Firefox/") {
+        format!("Mozilla Firefox {v}")
+    } else if let Some(v) = extract_major_version(ua, "Chrome/") {
+        format!("Google Chrome {v}")
+    } else if ua.contains("Safari/") && ua.contains("Version/") {
+        let v = extract_major_version(ua, "Version/").unwrap_or_default();
+        if v.is_empty() {
+            "Safari".into()
+        } else {
+            format!("Safari {v}")
+        }
+    } else {
+        "Browser web".into()
+    };
+
+    let os = if ua.contains("Windows NT 10.0") {
+        if ua.contains("Win64") || ua.contains("x64") {
+            "Windows 10/11 (64-bit)"
+        } else {
+            "Windows 10/11"
+        }
+    } else if ua.contains("Android") {
+        "Android"
+    } else if ua.contains("iPhone") {
+        "iPhone (iOS)"
+    } else if ua.contains("iPad") {
+        "iPad (iPadOS)"
+    } else if ua.contains("Mac OS X") || ua.contains("Macintosh") {
+        "macOS"
+    } else if ua.contains("Linux") {
+        "Linux"
+    } else {
+        ""
+    };
+
+    if os.is_empty() {
+        browser
+    } else {
+        format!("{browser} · {os}")
+    }
+}
+
+fn sender_address() -> String {
+    let app_cfg = laravel::config();
+    let cfg = app_cfg.section::<NusawacheIntegrations>();
+    cfg.mail_from_address
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .unwrap_or("noreply@nusawache.web.id")
+        .to_string()
+}
+
+fn detail_card(rows_html: String) -> String {
     format!(
-        r#"<!DOCTYPE html>
+        r#"<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;background-color:#faf8f3;border:1px solid #e8dcc4;border-radius:14px;border-collapse:separate;">
+          <tr>
+            <td style="padding:4px 18px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                {rows_html}
+              </table>
+            </td>
+          </tr>
+        </table>"#
+    )
+}
+
+fn detail_row(icon_url: &str, label: &str, value_html: &str, is_last: bool) -> String {
+    let border = if is_last {
+        "none"
+    } else {
+        "1px solid #e8dcc4"
+    };
+    format!(
+        r#"<tr>
+          <td width="28" valign="top" style="padding:12px 10px 12px 0;border-bottom:{border};">
+            <img src="{icon_url}" alt="" width="18" height="18" style="display:block;border:0;width:18px;height:18px;margin-top:1px;" />
+          </td>
+          <td width="108" valign="top" style="padding:12px 10px 12px 0;border-bottom:{border};font-size:13px;line-height:1.45;color:#4a6354;text-align:left;">{label}</td>
+          <td valign="top" style="padding:12px 0;border-bottom:{border};font-size:13.5px;line-height:1.45;color:#1f3d2b;word-break:break-word;text-align:left;">{value_html}</td>
+        </tr>"#
+    )
+}
+
+fn cta_button(label: &str, safe_url: &str) -> String {
+    format!(
+        r##"<table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto 22px;">
+        <tr>
+          <td align="center" bgcolor="#1f3d2b" style="border-radius:999px;background-color:#1f3d2b;">
+            <a href="{safe_url}" style="display:inline-block;padding:13px 30px;font-size:14.5px;font-weight:700;line-height:1.2;color:#faf8f3;text-decoration:none;border-radius:999px;">{label}</a>
+          </td>
+        </tr>
+      </table>"##
+    )
+}
+
+fn fallback_link_box(prompt: &str, safe_url: &str) -> String {
+    format!(
+        r#"<p style="margin:0 0 8px;font-size:12px;line-height:1.5;color:#4a6354;text-align:center;">{prompt}</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto;background-color:#faf8f3;border:1px solid #e8dcc4;border-radius:10px;border-collapse:separate;">
+        <tr>
+          <td align="center" style="padding:10px 14px;font-size:12px;line-height:1.45;word-break:break-all;text-align:center;">
+            <a href="{safe_url}" style="color:#4a551f;text-decoration:underline;font-weight:600;">{safe_url}</a>
+          </td>
+        </tr>
+      </table>"#
+    )
+}
+
+fn warning_step_row(step_num: &str, text: &str, is_last: bool) -> String {
+    let pb = if is_last { "0" } else { "4px" };
+    format!(
+        r#"<tr>
+          <td width="16" valign="top" style="padding:0 0 {pb};font-size:12.5px;line-height:1.55;font-weight:700;color:#7a1f1a;text-align:left;">{step_num}.</td>
+          <td valign="top" style="padding:0 0 {pb};font-size:12.5px;line-height:1.55;color:#5f2c28;text-align:left;">{text}</td>
+        </tr>"#
+    )
+}
+
+fn email_shell(
+    badge_label: &str,
+    hero_icon_url: &str,
+    heading: &str,
+    body_html: &str,
+    footer_note: &str,
+    origin_url: &str,
+    sender_email: &str,
+) -> String {
+    let safe_origin = escape_html(origin_url.trim_end_matches('/'));
+    let safe_sender = escape_html(sender_email);
+    format!(
+        r##"<!DOCTYPE html>
 <html lang="id">
-<body style="margin:0;padding:24px;background:#faf8f3;font-family:'Segoe UI',Arial,sans-serif;color:#1f3d2b;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #d9d1bf;border-radius:16px;padding:32px;">
-    <tr><td>
-      <p style="margin:0 0 12px;font-size:18px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;color:#1f3d2b;">Nusa<span style="color:#4a551f;">wache</span></p>
-      <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#1f3d2b;">{heading}</h1>
-      {body_html}
-      <p style="margin:0;font-size:12.5px;color:#355240;border-top:1px solid #e8dcc4;padding-top:14px;">{footer_note}</p>
-    </td></tr>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <title>{heading}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f3efe6;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f3d2b;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#f3efe6" style="width:100%;background-color:#f3efe6;">
+    <tr>
+      <td align="center" valign="top" style="padding:24px 12px;">
+        <!--[if mso]><table role="presentation" width="600" align="center" cellspacing="0" cellpadding="0" border="0"><tr><td><![endif]-->
+        <table role="presentation" align="center" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff;border:1px solid #d9d1bf;border-radius:18px;overflow:hidden;border-collapse:separate;">
+          <!-- Header Banner -->
+          <tr>
+            <td align="center" bgcolor="#1f3d2b" style="background-color:#1f3d2b;padding:24px 24px 20px;border-bottom:3px solid #acbd5e;text-align:center;">
+              <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto;">
+                <tr>
+                  <td valign="middle" style="padding-right:11px;" width="42">
+                    <img src="{BRAND_EMBLEM_URL}" alt="Logo Nusawache" width="42" height="42" style="display:block;border:0;width:42px;height:42px;" />
+                  </td>
+                  <td valign="middle" align="left">
+                    <p style="margin:0;font-size:19px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;line-height:1.15;color:#faf8f3;">NUSA<span style="color:#acbd5e;">WACHE</span></p>
+                    <p style="margin:2px 0 0;font-size:11.5px;letter-spacing:0.02em;color:#e8dcc4;">Kawal Dana, Oleh Nusantara</p>
+                  </td>
+                </tr>
+              </table>
+              <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:14px auto 0;">
+                <tr>
+                  <td align="center" bgcolor="#13261b" style="padding:5px 13px;border-radius:999px;background-color:#13261b;border:1px solid #acbd5e;font-size:10.5px;font-weight:700;letter-spacing:0.07em;text-transform:uppercase;color:#edf1dc;">{badge_label}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td align="center" style="padding:32px 28px 28px;background-color:#ffffff;text-align:center;">
+              <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto 16px;">
+                <tr>
+                  <td width="48" height="48" align="center" valign="middle" bgcolor="#edf1dc" style="background-color:#edf1dc;border-radius:14px;border:1px solid #dce2c7;">
+                    <img src="{hero_icon_url}" alt="" width="24" height="24" style="display:block;border:0;width:24px;height:24px;margin:0 auto;" />
+                  </td>
+                </tr>
+              </table>
+              <h1 style="margin:0 auto 12px;max-width:480px;font-size:22px;font-weight:700;line-height:1.3;letter-spacing:-0.01em;color:#1f3d2b;text-align:center;">{heading}</h1>
+              {body_html}
+            </td>
+          </tr>
+
+          <!-- Footer & Copyright -->
+          <tr>
+            <td align="center" bgcolor="#faf8f3" style="background-color:#faf8f3;border-top:1px solid #e8dcc4;padding:22px 28px 26px;text-align:center;">
+              <p style="margin:0 auto 10px;max-width:480px;font-size:12.5px;line-height:1.55;color:#355240;text-align:center;">{footer_note}</p>
+              <p style="margin:0 auto 14px;max-width:480px;font-size:12px;line-height:1.5;color:#4a6354;text-align:center;">
+                Pengirim: <a href="mailto:{safe_sender}" style="color:#1f3d2b;font-weight:600;text-decoration:none;">{safe_sender}</a> &middot; Email ini tidak dapat menerima balasan langsung.
+              </p>
+              <p style="margin:0 0 16px;font-size:12px;line-height:1.9;color:#4a551f;text-align:center;">
+                <a href="{safe_origin}" style="color:#1f3d2b;text-decoration:underline;font-weight:600;white-space:nowrap;">Beranda</a>
+                &nbsp;&nbsp;&bull;&nbsp;&nbsp;
+                <a href="{safe_origin}/security" style="color:#1f3d2b;text-decoration:underline;font-weight:600;white-space:nowrap;">Pengaturan Keamanan</a>
+                &nbsp;&nbsp;&bull;&nbsp;&nbsp;
+                <a href="{safe_origin}/contact" style="color:#1f3d2b;text-decoration:underline;font-weight:600;white-space:nowrap;">Bantuan &amp; FAQ</a>
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid #e8dcc4;">
+                <tr>
+                  <td align="center" style="padding-top:14px;font-size:11.5px;line-height:1.6;color:#526b5c;text-align:center;">
+                    &copy; 2026 Nusawache &middot; Tim Universitas Siliwangi. Seluruh hak cipta dilindungi.<br />
+                    Platform audit pencairan marketplace &amp; kepatuhan PPh 22 PMK 37/2025.
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
   </table>
 </body>
-</html>"#
+</html>"##
     )
 }
 
 async fn send_resend_email(to_email: &str, subject: &str, html: String, text: String, kind_label: &str) -> String {
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
-    let Some(api_key) = cfg.resend_api_key.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
+    let Some(api_key) = cfg
+        .resend_api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+    else {
         tracing::info!(
             to_email,
             kind_label,
@@ -41,12 +368,7 @@ async fn send_resend_email(to_email: &str, subject: &str, html: String, text: St
         return "logged_local".into();
     };
 
-    let from_email = cfg
-        .mail_from_address
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .unwrap_or("onboarding@resend.dev");
+    let from_email = sender_address();
     let from = format!("Nusawache <{from_email}>");
 
     match client::post("https://api.resend.com/emails")
@@ -76,21 +398,36 @@ async fn send_resend_email(to_email: &str, subject: &str, html: String, text: St
 pub async fn send_verification_email(to_email: &str, recipient_name: &str, verify_url: &str) -> String {
     let safe_name = escape_html(recipient_name);
     let safe_url = escape_html(verify_url);
+    let origin = extract_origin(verify_url);
+
+    let details = detail_card(format!(
+        "{}{}",
+        detail_row(ICON_CLOCK_URL, "Masa berlaku", "<strong>24 jam</strong> sejak email ini dikirim", false),
+        detail_row(ICON_CHECK_URL, "Penggunaan", "<strong>Satu kali pakai</strong> (token di-hash SHA-256)", true),
+    ));
+
+    let cta = cta_button("Verifikasi Email Sekarang", &safe_url);
+    let fallback = fallback_link_box(
+        "Jika tombol tidak bisa diklik, salin dan tempel tautan berikut ke browser:",
+        &safe_url,
+    );
     let body = format!(
-        r#"<p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#355240;">Halo {safe_name}, klik tombol di bawah untuk mengonfirmasi bahwa email ini milik akun toko Nusawache Anda. Tautan berlaku selama 24 jam dan hanya dapat digunakan satu kali.</p>
-      <p style="margin:0 0 24px;">
-        <a href="{safe_url}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#1f3d2b;color:#faf8f3;text-decoration:none;font-size:15px;font-weight:600;">Verifikasi Email Sekarang</a>
-      </p>
-      <p style="margin:0 0 8px;font-size:13px;color:#355240;">Jika tombol tidak bisa diklik, salin tautan berikut ke browser:</p>
-      <p style="margin:0 0 20px;font-size:12.5px;word-break:break-all;color:#4a551f;">{safe_url}</p>"#
+        r#"<p style="margin:0 auto 22px;max-width:460px;font-size:15px;line-height:1.65;color:#355240;text-align:center;">Halo <strong style="color:#1f3d2b;">{safe_name}</strong>, klik tombol di bawah untuk mengonfirmasi bahwa alamat email ini milik akun toko Nusawache Anda.</p>
+      {details}
+      {cta}
+      {fallback}"#
     );
     let html = email_shell(
+        "Verifikasi Email",
+        ICON_MAIL_URL,
         "Verifikasi alamat email Anda",
         &body,
-        "Jika Anda tidak merasa mendaftar di Nusawache, abaikan email ini.",
+        "Jika Anda tidak merasa mendaftar di Nusawache, abaikan email ini. Akun Anda tidak akan diverifikasi tanpa tindakan dari Anda.",
+        &origin,
+        &sender_address(),
     );
     let text = format!(
-        "Halo {recipient_name},\n\nKonfirmasi alamat email akun toko Nusawache Anda melalui tautan berikut (berlaku 24 jam, sekali pakai):\n{verify_url}\n\nJika Anda tidak merasa mendaftar, abaikan email ini."
+        "Halo {recipient_name},\n\nKonfirmasi alamat email akun toko Nusawache Anda melalui tautan berikut (berlaku 24 jam, sekali pakai):\n{verify_url}\n\nJika Anda tidak merasa mendaftar, abaikan email ini.\n\n© 2026 Nusawache · Tim Universitas Siliwangi. Seluruh hak cipta dilindungi."
     );
     send_resend_email(to_email, "Verifikasi Email Akun Nusawache", html, text, "verify_email").await
 }
@@ -98,21 +435,36 @@ pub async fn send_verification_email(to_email: &str, recipient_name: &str, verif
 pub async fn send_password_reset_email(to_email: &str, recipient_name: &str, reset_url: &str) -> String {
     let safe_name = escape_html(recipient_name);
     let safe_url = escape_html(reset_url);
+    let origin = extract_origin(reset_url);
+
+    let details = detail_card(format!(
+        "{}{}",
+        detail_row(ICON_CLOCK_URL, "Masa berlaku", "<strong>60 menit</strong> sejak permintaan diterima", false),
+        detail_row(ICON_SHIELD_URL, "Perlindungan", "Seluruh sesi lama dicabut otomatis setelah sandi diubah", true),
+    ));
+
+    let cta = cta_button("Atur Ulang Kata Sandi", &safe_url);
+    let fallback = fallback_link_box(
+        "Jika tombol tidak bisa diklik, salin dan tempel tautan berikut ke browser:",
+        &safe_url,
+    );
     let body = format!(
-        r#"<p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#355240;">Halo {safe_name}, kami menerima permintaan untuk mengatur ulang kata sandi akun Nusawache Anda. Tautan di bawah berlaku selama 60 menit dan hanya dapat digunakan satu kali.</p>
-      <p style="margin:0 0 24px;">
-        <a href="{safe_url}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#1f3d2b;color:#faf8f3;text-decoration:none;font-size:15px;font-weight:600;">Atur Ulang Kata Sandi</a>
-      </p>
-      <p style="margin:0 0 8px;font-size:13px;color:#355240;">Jika tombol tidak bisa diklik, salin tautan berikut ke browser:</p>
-      <p style="margin:0 0 20px;font-size:12.5px;word-break:break-all;color:#4a551f;">{safe_url}</p>"#
+        r#"<p style="margin:0 auto 22px;max-width:460px;font-size:15px;line-height:1.65;color:#355240;text-align:center;">Halo <strong style="color:#1f3d2b;">{safe_name}</strong>, kami menerima permintaan untuk mengatur ulang kata sandi akun Nusawache Anda.</p>
+      {details}
+      {cta}
+      {fallback}"#
     );
     let html = email_shell(
+        "Reset Kata Sandi",
+        ICON_LOCK_URL,
         "Permintaan atur ulang kata sandi",
         &body,
-        "Jika Anda tidak meminta reset kata sandi, abaikan email ini. Kata sandi akun Anda tetap aman.",
+        "Jika Anda tidak meminta pengaturan ulang kata sandi, abaikan email ini. Kata sandi akun Anda tetap aman dan tidak berubah.",
+        &origin,
+        &sender_address(),
     );
     let text = format!(
-        "Halo {recipient_name},\n\nAtur ulang kata sandi akun Nusawache Anda melalui tautan berikut (berlaku 60 menit, sekali pakai):\n{reset_url}\n\nJika Anda tidak meminta reset ini, abaikan email ini."
+        "Halo {recipient_name},\n\nAtur ulang kata sandi akun Nusawache Anda melalui tautan berikut (berlaku 60 menit, sekali pakai):\n{reset_url}\n\nJika Anda tidak meminta reset ini, abaikan email ini.\n\n© 2026 Nusawache · Tim Universitas Siliwangi. Seluruh hak cipta dilindungi."
     );
     send_resend_email(
         to_email,
@@ -135,31 +487,93 @@ pub async fn send_new_login_alert_email(
 ) -> String {
     let safe_name = escape_html(recipient_name);
     let safe_method = escape_html(method);
-    let safe_ip = escape_html(ip_address);
-    let safe_ua = escape_html(user_agent);
-    let safe_time = escape_html(occurred_at_utc);
+    let safe_ip = prevent_gmail_autolink(&escape_html(ip_address));
+    let device_summary = escape_html(&summarize_device(user_agent));
+    let safe_ua = prevent_gmail_autolink(&escape_html(user_agent));
+    let (wib_display, utc_display) = format_login_time_pair(occurred_at_utc);
+    let safe_wib = escape_html(&wib_display);
+    let safe_utc = escape_html(&utc_display);
     let safe_url = escape_html(security_url);
+    let origin = extract_origin(security_url);
 
+    let time_html = if safe_utc.is_empty() {
+        format!("<strong>{safe_wib}</strong>")
+    } else {
+        format!(
+            "<strong>{safe_wib}</strong><br /><span style=\"font-size:11.5px;color:#526b5c;\">{safe_utc}</span>"
+        )
+    };
+    let device_html = format!(
+        "<strong>{device_summary}</strong><br /><span style=\"font-size:11.5px;line-height:1.45;color:#526b5c;\">{safe_ua}</span>"
+    );
+
+    let details = detail_card(format!(
+        "{}{}{}{}{}",
+        detail_row(ICON_KEY_URL, "Metode masuk", &format!("<strong>{safe_method}</strong>"), false),
+        detail_row(ICON_CLOCK_URL, "Waktu login", &time_html, false),
+        detail_row(ICON_GLOBE_URL, "Jaringan / IP", &format!("<strong style=\"color:#1f3d2b;\">{safe_ip}</strong>"), false),
+        detail_row(ICON_MONITOR_URL, "Perangkat", &device_html, false),
+        detail_row(ICON_CHECK_URL, "Status proteksi", "<strong style=\"color:#4a551f;\">Notifikasi login aktif</strong>", true),
+    ));
+
+    let warning_steps = format!(
+        "{}{}{}",
+        warning_step_row("1", "Buka Pengaturan Keamanan lalu periksa status 2FA dan kode pemulihan.", false),
+        warning_step_row("2", "Segera ganti kata sandi akun Nusawache (serta akun Google bila memakai Google OAuth).", false),
+        warning_step_row("3", "Gunakan menu Lupa Kata Sandi dari halaman Login agar seluruh sesi lama dicabut otomatis.", true),
+    );
+    let warning_box = format!(
+        r##"<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#fdf6f4" style="margin:0 auto 24px;background-color:#fdf6f4;border:1px solid #e8c7c3;border-radius:12px;border-collapse:separate;">
+          <tr>
+            <td style="padding:15px 18px;text-align:left;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td width="26" valign="top" style="padding-right:8px;">
+                    <img src="{ICON_WARN_URL}" alt="" width="18" height="18" style="display:block;border:0;width:18px;height:18px;margin-top:1px;" />
+                  </td>
+                  <td valign="top" align="left">
+                    <p style="margin:0 0 6px;font-size:13px;font-weight:700;color:#7a1f1a;text-align:left;">Bukan Anda yang melakukan login ini?</p>
+                    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                      {warning_steps}
+                    </table>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>"##
+    );
+
+    let cta = cta_button("Buka Pengaturan Keamanan", &safe_url);
+    let fallback = fallback_link_box(
+        "Jika tombol tidak tampil dengan benar, salin tautan berikut ke browser:",
+        &safe_url,
+    );
     let body = format!(
-        r#"<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#355240;">Halo {safe_name}, kami mendeteksi login baru ke akun toko Nusawache Anda dengan rincian berikut:</p>
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 22px;background:#faf8f3;border:1px solid #e8dcc4;border-radius:12px;padding:16px;font-size:14px;color:#1f3d2b;">
-        <tr><td style="padding:4px 0;color:#355240;width:130px;">Metode</td><td style="padding:4px 0;font-weight:600;">{safe_method}</td></tr>
-        <tr><td style="padding:4px 0;color:#355240;">Waktu (UTC)</td><td style="padding:4px 0;font-weight:600;">{safe_time}</td></tr>
-        <tr><td style="padding:4px 0;color:#355240;">Jaringan / IP</td><td style="padding:4px 0;font-weight:600;">{safe_ip}</td></tr>
-        <tr><td style="padding:4px 0;color:#355240;">Perangkat</td><td style="padding:4px 0;word-break:break-word;">{safe_ua}</td></tr>
-      </table>
-      <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#355240;">Jika ini memang Anda, tidak ada tindakan yang diperlukan. Jika bukan Anda, segera ganti kata sandi dan periksa 2FA Anda.</p>
-      <p style="margin:0 0 20px;">
-        <a href="{safe_url}" style="display:inline-block;padding:12px 24px;border-radius:999px;background:#1f3d2b;color:#faf8f3;text-decoration:none;font-size:15px;font-weight:600;">Buka Pengaturan Keamanan</a>
-      </p>"#
+        r#"<p style="margin:0 auto 22px;max-width:460px;font-size:15px;line-height:1.65;color:#355240;text-align:center;">Halo <strong style="color:#1f3d2b;">{safe_name}</strong>, kami mendeteksi login baru ke akun toko Nusawache Anda. Periksa rincian aktivitas berikut:</p>
+      {details}
+      <p style="margin:0 auto 20px;max-width:460px;font-size:14px;line-height:1.6;color:#355240;text-align:center;">Jika aktivitas ini memang dilakukan oleh Anda, tidak ada tindakan lanjutan yang diperlukan.</p>
+      {warning_box}
+      {cta}
+      {fallback}"#
     );
     let html = email_shell(
+        "Keamanan Akun",
+        ICON_SHIELD_URL,
         "Login baru terdeteksi pada akun Anda",
         &body,
-        "Email ini dikirim otomatis untuk melindungi akses akun toko Nusawache Anda.",
+        "Pemberitahuan ini dikirim otomatis untuk melindungi akses akun toko Nusawache Anda dari aktivitas tanpa izin.",
+        &origin,
+        &sender_address(),
     );
+    let utc_line = if utc_display.is_empty() {
+        String::new()
+    } else {
+        format!("\n- Waktu (UTC): {utc_display}")
+    };
     let text = format!(
-        "Halo {recipient_name},\n\nLogin baru terdeteksi pada akun Nusawache Anda:\n- Metode: {method}\n- Waktu (UTC): {occurred_at_utc}\n- Jaringan / IP: {ip_address}\n- Perangkat: {user_agent}\n\nJika bukan Anda, segera buka {security_url} untuk mengganti kata sandi dan mengaktifkan 2FA."
+        "Halo {recipient_name},\n\nLogin baru terdeteksi pada akun Nusawache Anda:\n- Metode: {method}\n- Waktu (WIB): {wib_display}{utc_line}\n- Jaringan / IP: {ip_address}\n- Perangkat: {}\n- User-Agent: {user_agent}\n\nJika bukan Anda, segera buka {security_url} untuk mengganti kata sandi dan memeriksa 2FA.\n\n© 2026 Nusawache · Tim Universitas Siliwangi. Seluruh hak cipta dilindungi.",
+        summarize_device(user_agent)
     );
     send_resend_email(
         to_email,
@@ -169,4 +583,51 @@ pub async fn send_new_login_alert_email(
         "new_login_alert",
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_wib_time_and_device_summary_cleanly() {
+        let (wib, utc) = format_login_time_pair("2026-12-27 08:30:03");
+        assert_eq!(wib, "27 Des 2026, 15:30:03 WIB");
+        assert_eq!(utc, "2026-12-27 08:30:03 UTC");
+
+        let (wib_roll, _) = format_login_time_pair("2026-12-31 20:15:00");
+        assert_eq!(wib_roll, "01 Jan 2027, 03:15:00 WIB");
+
+        let dev = summarize_device(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+        );
+        assert_eq!(dev, "Google Chrome 159 · Windows 10/11 (64-bit)");
+    }
+
+    #[test]
+    fn email_shell_escapes_and_includes_brand_icons_and_copyright() {
+        let html = email_shell(
+            "Keamanan Akun",
+            ICON_SHIELD_URL,
+            "Judul Uji",
+            "<p>Isi</p>",
+            "Catatan",
+            "https://nusawache.web.id",
+            "noreply@nusawache.web.id",
+        );
+        assert!(html.contains(BRAND_EMBLEM_URL));
+        assert!(html.contains(ICON_SHIELD_URL));
+        assert!(html.contains("&copy; 2026 Nusawache"));
+        assert!(html.contains("Kawal Dana, Oleh Nusantara"));
+        assert!(html.contains("https://nusawache.web.id/security"));
+        assert!(html.contains("noreply@nusawache.web.id"));
+        assert!(html.contains("margin:0 auto;background-color:#ffffff"));
+        assert!(html.contains("text-align:center"));
+        assert!(cta_button("Uji Tombol", "https://nusawache.web.id/security").contains("align=\"center\""));
+        assert!(fallback_link_box("Salin tautan:", "https://nusawache.web.id/security").contains("color:#4a551f"));
+        assert!(warning_step_row("1", "Langkah satu.", true).contains("width=\"16\""));
+        assert_eq!(escape_html("<script>\"x\"</script>"), "&lt;script&gt;&quot;x&quot;&lt;/script&gt;");
+        assert!(prevent_gmail_autolink("127.0.0.1").contains("&#8203;"));
+        assert!(!html.contains('\u{2014}'));
+    }
 }
