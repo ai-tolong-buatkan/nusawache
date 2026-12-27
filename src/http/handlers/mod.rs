@@ -13,4 +13,3 @@ pub mod security;
 pub mod social;
 pub mod system;
 pub mod tts;
-pub mod welcome;

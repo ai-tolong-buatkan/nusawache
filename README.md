@@ -1,106 +1,348 @@
-# Nusawache — Agen AI Forensik Pencairan, Kepatuhan PMK 37/2025 & Proteksi Margin
+<div align="center">
+  <img src="public/images/brand/nusawache-emblem-512.png" alt="Logo Nusawache" width="84" height="84" />
+  <h1>Nusawache</h1>
+  <p><strong>Kawal Dana, Oleh Nusantara.</strong></p>
 
-> Karya **Tim Universitas Siliwangi** untuk **Tech League 2026 — GDGoC IPB University** (Cabang *Software Development*)  
-> Tema: **“Agentic Era: Human-AI Collaboration in the Digital Economy”**
+  <p>
+    <img src="https://img.shields.io/badge/Rust-1.99%20%7C%20Ed.%202024-9A3412?style=flat-square&amp;labelColor=1F3D2B&amp;logo=rust&amp;logoColor=white" alt="Rust 1.99 Edition 2024" />
+    <img src="https://img.shields.io/badge/laravel--rust-0.5-B91C1C?style=flat-square&amp;labelColor=1F3D2B&amp;logo=laravel&amp;logoColor=white" alt="laravel-rust 0.5" />
+    <img src="https://img.shields.io/badge/MySQL-8.x-005B82?style=flat-square&amp;labelColor=1F3D2B&amp;logo=mysql&amp;logoColor=white" alt="MySQL 8.x" />
+    <img src="https://img.shields.io/badge/Redis-7.x%20opsional-991B1B?style=flat-square&amp;labelColor=1F3D2B&amp;logo=redis&amp;logoColor=white" alt="Redis 7.x opsional" />
+    <img src="https://img.shields.io/badge/Node.js-22%2B%20%7C%2024%2B-2F6B2F?style=flat-square&amp;labelColor=1F3D2B&amp;logo=nodedotjs&amp;logoColor=white" alt="Node.js 22+ atau 24+" />
+    <img src="https://img.shields.io/badge/npm-audit%200-A12828?style=flat-square&amp;labelColor=1F3D2B&amp;logo=npm&amp;logoColor=white" alt="npm audit 0 kerentanan" />
+  </p>
 
-**Nusawache** adalah platform web berbasis **Laravel for Rust (`laravel-rust 0.5`) + Inertia v3 + React 19 + TypeScript + Tailwind CSS v4** dengan tipografi **Plus Jakarta Sans** yang membantu UMKM *seller multi-channel* (Shopee, TikTok Shop, Tokopedia) mengaudit kebocoran dana pencairan, menjaga kepatuhan **PPh Pasal 22 (0,5%) PMK 37/2025** menuju **Coretax**, serta melindungi margin bersih SKU melalui arsitektur **Neuro-Symbolic Agent + 3 Gerbang Human-in-the-Loop (HITL)**.
+  <p>
+    <img src="https://img.shields.io/badge/React-19.3-0E7490?style=flat-square&amp;labelColor=1F3D2B&amp;logo=react&amp;logoColor=white" alt="React 19.3" />
+    <img src="https://img.shields.io/badge/Inertia.js-3.11-6D28D9?style=flat-square&amp;labelColor=1F3D2B&amp;logo=inertia&amp;logoColor=white" alt="Inertia.js 3.11" />
+    <img src="https://img.shields.io/badge/TypeScript-5.9.3-1D4ED8?style=flat-square&amp;labelColor=1F3D2B&amp;logo=typescript&amp;logoColor=white" alt="TypeScript 5.9.3" />
+    <img src="https://img.shields.io/badge/Tailwind%20CSS-4.3.3-0369A1?style=flat-square&amp;labelColor=1F3D2B&amp;logo=tailwindcss&amp;logoColor=white" alt="Tailwind CSS 4.3.3" />
+    <img src="https://img.shields.io/badge/Vite%20Plus-1.8.0-5B21B6?style=flat-square&amp;labelColor=1F3D2B&amp;logo=vite&amp;logoColor=white" alt="Vite Plus 1.8.0" />
+    <img src="https://img.shields.io/badge/i18next-8%20bahasa-0F766E?style=flat-square&amp;labelColor=1F3D2B&amp;logo=i18next&amp;logoColor=white" alt="i18next 8 bahasa" />
+  </p>
 
-> *“Setiap rupiah potongan diaudit agen, setiap keputusan uang dikunci manusia.”*
+  <p>
+    <img src="https://img.shields.io/badge/Google%20Gemini-Fallback%20Offline-1D4ED8?style=flat-square&amp;labelColor=1F3D2B&amp;logo=googlegemini&amp;logoColor=white" alt="Google Gemini dengan fallback offline" />
+    <img src="https://img.shields.io/badge/Resend-Email%20Transaksional-18181B?style=flat-square&amp;labelColor=1F3D2B&amp;logo=resend&amp;logoColor=white" alt="Resend Email Transaksional" />
+    <img src="https://img.shields.io/badge/Cloudflare-DNS%20%26%20TLS-C2410C?style=flat-square&amp;labelColor=1F3D2B&amp;logo=cloudflare&amp;logoColor=white" alt="Cloudflare DNS dan TLS" />
+    <img src="https://img.shields.io/badge/Google%20OAuth-2.0-1E40AF?style=flat-square&amp;labelColor=1F3D2B&amp;logo=google&amp;logoColor=white" alt="Google OAuth 2.0" />
+    <img src="https://img.shields.io/badge/Telegram-Alert%20Bot-0284C7?style=flat-square&amp;labelColor=1F3D2B&amp;logo=telegram&amp;logoColor=white" alt="Telegram Alert Bot" />
+    <img src="https://img.shields.io/badge/Tests-32%20cargo%20test-4A551F?style=flat-square&amp;labelColor=1F3D2B&amp;logo=rust&amp;logoColor=white" alt="32 pengujian cargo test" />
+  </p>
+
+  <p>
+    <a href="docs/INSTALLATION_WINDOWS.md"><img src="https://img.shields.io/badge/Windows-Laragon%20%26%20Winget-0067B8?style=flat-square&amp;labelColor=13261B&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48cGF0aCBmaWxsPSIjRkZGRkZGIiBkPSJNNjcuMzI4IDY3LjMzMWg2MC42NjlWMTI4SDY3LjMyOHptLTY3LjMyNSAwaDYwLjY2OVYxMjhILjAwM3pNNjcuMzI4IDBoNjAuNjY5djYwLjY2OUg2Ny4zMjh6TS4wMDMgMGg2MC42Njl2NjAuNjY5SC4wMDN6Ii8%2BPC9zdmc%2B" alt="Panduan Instalasi Windows" /></a>
+    <a href="docs/INSTALLATION_MACOS.md"><img src="https://img.shields.io/badge/macOS-Homebrew-9A5B13?style=flat-square&amp;labelColor=13261B&amp;logo=homebrew&amp;logoColor=FBB040" alt="Panduan Instalasi macOS dengan Homebrew" /></a>
+    <a href="docs/INSTALLATION_LINUX.md"><img src="https://img.shields.io/badge/Linux-Ubuntu%20%26%20Debian-C2410C?style=flat-square&amp;labelColor=13261B&amp;logo=linux&amp;logoColor=white" alt="Panduan Instalasi Linux" /></a>
+    <a href="docs/INSTALLATION_DOCKER.md"><img src="https://img.shields.io/badge/Docker-Compose%20%26%20Multi--Stage-0369A1?style=flat-square&amp;labelColor=13261B&amp;logo=docker&amp;logoColor=white" alt="Panduan Instalasi Docker" /></a>
+  </p>
+</div>
+
+Nusawache adalah aplikasi web audit pencairan marketplace, rekonsiliasi PPh Pasal 22 (0,5%) berdasarkan PMK 37/2025, dan pemantauan margin SKU bagi seller UMKM Indonesia yang berjualan di Shopee, TikTok Shop, dan Tokopedia. Backend dibangun dengan Rust (`laravel-rust 0.5`) di atas MySQL 8.x, sedangkan antarmuka dibangun dengan Inertia v3, React 19, TypeScript 5.9, dan Tailwind CSS v4.
+
+Proyek ini dikembangkan oleh Tim Universitas Siliwangi untuk Tech League 2026 (GDGoC IPB University), cabang Software Development, dengan tema Agentic Era: Human-AI Collaboration in the Digital Economy.
 
 ---
 
-## Pemenuhan 4 Kriteria Wajib Agen AI
+## Teknologi dan framework utama
 
-1. **Beyond Text Generation** — Tidak sekadar chatbot. Sistem mengimpor CSV ke MySQL, menghitung audit deterministik, memutasi harga/pembatasan COD, menerbitkan **PDF Berkas Banding**, **CSV Kertas Kerja Coretax**, **PDF Draf Surat Pernyataan PPh 22**, serta menembak webhook Telegram/Email.
-2. **Tool Calling / Action Execution (6 Core Tools)** — `ingest_settlement_files`, `run_payout_forensics`, `audit_pmk37_tax`, `detect_bleeding_skus`, `dispatch_dispute_pack` (`#[ai::tool(approve)]`), dan `apply_margin_and_tax` (`#[ai::tool(approve)]`).
-3. **Reasoning & Task Decomposition + Adaptive Re-Planning** — Instruksi tingkat tinggi dipecah menjadi sub-task berurutan di *Live Trace* (`/agent`). Jika Owner menolak usulan pada Gerbang HITL disertai catatan (mis. *"Naikkan harga maksimal 8% saja"*), agen otomatis menyusun ulang proposal (*Adaptive Re-Plan*).
-4. **Human-in-the-Loop (3 Gerbang Kritis)** — Middleware backend mengunci eksekusi Tier-2 dengan `approval_token` bertanda tangan + `idempotency_key` + pembatasan **RBAC**:
-   - **Gate A:** Banding selisih payout & retur COD (PDF + bukti foto SHA-256).
-   - **Gate B:** Koreksi harga & pembatasan COD wilayah merah (Admin Keuangan diblokir otomatis bila kenaikan > 10%).
-   - **Gate C:** Penguncian rekonsiliasi pajak PMK 37/2025 & CSV Coretax (khusus **Owner**).
+| Kategori | Teknologi |
+| --- | --- |
+| Backend & Runtime | <img src="https://cdn.simpleicons.org/rust/CE412B" alt="Rust" width="16" height="16" /> Rust `1.99` (Ed. `2024`), <img src="https://cdn.simpleicons.org/laravel/FF2D20" alt="laravel-rust" width="16" height="16" /> `laravel-rust 0.5`, <img src="https://cdn.simpleicons.org/nodedotjs/339933" alt="Node.js" width="16" height="16" /> Node.js `22+`/`24+` |
+| Database & Cache | <img src="https://cdn.simpleicons.org/mysql/4479A1" alt="MySQL" width="16" height="16" /> MySQL `8.x`, <img src="https://cdn.simpleicons.org/redis/DC382D" alt="Redis" width="16" height="16" /> Redis `7.x` (opsional) |
+| Frontend & Styling | <img src="https://cdn.simpleicons.org/react/087EA4" alt="React" width="16" height="16" /> React `19.3`, <img src="https://cdn.simpleicons.org/inertia/9553E9" alt="Inertia" width="16" height="16" /> Inertia `3.11`, <img src="https://cdn.simpleicons.org/typescript/3178C6" alt="TypeScript" width="16" height="16" /> TypeScript `5.9.3`, <img src="https://cdn.simpleicons.org/tailwindcss/0284C7" alt="Tailwind CSS" width="16" height="16" /> Tailwind CSS `4.3.3`, <img src="https://cdn.simpleicons.org/vite/646CFF" alt="Vite Plus" width="16" height="16" /> Vite Plus `1.8.0` |
+| AI, Email & Integrasi | <img src="https://cdn.simpleicons.org/googlegemini/4285F4" alt="Google Gemini" width="16" height="16" /> Google Gemini, <img src="https://img.shields.io/badge/Resend-18181B?style=flat-square&amp;logo=resend&amp;logoColor=white" alt="Resend" height="16" />, <img src="https://img.shields.io/badge/Cloudflare-C2410C?style=flat-square&amp;logo=cloudflare&amp;logoColor=white" alt="Cloudflare" height="16" />, <img src="https://img.shields.io/badge/Telegram-0284C7?style=flat-square&amp;logo=telegram&amp;logoColor=white" alt="Telegram" height="16" /> |
+| Platform & Instalasi | <img src="https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/windows11/windows11-original.svg" alt="Windows" width="16" height="16" /> Windows / <img src="https://cdn.simpleicons.org/laragon/0E83CD" alt="Laragon" width="16" height="16" /> Laragon, <img src="https://cdn.simpleicons.org/apple/6E7681" alt="macOS" width="16" height="16" /> macOS / <img src="https://cdn.simpleicons.org/homebrew/D97706" alt="Homebrew" width="16" height="16" /> Homebrew, <img src="https://cdn.simpleicons.org/ubuntu/E95420" alt="Ubuntu" width="16" height="16" /> Linux, <img src="https://cdn.simpleicons.org/docker/2496ED" alt="Docker" width="16" height="16" /> Docker |
 
----
+## Ringkasan teknis repositori
 
-## Cakupan Fitur Lengkap
-
-### 8 Fitur Utama Inti (Core MVP)
-- **F1:** Multi-Marketplace Settlement & e-Bupot CSV Ingestor (Shopee, TikTok Shop, Tokopedia, idempoten anti-duplikat)
-- **F2:** Autonomous Forensic Payout & COD Return Auditor (4 kelas anomali + *countdown* SLA)
-- **F3:** PMK 37/2025 Tax Guard & Coretax Reconciler (DPP voucher toko vs platform + radar Rp 500 Jt/thn lintas toko)
-- **F4:** Unit Economics & *Bleeding SKU* Detector
-- **F5:** Agentic Command Center & Live Trace SSE + *Adaptive Re-Planning*
-- **F6:** HITL Approval Center (3 gerbang kritis dengan kontrol RBAC & *idempotency lock*)
-- **F7:** Action Executor (PDF Banding, CSV Coretax, PDF Surat Pernyataan PPh 22, Webhook Telegram/Email)
-- **F8:** Immutable Audit Trail (`SHA-256` *append-only*) & Recovery KPI Dashboard
-
-### 6 Fitur Tambahan Pembeda
-- **T1:** COD Blacklist & High-Return Region Heatmap
-- **T2:** *What-If* Margin & Promo Campaign Simulator (termasuk PPh 22 0,5% & *break-even price*)
-- **T3:** Packing Evidence Vault (unggah foto timbangan/resi ber-hash `SHA-256`)
-- **T4:** Early-Warning Bot (peringatan SLA < 24 jam & kuota pajak ≥ 85% via Telegram/Webhook)
-- **T5:** Interactive Judge Sandbox (1-klik muat 450 order + *Deterministic Fallback Mode* jika API LLM belum diisi)
-- **T6:** Cross-Channel Fee & Tariff Drift Watcher (perbandingan tarif efektif Nov vs Des 2026)
+| Aspek | Spesifikasi di kode sumber |
+| --- | --- |
+| Backend Rust | `laravel-rust 0.5`, Rust Edition `2024`, `rust-version = "1.99"`, allocator global `mimalloc`, `15` modul handler, `10` modul service, `2` modul action, `1` modul AI agent |
+| Model & Database | MySQL `8.x` (Redis `7.x` opsional), `22` file migrasi forward-only, `17` file model yang mengekspor `18` struct model + `UserFactory` |
+| Frontend Web | React `19.3`, `@inertiajs/react 3.11`, TypeScript `5.9.3` (`strict: true`), Tailwind CSS `4.3.3`, `vite-plus 1.8.0`, `18` halaman Inertia, `17` komponen UI |
+| Mesin AI & Fallback | Pool multi-key Google Gemini (`gemini-3.5-flash-lite` default, fallback `gemini-3.1-flash-lite` & `gemini-3-flash-preview`) + mode `deterministic_fallback` penuh saat tanpa API key |
+| OCR & Suara | OCR 3 tahap (`svg_direct_ocr` -> Gemini Vision -> `tesseract.js` `ind+eng` di browser); TTS 4 suara (`Kore`, `Aoede`, `Charon`, `Puck`) via 4 model Gemini TTS dengan cache WAV lokal + fallback Web Speech API |
+| Bahasa & Aksesibilitas | `8` bahasa (`id`, `en`, `zh`, `hi`, `es`, `fr`, `ar` RTL penuh, `pt`), `30` FAQ spesifik produk (`10`/halaman), `14` preferensi aksesibilitas (termasuk font Atkinson Hyperlegible) |
+| Keamanan | Enkripsi sesi MySQL (`SESSION_ENCRYPT=true`), `bcrypt` (`12` rounds), token verifikasi email & reset kata sandi 32-byte ber-hash SHA-256 sekali pakai (Resend), 2FA TOTP RFC 6238 + QR lokal (`qrcode`) + `8` recovery code SHA-256, rate limit berlapis, alert email login baru, CSP & HSTS otomatis di HTTPS |
+| Aset & Mode Offline | `14` OG image (`1200x630` PNG), `13` foto dokumentasi operasional JPG, `3` bukti packing SVG sintetis, master logo `1518x1518` di `docs/brand/`, fallback HTML `4xx`/`5xx`, `offline.html` + Service Worker `nw-offline-fallback-v5` |
+| Pengujian Otomatis | `32` tes otomatis (`3` unit test TOTP + `1` API test + `4` route/page test + `24` E2E test di `tests/nusawache_e2e.rs`), `npm audit` = `0` kerentanan |
 
 ---
 
-## Cara Menjalankan Lokal
+## Empat masalah seller UMKM yang dipecahkan
 
-### Prasyarat
-- Rust toolchain (Edition 2024 / Cargo) & `laravel-rust-cli`
-- Node.js 22+/24+/26+
-- MySQL 8.x (contoh: Laragon `mysql://root@127.0.0.1:3306/ai_tolong_buatkan`)
+Seller UMKM yang membuka beberapa toko sekaligus di Shopee, TikTok Shop, dan Tokopedia mengunduh ratusan hingga ribuan baris mutasi pencairan setiap bulan. Pengecekan manual dengan spreadsheet konvensional menyisakan empat celah kebocoran kas dan kepatuhan berikut.
 
-### Langkah Instalasi
+### 1. Selisih pencairan dan ongkir retur COD yang hangus karena lewat SLA
+
+Marketplace memotong komisi admin, biaya layanan kampanye, komisi afiliasi, subsidi ongkir, serta ongkir retur COD (`returned_cod`). Dalam praktik operasional, potongan admin kadang melewati tier kontrak toko, ongkir retur COD terpotong ganda di atas tarif standar (`Rp 18.000`), atau paket hilang di kurir (`lost_parcel`) belum diganti asuransi. Karena masa sanggah tiket marketplace rata-rata dibatasi ketat, Nusawache mengurutkan setiap selisih di atas `Rp 500` berdasarkan sisa jam SLA terpendek, menandai pesanan dengan sisa `<= 48` jam sebagai mendesak, dan langsung menautkan foto bukti timbangan ber-hash SHA-256.
+
+### 2. Kesalahan dasar potong PPh Pasal 22 (0,5%) PMK 37/2025 dan batas Rp 500 juta lintas toko
+
+Berdasarkan ketentuan pemungutan PPh Pasal 22 e-commerce (`0,5%`), Dasar Pengenaan Pajak (DPP) yang sah adalah harga bruto dikurangi diskon/voucher yang ditanggung penjual (`gross_amount_idr - seller_voucher_idr`), bukan harga bruto penuh sebelum voucher toko. Transaksi batal (`canceled`) atau gagal kirim retur COD (`returned_cod`) juga wajib bernilai pajak `Rp 0`, dan wajib pajak UMKM dengan omzet bruto tahunan di bawah `Rp 500.000.000` yang telah menyampaikan Surat Pernyataan bebas dari pemotongan. Masalah kedua muncul ketika seller memiliki toko di tiga platform berbeda: masing-masing platform terlihat masih di bawah batas, padahal akumulasi omzet gabungan satu NPWP sudah melampaui `85%` (`waspada`) atau `95%` (`kritis`) dari kuota Rp 500 juta menuju pelaporan Coretax DJP.
+
+### 3. SKU merugi setelah seluruh biaya tersembunyi digabung dan kenaikan tarif antar bulan
+
+Produk dengan penjualan unit tertinggi tetap bisa menggerus modal kerja apabila HPP, biaya kemasan (`packaging_cost_idr`), biaya admin & layanan kanal, komisi afiliasi, biaya iklan (`ad_cost_idr`), dan cadangan kerugian kemasan/ongkir retur COD dihitung per unit. Selain itu, perubahan biaya layanan platform dari bulan ke bulan (`tariff drift`, misalnya kenaikan biaya layanan Shopee dari `2,0%` pada November 2026 menjadi `3,5%` pada Desember 2026 di data Sandbox) sering mengikis margin tanpa disadari pemilik toko.
+
+### 4. Bahaya otomasi penuh tanpa kendali manusia (mengapa wajib Human-in-the-Loop)
+
+Memberi agen AI wewenang penuh untuk langsung mengirim komplain massal ke marketplace, menaikkan harga jual seluruh etalase, atau mengunci angka SPT Coretax berisiko memicu penalti akun toko, kehilangan daya saing harga, atau kesalahan pelaporan pajak. Nusawache membagi peran secara tegas: lapisan deterministik Rust menghitung seluruh angka sampai satuan Rupiah, model AI merangkum prioritas tindakan manusia, dan 3 gerbang Human-in-the-Loop (HITL) menahan eksekusi permanen sampai disetujui peran yang berwenang.
+
+---
+
+## Arsitektur sistem dan alur 3 gerbang HITL
+
+```mermaid
+flowchart LR
+    subgraph Input["1. Sumber Data Toko"]
+        CSV["CSV mutasi & e-Bupot (<= 10 MB)"]
+        IMG["Foto resi, timbangan & nota (<= 5 MB)"]
+        CON["API ongkir failover & kontrak HMAC"]
+    end
+
+    subgraph Core["2. Mesin Deterministik Rust"]
+        PAR["Parser CSV RFC 4180 idempoten"]
+        OCR["OCR 3 tahap (SVG -> Gemini Vision -> Tesseract.js)"]
+        DB["MySQL 8.x (22 migrasi, 18 struct model)"]
+        FOR["Forensik payout, PMK 37/2025, SKU, COD, tariff drift"]
+        AGT["NusawacheAgent (6 core tools + SSE trace)"]
+    end
+
+    subgraph Gates["3. Tiga Gerbang Persetujuan (RBAC)"]
+        GA["Gate A: Banding Payout & Retur COD"]
+        GB["Gate B: Harga SKU & Pembatasan COD"]
+        GC["Gate C: Kunci Pajak PMK 37/2025"]
+    end
+
+    subgraph Exec["4. Eksekusi & Arsip Audit"]
+        PDF["PDF Banding & Surat PMK 37 (%PDF-1.4)"]
+        CTX["CSV Coretax 13 kolom (UTF-8 BOM)"]
+        NTF["Resend, Telegram & Incoming Webhook"]
+        AUD["Audit Log SHA-256 append-only"]
+    end
+
+    CSV --> PAR --> DB
+    IMG --> OCR --> DB
+    CON --> FOR
+    DB --> FOR --> AGT
+    AGT --> GA & GB & GC
+    GA & GB & GC --> PDF & CTX & NTF & AUD
+```
+
+Prinsip pemisahan tugas di dalam kode:
+
+- Semua rumus uang dan pajak dieksekusi di `src/services/forensics.rs` memakai bilangan bulat `i64` Rupiah dan basis poin `i32` (`10.000` bps = `100%`), bukan diserahkan ke tebakan LLM. Rincian seluruh rumus dan contoh hitungan tersedia di [docs/FORMULAS_AND_DATA_FORMATS.md](docs/FORMULAS_AND_DATA_FORMATS.md).
+- `NusawacheAgent` (`src/ai/agents/nusawache_agent.rs`) membungkus 4 tool baca/hitung Tier 0 (`ingest_settlement_files`, `run_payout_forensics`, `audit_pmk37_tax`, `detect_bleeding_skus`) dan 2 tool eksekusi Tier 2 bertanda `#[ai::tool(approve)]` (`dispatch_dispute_pack`, `apply_margin_and_tax`) yang menolak jalan tanpa `approval_token` valid dan `idempotency_key` unik (mencegah replay dengan HTTP `409`).
+- Jika pengguna menolak proposal di `/approvals` sambil menulis catatan revisi (misalnya membatasi kenaikan harga maksimal), `agent_orchestrator.rs` menjalankan Adaptive Re-Plan yang menghitung ulang proposal tanpa mengubah status gerbang menjadi disetujui.
+
+---
+
+## Fitur lengkap aplikasi
+
+### A. Delapan modul inti (Core MVP)
+
+1. Multi-marketplace CSV & e-Bupot ingestor (`/ingest`): mem-parsing CSV Shopee, TikTok Shop, dan Tokopedia dengan deteksi otomatis delimiter `,` atau `;`, pembersihan UTF-8 BOM, normalisasi format angka Rupiah Indonesia, pemetaan `17` kolom settlement & `8` kolom e-Bupot beserta fitur override pemetaan kolom manual, dan pencegahan duplikat via unique key `(store_id, order_code)`.
+2. Forensic payout & COD return auditor: memeriksa selisih komisi admin terhadap kontrak toko, batas biaya layanan (`4,0%`), potongan ganda ongkir retur COD, serta paket hilang belum diganti asuransi, lengkap dengan urutan prioritas SLA.
+3. PMK 37/2025 tax guard & Coretax reconciler: memisahkan voucher toko dari DPP PPh 22 (`0,5%`), mendeteksi potongan pajak pada transaksi retur/batal yang belum dipulihkan, dan memantau akumulasi omzet bruto tahunan lintas toko terhadap ambang bebas Rp 500 juta.
+4. Unit economics & bleeding SKU detector (`/analytics`): menghitung laba bersih per unit setelah seluruh biaya kanal, iklan, HPP, kemasan, dan cadangan retur COD; mengelompokkan SKU ke `bleeding` (`< 0%`), `thin` (`0%..8%`), dan `healthy` (`> 8%`); serta menghitung rekomendasi harga aman yang patuh pada `StoreRule`.
+5. Cek toko otomatis & live SSE trace (`/agent`): mengeksekusi rangkaian audit dengan filter platform/periode opsional dan menayangkan langkah eksekusi secara langsung lewat Server-Sent Events (`GET /agent/runs/{id}/stream`).
+6. HITL approval inbox 3 gerbang + RBAC 4 peran (`/approvals`): menegakkan aturan otorisasi di backend (`warehouse_admin` diredaksi penuh dari nominal Rupiah dan diblokir `403` dari audit/persetujuan; `finance_admin` diblokir `403` dari Gate C dan dibatasi maksimal kenaikan harga `<= 10%` pada Gate B; `accountant` hanya baca dan unduh kertas kerja pajak).
+7. Action executor murni Rust: merakit berkas PDF banding multi-halaman (`%PDF-1.4` A4), PDF Surat Pernyataan PMK 37/2025, serta CSV Coretax `13` kolom, lalu mengirim pemberitahuan lewat Resend, Telegram Bot, atau webhook JSON.
+8. Audit trail append-only SHA-256 & pelacak status klaim (`/audit`): menyimpan setiap keputusan manusia/agen beserta hash SHA-256, memantau siklus hidup klaim (`draft` -> `submitted` -> `in_review` -> `recovered` / `rejected`), nomor tiket marketplace, nominal kas yang benar-benar cair, dan pengelolaan staf workspace.
+
+### B. Modul operasional pembeda
+
+- Judge Sandbox 450 pesanan (`POST /sandbox/enter`): masuk 1-klik tanpa registrasi untuk menguji 3 toko sintetis, 6 SKU, 450 pesanan (60 Nov 2026 + 390 Des 2026), 14 anomali pencairan, anomali DPP & retur PPh 22, 3 bukti SVG lokal, serta pengalih peran instan (`Pemilik`, `Keuangan`, `Gudang`, `Akuntan`) dan tombol reset data.
+- Brankas bukti SHA-256 & inspeksi fisik retur COD: staf gudang dapat mengunggah foto timbangan/paket (`<= 5 MB`) dan mencatat berita acara kondisi fisik retur (`good_restock`, `damaged_or_swapped`, `lost_in_transit`) yang masuk ke antrean persetujuan pemilik toko sebelum digabung ke klaim Gate A.
+- OCR 3 tahap hemat kuota: ekstraksi langsung node `<text>` untuk label SVG (`svg_direct_ocr`), rotasi multi-key Gemini Vision dengan cooldown `300` detik per slot saat kena `429`, serta fallback otomatis ke `tesseract.js` (`ind+eng`) di browser yang dilanjutkan pencocokan silang nomor pesanan ke MySQL (`POST /ingest/ocr/verify-text`).
+- Biaya operasional, simulasi promo bundling, `StoreRule`, & screening risiko COD: pencatatan nota pengeluaran luar marketplace (kemasan, gaji, iklan luar, utilitas), simulasi margin paket bundling sebelum kampanye live, aturan toko persisten (`max_price_increase_pct`, `sku_price_lock`, `min_claim_amount_idr`, `owner_replan_note`), dan penyaringan pesanan COD berisiko tinggi lengkap dengan tautan konfirmasi WhatsApp.
+- Failover cek ongkir 24 jam, lacak resi 15 menit, & kontrak sandbox HMAC-SHA256: rantai otomatis `RajaOngkir -> BinderByte -> Biteship` untuk ongkir domestik, `Biteship -> BinderByte` untuk pelacakan AWB, serta endpoint kontrak sandbox ber-signature HMAC-SHA256 sesuai skema Shopee Open Platform v2 dan TikTok Shop/Tokopedia terpadu (`202501` & `202309`).
+
+### C. Keamanan, multibahasa, aksesibilitas, dan ketahanan error
+
+- Keamanan akun berlapis (`/security`): enkripsi payload sesi di database, verifikasi email & reset kata sandi berbasis token CSPRNG 32 byte yang disimpan sebagai hash SHA-256 sekali pakai (pencabutan seluruh sesi aktif & `remember_token` saat sandi direset), 2FA TOTP RFC 6238 murni Rust dengan anti-replay `two_factor_last_step`, render QR lokal tanpa server eksternal, `8` recovery code sekali pakai, throttle login/register/2FA/re-auth/reset, alert email login baru, dan HTTP security headers lengkap.
+- Internasionalisasi 8 bahasa + RTL: kamus bertipe penuh (`TranslationSchema`) untuk `id`, `en`, `zh`, `hi`, `es`, `fr`, `ar` (`dir="rtl"`), dan `pt` dengan lazy-loading locale non-ID, sinkronisasi bahasa pada `SplashScreen`, serta `30` FAQ spesifik produk dalam 8 bahasa.
+- Widget aksesibilitas 14 pengaturan & TTS Studio: skala teks `90%..155%`, font ramah disleksia Atkinson Hyperlegible, spasi teks, rata kiri, mode kontras tinggi/grayscale/hangat, sorot tautan, kursor besar, panduan baca, mask baca, hentikan seluruh animasi, sembunyikan gambar, dan pembaca layar 4 suara.
+- Penanganan error langsung & mode offline: dukungan 8 bahasa untuk `18` kode kondisi (`400`..`504`, `offline`, `server_down`, `timeout`, `client_crash`), probe kesehatan langsung `GET /api/system-status` (`SELECT 1` ke MySQL tanpa cache), halaman fallback `4xx.html` & `5xx.html`, serta `public/offline.html` yang disajikan Service Worker `nw-offline-fallback-v5` dengan indikator hijau otomatis saat server kembali aktif.
+
+---
+
+## Peta 18 halaman web dan endpoint utama
+
+| Kategori | Route | Komponen React (`resources/js/pages/`) | Akses & keterangan |
+| --- | --- | --- | --- |
+| Publik | `GET /` | `Landing.tsx` | Beranda, masalah seller, dan `HeroSandboxPreview` |
+| Publik | `GET /features` | `Features.tsx` | Rincian teknis modul audit, pajak, OCR, dan konektor |
+| Publik | `GET /about` | `About.tsx` | Alasan desain HITL dan profil tim pengembang |
+| Publik | `GET /blog` | `Blog.tsx` | Panduan rekonsiliasi pencairan, COD, dan PMK 37/2025 |
+| Publik | `GET /contact` (`POST /contact`) | `Contact.tsx` | Form kontak tervalidasi dan `30` FAQ berhalaman |
+| Autentikasi | `GET/POST /login` | `Auth/Login.tsx` | Login email/sandi, Google OAuth, dan pintu Judge Sandbox |
+| Autentikasi | `GET/POST /register` | `Auth/Register.tsx` | Registrasi akun & profil pajak UMKM + toko pertama |
+| Autentikasi | `GET/POST /forgot-password` | `Auth/ForgotPassword.tsx` | Permintaan tautan reset sandi netral (anti-enumerasi) |
+| Autentikasi | `GET /reset-password/{token}` (`POST /reset-password`) | `Auth/ResetPassword.tsx` | Penetapan kata sandi baru dengan token sekali pakai |
+| Autentikasi | `GET/POST /two-factor-challenge` | `Auth/TwoFactorChallenge.tsx` | Verifikasi 6 digit TOTP atau recovery code saat login |
+| Workspace | `GET /dashboard` | `Dashboard.tsx` | KPI kas pulih, radar Rp 500 juta, tugas prioritas |
+| Workspace | `GET /ingest` (+ `11` sub-route aksi) | `Ingest/Index.tsx` | Impor CSV/e-Bupot/SKU, bukti SHA-256, OCR, retur, ongkir |
+| Workspace | `GET /agent` (`POST /agent/runs`, `GET .../stream`) | `Agent/Index.tsx` | Eksekusi audit otomatis & tampilan log SSE langsung |
+| Workspace | `GET /approvals` (+ `6` sub-route keputusan) | `Approvals/Index.tsx` | Kotak masuk Gate A/B/C, Adaptive Re-Plan, & `StoreRule` |
+| Workspace | `GET /analytics` (+ `4` sub-route operasional) | `Analytics/Index.tsx` | Unit economics SKU, heatmap COD, biaya, promo, screening COD |
+| Workspace | `GET /audit` (+ `6` sub-route arsip/tim) | `Audit/Index.tsx` | Unduh PDF/CSV, status tiket klaim, alert, audit log, tim |
+| Workspace | `GET /security` (+ `6` sub-route 2FA/email) | `Security/Index.tsx` | Verifikasi email, setup QR 2FA TOTP, recovery code |
+| Error | Fallback `4xx`/`5xx`/runtime | `Error.tsx` (`ErrorView.tsx`) | Diagnostik langsung beserta `4xx.html`, `5xx.html`, `offline.html` |
+
+Endpoint non-halaman tambahan mencakup `POST /sandbox/enter`, `POST /sandbox/reset`, `PATCH /sandbox/role`, `GET /email/verify/{token}`, `GET /auth/{provider}/redirect`, `GET /auth/{provider}/callback`, `POST /logout`, `GET /up`, `GET /api/system-status`, `GET /api/version`, `POST /api/tts`, serta 3 route kontrak sandbox di `/api/sandbox/*`. Katalog lengkap seluruh route ada di [docs/FEATURES_AND_ARCHITECTURE.md](docs/FEATURES_AND_ARCHITECTURE.md).
+
+---
+
+## Ringkasan file pembuatan dan konfigurasi build
+
+Penjelasan mendalam baris demi baris untuk seluruh file konfigurasi serta setiap file `.rs`, `.tsx`, `.ts`, `.css`, dan `.html` tersedia di [docs/CODEBASE_AND_BUILD_FILES.md](docs/CODEBASE_AND_BUILD_FILES.md).
+
+| File root | Peran dalam proses pembuatan dan kompilasi |
+| --- | --- |
+| `Cargo.toml` & `Cargo.lock` | Manifest paket Rust (`edition = "2024"`, `rust-version = "1.99"`, target library `app`), `11` crate utama, dan profil debug ringan `line-tables-only` |
+| `build.rs` | Skrip kompilasi Cargo yang memantau perubahan pada `database/migrations` dan `database/schema` agar makro migrasi otomatis dikompilasi ulang |
+| `.cargo/config.toml` | Hook opsional untuk memuat override `.cargo/config.local.toml` tanpa mengotori Git |
+| `package.json` & `package-lock.json` | Manifest ESM Node.js (`^22.18.0 \|\| ^24.11.0 \|\| >=26.0.0`), `10` skrip build/dev/check, dan dependensi React 19 + Inertia v3 + Tailwind v4 |
+| `vite.config.ts` | Konfigurasi terpadu `vite-plus` untuk bundling Vite, aturan lint bertipe ketat (`denyWarnings: true`), formatter `120` kolom, dan watcher dev |
+| `tsconfig.json` | Aturan kompilator TypeScript `strict: true` dengan pemetaan alias `@/*` ke `./resources/js/*` |
+| `rustfmt.toml` & `.editorconfig` | Penyeragaman format kode `120` kolom, UTF-8, LF, dan indentasi 4 spasi di semua editor |
+| `.npmrc` | Pengamanan instalasi npm dengan `ignore-scripts=true` dan `audit=true` |
+| `.gitattributes` & `.gitignore` | Normalisasi akhir baris LF, driver diff bahasa, dan perlindungan `.env` serta artefak build |
+| `AGENTS.md` & `CLAUDE.md` | Ringkasan konvensi `laravel-rust` dan pemetaan ke 9 skill framework di `.agents/skills/` |
+| `.env.example` & `LICENSE.md` | Template konfigurasi environment tanpa rahasia dan dokumen lisensi proyek |
+
+---
+
+## Struktur direktori lengkap
+
+```text
+ai_tolong_buatkan/
+├── .agents/skills/           # 9 panduan skill internal framework laravel-rust
+├── .cargo/config.toml        # Konfigurasi lokal Cargo opsional
+├── .github/dependabot.yml    # Pembaruan mingguan GitHub Actions
+├── database/
+│   ├── migrations/           # 22 file migrasi MySQL forward-only
+│   ├── schema/               # Direktori snapshot skema (.gitkeep)
+│   └── seeders/mod.rs        # Seeder akun demo & 450 pesanan Sandbox
+├── docs/
+│   ├── AI_AND_LIBRARIES.md
+│   ├── CODEBASE_AND_BUILD_FILES.md
+│   ├── CONFIGURATION_AND_SECURITY.md
+│   ├── DATABASE_SCHEMA.md
+│   ├── DEVELOPER_GUIDE.md
+│   ├── FEATURES_AND_ARCHITECTURE.md
+│   ├── FORMULAS_AND_DATA_FORMATS.md
+│   ├── INSTALLATION.md
+│   ├── INSTALLATION_DOCKER.md
+│   ├── INSTALLATION_LINUX.md
+│   ├── INSTALLATION_MACOS.md
+│   ├── INSTALLATION_WINDOWS.md
+│   └── brand/nusawache-logo.png
+├── public/
+│   ├── images/               # brand/ (4 PNG), credix/ (13 JPG), evidence/ (3 SVG), og/ (14 PNG)
+│   ├── favicon.ico & favicon.png
+│   ├── offline.html          # Halaman pemulihan offline 8 bahasa
+│   ├── robots.txt
+│   └── sw.js                 # Service Worker nw-offline-fallback-v5
+├── resources/
+│   ├── css/app.css           # Token desain Tailwind CSS v4, animasi, & mode aksesibilitas
+│   ├── js/
+│   │   ├── app.tsx           # Entrypoint Inertia + Error/A11y/Splash roots + registrasi SW
+│   │   ├── components/       # 17 komponen React reusable
+│   │   ├── data/             # Data sintetis pratinjau halaman publik
+│   │   ├── hooks/            # Hook scroll & motion (useScrollMotion.ts)
+│   │   ├── i18n/             # 8 locale kamus UI, 8 file 30 FAQ, & kamus 18 kondisi error
+│   │   ├── layouts/          # AppShell.tsx ruang kerja terautentikasi
+│   │   ├── lib/              # formExaggerate, ocrClient, speechReader, systemHealth
+│   │   └── pages/            # 18 komponen halaman Inertia React
+│   └── views/                # app.html serta errors/4xx.html dan errors/5xx.html
+├── src/
+│   ├── main.rs & lib.rs      # Entrypoint binary (mimalloc) dan ekspor crate library `app`
+│   ├── app.rs & testing.rs   # Perakitan ApplicationBuilder produksi dan harness tes terisolasi
+│   ├── actions/              # agent_orchestrator.rs dan sandbox.rs
+│   ├── ai/agents/            # nusawache_agent.rs (6 core AI tools + structured schema)
+│   ├── config/               # cors.rs, database.rs, services.rs
+│   ├── console/              # inspire.rs
+│   ├── events/ & listeners/  # Kerangka event-listener aplikasi
+│   ├── http/
+│   │   ├── handlers/         # 15 modul request handler
+│   │   └── middleware/       # handle_inertia_requests.rs dan security_headers.rs
+│   ├── models/               # 17 file model (18 struct) + UserFactory
+│   ├── routes/               # web.rs, api.rs, channels.rs
+│   └── services/             # 10 modul service (audit, connectors, crypto, csv_parser, email, forensics, ocr, pdf_generator, totp, webhook)
+├── storage/app/nusawache/    # Penyimpanan runtime: evidence/, packs/, samples/, tts/
+└── tests/                    # api.rs (1), welcome.rs (4), nusawache_e2e.rs (24)
+```
+
+---
+
+## Quick start lokal
+
+Pilih panduan lengkap sesuai platform Anda di [Windows (Laragon / Winget)](docs/INSTALLATION_WINDOWS.md), [macOS (Homebrew)](docs/INSTALLATION_MACOS.md), [Linux (Ubuntu / Debian / systemd)](docs/INSTALLATION_LINUX.md), atau [Docker & Docker Compose](docs/INSTALLATION_DOCKER.md).
+
 ```bash
-# 1. Konfigurasi environment
+# 1. Salin template environment dan buat database MySQL kosong bernama ai_tolong_buatkan
 cp .env.example .env
 
-# 2. Jalankan migrasi & seeder dataset 450 order
-laravel migrate:fresh --seed
+# 2. Buat APP_KEY, jalankan 22 migrasi, dan isi akun demo beserta 450 pesanan Sandbox
+cargo run -- key:generate
+cargo run -- migrate --seed
 
-# 3. Install dependensi frontend & build aset
+# 3. Pasang dependensi frontend dan bangun bundle produksi
 npm install
 npm run build
 
-# 4. Jalankan server pengembangan (Rust server + queue + Vite)
-npm run dev
+# 4. Jalankan server pada port 8000
+cargo run -- serve --port 8000
 ```
 
-### Aktivasi Google Gemini API & Webhook (Opsional — Mode Dual-Engine)
-Secara default aplikasi berjalan penuh dalam **Deterministic Fallback Mode** sehingga semua fitur, audit, 3 gerbang HITL, PDF, dan CSV tetap jalan 100% walau API key belum diisi. Untuk mengaktifkan penalaran live **Google Gemini**:
-
-```ini
-AI_PROVIDER=gemini
-GEMINI_API_KEY=isi_api_key_gemini_anda
-GEMINI_MODEL=gemini-2.5-flash
-
-# Opsional: kirim notifikasi live ke Telegram / Webhook
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_CHAT_ID=
-NUSAWACHE_WEBHOOK_URL=
-```
-
-### Akun Demo & Judge Sandbox
-- **1-Klik Tanpa Akun:** Buka `/` (Landing Page) lalu klik **Mulai Judge Sandbox (450 Order)** dan pilih peran (**Owner / Admin Keuangan / Admin Gudang / Akuntan**) untuk menguji langsung RBAC 403 di backend.
-- **Akun Demo Seed:** `keuangan@fesyen-nusantara.id` / `password123`
+Buka `http://127.0.0.1:8000`, lalu masuk melalui tombol Judge Sandbox di `/login` (tersedia 4 pilihan peran untuk menguji RBAC) atau gunakan akun seeder `keuangan@fesyen-nusantara.id` dengan kata sandi `password123`. Pada Windows PowerShell 5.1, gunakan `;` sebagai pemisah perintah (bukan `&&`).
 
 ---
 
-## Pengujian Otomatis
+## Peta lengkap 12 dokumen pendukung di `docs/`
+
+| Dokumen | Isi utama |
+| --- | --- |
+| [docs/INSTALLATION.md](docs/INSTALLATION.md) | Indeks instalasi lintas platform, referensi seluruh skrip npm & perintah Cargo, verifikasi pascainstalasi, prosedur update & backup, serta troubleshooting umum |
+| [docs/INSTALLATION_WINDOWS.md](docs/INSTALLATION_WINDOWS.md) | Panduan khusus Windows 10/11 (Laragon, Winget + MySQL Community + MSVC Build Tools, konfigurasi reverse proxy Nginx Laragon `nusawache.test`, sintaks PowerShell 5.1, dan troubleshooting Windows) |
+| [docs/INSTALLATION_MACOS.md](docs/INSTALLATION_MACOS.md) | Panduan khusus macOS (Homebrew, Xcode CLT, `openssl-sys`, konsistensi Apple Silicon `/opt/homebrew`, `brew services`, dan troubleshooting macOS) |
+| [docs/INSTALLATION_LINUX.md](docs/INSTALLATION_LINUX.md) | Panduan khusus Linux & deploy server (Ubuntu/Debian/Fedora, user MySQL terpisah, unit `systemd`, reverse proxy Caddy & Nginx `proxy_buffering off`, `ufw`, dan skrip backup harian) |
+| [docs/INSTALLATION_DOCKER.md](docs/INSTALLATION_DOCKER.md) | Panduan khusus Docker (`compose.db.yaml`, `.dockerignore`, penjelasan per stage `Dockerfile` multi-stage, `compose.full.yaml`, operasi migrasi/backup container, dan troubleshooting Docker) |
+| [docs/CODEBASE_AND_BUILD_FILES.md](docs/CODEBASE_AND_BUILD_FILES.md) | Dokumentasi terperinci setiap file pembuatan/konfigurasi root (`Cargo.toml`, `build.rs`, `vite.config.ts`, `tsconfig.json`, `.npmrc`, dll.) serta referensi file demi file seluruh `src/`, `database/`, `resources/`, `public/`, dan `tests/` |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Diagram ERD Mermaid, katalog kronologis 22 file migrasi, dan spesifikasi lengkap seluruh tabel, tipe kolom SQL, default, indeks, unique key, serta foreign key |
+| [docs/FEATURES_AND_ARCHITECTURE.md](docs/FEATURES_AND_ARCHITECTURE.md) | Arsitektur Neuro-Symbolic, 6 core AI tools, diagram sequence Adaptive Re-Plan, matriks RBAC 4 peran, cetak biru dataset Sandbox 450 pesanan, panduan 18 halaman, OCR, konektor, i18n/TTS, error/offline, dan katalog seluruh endpoint |
+| [docs/FORMULAS_AND_DATA_FORMATS.md](docs/FORMULAS_AND_DATA_FORMATS.md) | Rumus deterministik expected payout, PPh 22 PMK 37/2025, margin & rekomendasi harga SKU, heatmap COD, tariff drift, promo bundling, contoh hitung angka dari sample CSV, alias kolom CSV, format Coretax 13 kolom, spesifikasi PDF `%PDF-1.4`, dan kontrak HMAC-SHA256 |
+| [docs/CONFIGURATION_AND_SECURITY.md](docs/CONFIGURATION_AND_SECURITY.md) | Referensi lengkap variabel `.env`, panduan verifikasi domain Resend + Cloudflare DNS, Google OAuth, Telegram/webhook, lapisan keamanan (sesi terenkripsi, token SHA-256, 2FA TOTP RFC 6238, tabel angka rate limit, CSP, HSTS), checklist produksi, dan daftar 32 tes otomatis |
+| [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) | Panduan langkah demi langkah membuat migrasi baru, model, handler tervalidasi + RBAC + audit log, route + Open Graph, halaman React Inertia, terjemahan 8 bahasa, tool AI agent, dan tes E2E `#[laravel::test]` |
+| [docs/AI_AND_LIBRARIES.md](docs/AI_AND_LIBRARIES.md) | Deklarasi transparansi penggunaan model AI (Gemini, Gemini TTS, Antigravity), seluruh crate Rust & paket npm, aset visual, serta pernyataan data sintetis Sandbox |
+
+---
+
+## Pemeriksaan kualitas dan pengujian
+
 ```bash
-cargo test
-cargo clippy --all-targets
+npm run check:fix
 npm run types:check
-npm run check
 npm run build
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
+
+`cargo test` mengeksekusi `32` pengujian otomatis (`3` unit test RFC 6238 TOTP & recovery code di `src/services/totp.rs`, `1` API test di `tests/api.rs`, `4` route/page test di `tests/welcome.rs`, dan `24` E2E test di `tests/nusawache_e2e.rs`).
 
 ---
 
-## Tim Pengembang (Universitas Siliwangi)
-- **Muhammad Fikri Haikal** (`267006111030`) — Ketua Tim
-- **Mohammad Keanu Raadhia Fasya** (`267006111177`) — Anggota 1
-- **Wisnu** (`267006111029`) — Anggota 2
-- **Uvi Nuraeni** (`267006111148`) — Anggota 3
+## Tim pengembang (Universitas Siliwangi)
 
-> **Disclaimer:** Nusawache merupakan perangkat lunak bantu audit operasional dan penyusun kertas kerja rekonsiliasi berdasarkan data yang diunggah pengguna. Pelaporan resmi akhir SPT pada portal Coretax DJP tetap menjadi tanggung jawab wajib pajak / konsultan pajak berlisensi.
+- Muhammad Fikri Haikal (`267006111030`), ketua tim
+- Mohammad Keanu Raadhia Fasya (`267006111177`), anggota 1
+- Wisnu (`267006111029`), anggota 2
+- Uvi Nuraeni (`267006111148`), anggota 3
+
+## Batasan dan disclaimer
+
+Nusawache adalah perangkat lunak bantu audit operasional dan penyusun kertas kerja rekonsiliasi berdasarkan data yang diunggah pengguna. Pelaporan resmi SPT serta validasi hukum akhir pada portal Coretax DJP tetap menjadi tanggung jawab wajib pajak atau konsultan pajak berlisensi. Seluruh data di dalam Judge Sandbox bersifat sintetis dan tidak memuat data pribadi individu nyata.

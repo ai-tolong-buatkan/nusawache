@@ -2,7 +2,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, ImageType, OgImage, OgType, Robots, TwitterCard};
 use laravel::{Application, inertia, model};
 
-use crate::http::middleware::{HandleInertiaRequests, apply_security_headers, example_middleware};
+use crate::http::middleware::{HandleInertiaRequests, apply_security_headers};
 use crate::models::User;
 use crate::routes;
 
@@ -25,8 +25,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
                 web.append(apply_security_headers)
-                    .append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                    .append(inertia::middleware(HandleInertiaRequests));
             });
             middleware.api(|api| {
                 api.append(apply_security_headers);
