@@ -4,7 +4,8 @@ use serde_json::json;
 
 use crate::actions::agent_orchestrator;
 use crate::models::{
-    AgentRun, ApprovalGate, AuditLog, DisputePack, EvidenceItem, SettlementRow, SkuCost, Store, TaxBupotRow, User,
+    AgentRun, ApprovalGate, AuditLog, CodReturnInspection, CodRiskReview, DisputePack, EvidenceItem, OperatingExpense,
+    PromoProposal, SettlementRow, SkuCost, Store, StoreRule, TaxBupotRow, User,
 };
 use crate::services::audit;
 use crate::services::crypto::sha256_hex;
@@ -189,9 +190,10 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
         let is_anomaly = (60..74).contains(&i);
         let is_lost_parcel = i == 66 || i == 71;
 
+        let is_unreversed_return_tax = (138..142).contains(&i);
         let order_status = if i == 60 {
             "completed"
-        } else if i == 61 {
+        } else if i == 61 || is_unreversed_return_tax {
             "returned_cod"
         } else if i == 62 {
             "completed"
@@ -300,7 +302,26 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
                 pph22_reported_idr: pph22_reported,
                 pph22_expected_idr: pph22_expected,
                 pph22_diff_idr: (pph22_reported - pph22_expected).max(0),
-                issue_note: Some("Voucher toko ikut dihitung ke DPP PPh 22 0,5%".to_string()),
+                issue_note: Some("Voucher toko ikut dihitung ke dasar pajak PPh 22 0,5%".to_string()),
+            }));
+        } else if is_unreversed_return_tax {
+            let pph22_reported = (gross * 5) / 1_000;
+            pph22_withheld = pph22_reported;
+            actual_payout -= pph22_reported;
+
+            bupot_batch.push(row!(TaxBupotRow {
+                user_id: user.id,
+                store_id: store.id,
+                platform,
+                period_month,
+                bupot_number: format!("BP22-RET-{:03}", i),
+                order_code: order_code.clone(),
+                reported_dpp_idr: gross,
+                valid_dpp_idr: 0,
+                pph22_reported_idr: pph22_reported,
+                pph22_expected_idr: 0,
+                pph22_diff_idr: pph22_reported,
+                issue_note: Some("Potongan PPh 22 pesanan retur COD belum dikembalikan".to_string()),
             }));
         }
 
@@ -382,23 +403,92 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
         .await?;
     }
 
+    // 5. Seed Tier 1-2 HITL operational examples for Sandbox walkthrough
+    create!(CodReturnInspection {
+        user_id: user.id,
+        order_code: "#TIK-2612-3092",
+        platform: "tiktok",
+        sku_code: "Tunik-Linen-Cream",
+        awb_number: Some("JX9088120312".to_string()),
+        physical_condition: "damaged_or_swapped",
+        weight_grams: 410,
+        claim_amount_idr: 233_000,
+        notes: "Segel plastik terbuka dan berat paket susut dari 850g ke 410g saat diterima gudang",
+        inspected_by: "Admin Gudang · Sandbox",
+        review_status: "pending_owner",
+    })
+    .await?;
+
+    create!(OperatingExpense {
+        user_id: user.id,
+        period_month: "2026-12",
+        category: "packaging",
+        title: "Polymailer, Lakban, & Kertas Thermal Desember",
+        vendor_name: Some("Toko Kemasan Bandung".to_string()),
+        amount_idr: 1_450_000,
+        status: "approved",
+        submitted_by: "Admin Keuangan · Sandbox",
+        reviewed_by: Some("Pemilik Toko · Sandbox".to_string()),
+    })
+    .await?;
+
+    create!(OperatingExpense {
+        user_id: user.id,
+        period_month: "2026-12",
+        category: "external_ads",
+        title: "Meta Ads Kampanye 12.12 (Luar Marketplace)",
+        vendor_name: Some("Meta Platforms".to_string()),
+        amount_idr: 2_200_000,
+        status: "pending",
+        submitted_by: "Admin Keuangan · Sandbox",
+    })
+    .await?;
+
+    create!(StoreRule {
+        user_id: user.id,
+        rule_type: "min_claim_amount_idr",
+        target_key: "ALL",
+        value_text: "500",
+        reason: "Tandai seluruh selisih pencairan dan ongkir di atas Rp 500 untuk ditinjau di Gerbang A.",
+        active: true,
+        created_by: "Pemilik Toko · Sandbox",
+    })
+    .await?;
+
+    create!(CodRiskReview {
+        user_id: user.id,
+        order_code: "#SHP-COD-9921",
+        platform: "shopee",
+        buyer_name: "Pembeli Sandbox Medan",
+        buyer_phone: Some("6281200001122".to_string()),
+        shipping_region: "Sumatera Utara",
+        sku_code: "Kamis-Batik-M",
+        quantity: 3,
+        cod_total_idr: 387_000,
+        region_rts_bps: 1140,
+        risk_level: "high",
+        risk_reason: "Pesanan COD di atas Rp 250.000 menuju zona retur tinggi Sumatera Utara.",
+        status: "pending",
+    })
+    .await?;
+
     audit::record(
         user.id,
         "SYSTEM",
-        "Nusawache Sandbox Seeder",
+        "Sandbox Nusawache",
         "ingest",
-        "SEED_SANDBOX · 450 order lintas Shopee, TikTok Shop & Tokopedia dimuat",
+        "Muat data Sandbox: 450 pesanan dari Shopee, TikTok Shop, dan Tokopedia",
         "SANDBOX-450",
         &json!({ "orders": 450, "stores": 3, "skus": 6, "evidences": 3 }),
-        "Siap Audit",
+        "Siap diaudit",
     )
     .await?;
 
-    // 5. Run initial forensic audit so all 3 HITL gates & Agent Trace are immediately live
+    // Initial sandbox seed skips live LLM calls so sandbox entry stays instantaneous and saves API quota...
     let _ = agent_orchestrator::execute_audit_run(
         user,
-        "Periksa 450 order Shopee, TikTok Shop, dan Tokopedia periode 1–24 Des 2026. Tandai selisih fee > Rp 500, cek PMK 37/2025, dan jeda di 3 Gerbang HITL.",
-        true,
+        "Periksa 450 pesanan Shopee, TikTok Shop, dan Tokopedia periode 1 sampai 24 Des 2026. Tandai selisih potongan di atas Rp 500, cek pajak PMK 37/2025, dan berhenti di 3 gerbang persetujuan.",
+        false,
     )
     .await?;
 
@@ -406,6 +496,26 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
 }
 
 async fn clear_user_data(user_id: u64) -> laravel::Result<()> {
+    CodReturnInspection::query()
+        .filter(CodReturnInspection::user_id.eq(user_id))
+        .delete()
+        .await?;
+    OperatingExpense::query()
+        .filter(OperatingExpense::user_id.eq(user_id))
+        .delete()
+        .await?;
+    StoreRule::query()
+        .filter(StoreRule::user_id.eq(user_id))
+        .delete()
+        .await?;
+    PromoProposal::query()
+        .filter(PromoProposal::user_id.eq(user_id))
+        .delete()
+        .await?;
+    CodRiskReview::query()
+        .filter(CodRiskReview::user_id.eq(user_id))
+        .delete()
+        .await?;
     DisputePack::query()
         .filter(DisputePack::user_id.eq(user_id))
         .delete()

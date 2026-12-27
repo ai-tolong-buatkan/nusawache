@@ -1,7 +1,9 @@
-import { Link, router } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { KawalCairLogo } from './KawalCairLogo';
+import { NusawacheLogo } from './NusawacheLogo';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 export type PublicNavRoute = 'home' | 'features' | 'about' | 'blog' | 'contact' | 'login' | 'register';
 
@@ -9,28 +11,20 @@ interface CredixNavbarProps {
     mode?: 'hero-overlay' | 'solid';
     activeRoute?: PublicNavRoute;
     signedIn?: boolean;
-    onEnterSandbox?: () => void;
-    enteringSandbox?: boolean;
 }
 
-const NAV_LINKS: { label: string; href: string; match: PublicNavRoute }[] = [
-    { label: 'Beranda', href: '/', match: 'home' },
-    { label: 'Fitur', href: '/features', match: 'features' },
-    { label: 'Tentang', href: '/about', match: 'about' },
-    { label: 'Wawasan', href: '/blog', match: 'blog' },
-    { label: 'Kontak', href: '/contact', match: 'contact' },
+const NAV_LINKS: { key: 'home' | 'features' | 'about' | 'blog' | 'contact'; href: string; match: PublicNavRoute }[] = [
+    { key: 'home', href: '/', match: 'home' },
+    { key: 'features', href: '/features', match: 'features' },
+    { key: 'about', href: '/about', match: 'about' },
+    { key: 'blog', href: '/blog', match: 'blog' },
+    { key: 'contact', href: '/contact', match: 'contact' },
 ];
 
-export function CredixNavbar({
-    mode = 'solid',
-    activeRoute = 'home',
-    signedIn = false,
-    onEnterSandbox,
-    enteringSandbox = false,
-}: CredixNavbarProps) {
+export function CredixNavbar({ mode = 'solid', activeRoute = 'home', signedIn = false }: CredixNavbarProps) {
+    const { t } = useTranslation();
     const [scrolled, setScrolled] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
-    const [localEntering, setLocalEntering] = useState(false);
 
     useEffect(() => {
         if (mode === 'solid') {
@@ -57,40 +51,21 @@ export function CredixNavbar({
     }, [mobileOpen]);
 
     const isSolid = mode === 'solid' || scrolled || mobileOpen;
-    const isBusy = enteringSandbox || localEntering;
-
-    const triggerSandbox = () => {
-        setMobileOpen(false);
-        if (onEnterSandbox) {
-            onEnterSandbox();
-            return;
-        }
-        setLocalEntering(true);
-        router.post('/sandbox/enter', { role: 'owner' }, { onFinish: () => setLocalEntering(false) });
-    };
 
     const renderCta = (isMobile = false) => {
         const sizeClass = isMobile ? 'w-full max-w-[220px] justify-center' : '';
         if (signedIn) {
             return (
                 <Link href="/dashboard" onClick={() => setMobileOpen(false)} className={`credix-btn ${sizeClass}`}>
-                    Buka Dashboard
+                    {t('common.openDashboard')}
                 </Link>
             );
         }
-        if (activeRoute === 'login') {
-            return (
-                <Link href="/register" onClick={() => setMobileOpen(false)} className={`credix-btn ${sizeClass}`}>
-                    Daftar UMKM
-                </Link>
-            );
-        }
-        return (
-            <button type="button" disabled={isBusy} onClick={triggerSandbox} className={`credix-btn ${sizeClass}`}>
-                {isBusy ? 'Memuat...' : 'Coba Sandbox'}
-            </button>
-        );
+        return null;
     };
+
+    const desktopCta = renderCta(false);
+    const mobileCta = renderCta(true);
 
     return (
         <header
@@ -102,11 +77,11 @@ export function CredixNavbar({
         >
             <div className="credix-container h-full flex items-center justify-between gap-4">
                 <Link href="/" className="shrink-0">
-                    <KawalCairLogo variant={isSolid ? 'adaptive' : 'on-dark'} />
+                    <NusawacheLogo variant={isSolid ? 'adaptive' : 'on-dark'} />
                 </Link>
 
                 {/* Clean 5-page Credix Center Nav (no pill bg, no underline) */}
-                <nav aria-label="Navigasi Utama" className="hidden lg:flex items-center gap-[8px]">
+                <nav aria-label={t('nav.mainAria')} className="hidden lg:flex items-center gap-[8px]">
                     {NAV_LINKS.map((item) => {
                         const isCurrent = item.match === activeRoute;
                         const textClass = isSolid
@@ -124,13 +99,17 @@ export function CredixNavbar({
                                 aria-current={isCurrent ? 'page' : undefined}
                                 className={`px-3.5 py-[8px] font-body text-[15px] leading-[1.2] tracking-[0.02em] transition-colors duration-250 whitespace-nowrap ${textClass}`}
                             >
-                                {item.label}
+                                {t(`nav.${item.key}`)}
                             </Link>
                         );
                     })}
                 </nav>
 
                 <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="hidden lg:block">
+                        <LanguageSwitcher variant={isSolid ? 'nav-solid' : 'nav-overlay'} />
+                    </div>
+
                     {!signedIn && (
                         <Link
                             href="/login"
@@ -145,15 +124,15 @@ export function CredixNavbar({
                                     : 'hidden sm:inline-flex px-3 py-1.5 font-body text-[14.5px] font-medium text-[#FAF8F3]/92 hover:text-[#FAF8F3] whitespace-nowrap transition-colors'
                             }
                         >
-                            Masuk
+                            {t('common.login')}
                         </Link>
                     )}
 
-                    <div className="hidden lg:block">{renderCta(false)}</div>
+                    {desktopCta && <div className="hidden lg:block">{desktopCta}</div>}
 
                     <button
                         type="button"
-                        aria-label="Toggle menu navigasi"
+                        aria-label={t('nav.toggleMenu')}
                         aria-expanded={mobileOpen}
                         onClick={() => setMobileOpen((prev) => !prev)}
                         className={
@@ -172,8 +151,8 @@ export function CredixNavbar({
             </div>
 
             {mobileOpen && (
-                <div className="lg:hidden fixed top-[70px] inset-x-0 bg-[#FAF8F3] border-b border-[#1F3D2B]/20 p-[27px] flex flex-col items-center gap-[20px] shadow-lg">
-                    <nav aria-label="Navigasi Mobile" className="w-full flex flex-col items-center gap-[18px]">
+                <div className="lg:hidden fixed top-[70px] inset-x-0 bg-[#FAF8F3] border-b border-[#1F3D2B]/20 p-[27px] flex flex-col items-center gap-[20px] shadow-lg max-h-[calc(100dvh-70px)] overflow-y-auto">
+                    <nav aria-label={t('nav.mobileAria')} className="w-full flex flex-col items-center gap-[18px]">
                         {NAV_LINKS.map((item) => {
                             const isCurrent = item.match === activeRoute;
                             return (
@@ -188,7 +167,7 @@ export function CredixNavbar({
                                             : 'font-body text-[16px] font-normal text-[#1F3D2B]/85'
                                     }
                                 >
-                                    {item.label}
+                                    {t(`nav.${item.key}`)}
                                 </Link>
                             );
                         })}
@@ -203,11 +182,12 @@ export function CredixNavbar({
                                         : 'font-body text-[16px] font-normal text-[#1F3D2B]/85'
                                 }
                             >
-                                Masuk
+                                {t('common.login')}
                             </Link>
                         )}
                     </nav>
-                    <div className="pt-1 w-full flex justify-center">{renderCta(true)}</div>
+                    <LanguageSwitcher variant="mobile" onSelect={() => setMobileOpen(false)} />
+                    {mobileCta && <div className="pt-1 w-full flex justify-center">{mobileCta}</div>}
                 </div>
             )}
         </header>

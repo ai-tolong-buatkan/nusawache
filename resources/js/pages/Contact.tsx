@@ -1,43 +1,71 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { CredixCtaBanner } from '../components/CredixCtaBanner';
 import { CredixFooter } from '../components/CredixFooter';
 import { CredixNavbar } from '../components/CredixNavbar';
-import { FaqStackingCards } from '../components/FaqStackingCards';
+import { FaqStackingCards, type FaqStackItem } from '../components/FaqStackingCards';
+import { FormError } from '../components/FormError';
+import { getCachedContactFaqs, loadContactFaqs } from '../i18n/contactFaqs';
+import { normalizeLocale } from '../i18n';
 
 interface ContactProps {
     signedIn: boolean;
 }
 
-const CONTACT_FAQS = [
-    {
-        q: 'Apakah saya bisa menguji Nusawache tanpa mengunggah data toko sendiri?',
-        a: 'Ya. Klik tombol Coba Sandbox di navbar atau bagian bawah halaman untuk langsung masuk ke Judge Sandbox berisi 450 order sintetis lintas Shopee, TikTok Shop, dan Tokopedia lengkap dengan 3 gerbang persetujuan HITL.',
-    },
-    {
-        q: 'Apakah Nusawache membutuhkan kunci API Google Gemini agar bisa berjalan?',
-        a: 'Tidak wajib. Bila kunci GEMINI_API_KEY diisi di server, agen berjalan dalam mode Gemini Live Function Calling. Bila kosong, sistem otomatis beralih ke Deterministic Fallback Orchestrator yang menjalankan seluruh 6 tool Rust secara identik.',
-    },
-    {
-        q: 'Bagaimana pembagian hak akses antar peran pengguna di Nusawache?',
-        a: 'Terdapat lima peran terpisah: Super Admin (pemilik website untuk maintenance & tata kelola), Owner / CEO UMKM (1 akun utama pemilik bisnis dengan otorisasi penuh Gate A, B, C), Staf Keuangan (audit & Gate A/B <=10%), Staf Gudang (unggah bukti timbang SHA-256), serta Akuntan Pajak (baca audit & unduh CSV Coretax tanpa mengubah data). Aksi di luar peran ditolak server dengan HTTP 403.',
-    },
-    {
-        q: 'Apakah Nusawache menggantikan peran konsultan pajak resmi?',
-        a: 'Tidak. Nusawache adalah alat bantu operasional untuk forensik selisih payout, pemantauan kuota omzet Rp 500 juta PMK 37/2025, dan penyusunan CSV e-Bupot Coretax. Keputusan pelaporan pajak final tetap berada di tangan pemilik usaha atau konsultan pajak.',
-    },
-    {
-        q: 'Siapa yang dapat dihubungi untuk pertanyaan demo Tech League 2026?',
-        a: 'Gunakan formulir kontak di atas untuk menghubungi Tim Nusawache Universitas Siliwangi (Muhammad Fikri Haikal, Mohammad Keanu Raadhia Fasya, Wisnu, dan Uvi Nuraeni). Kami siap membantu verifikasi teknis maupun sesi uji coba langsung.',
-    },
-] as const;
+const FAQS_PER_PAGE = 10;
 
 export default function Contact({ signedIn }: ContactProps) {
+    const { t, i18n } = useTranslation();
     const page = usePage();
-    const contactSent = typeof page.flash?.contact_sent === 'string' ? page.flash.contact_sent : null;
+    const activeLocale = normalizeLocale(i18n.resolvedLanguage ?? i18n.language);
+    const contactSentName = typeof page.flash?.contact_sent_name === 'string' ? page.flash.contact_sent_name : null;
+    const contactSentRaw = typeof page.flash?.contact_sent === 'string' ? page.flash.contact_sent : null;
+    const contactSent = contactSentName ? t('contact.sentConfirm', { name: contactSentName }) : contactSentRaw;
 
+    const [faqs, setFaqs] = useState<readonly FaqStackItem[]>(() => getCachedContactFaqs(activeLocale));
     const [entering, setEntering] = useState(false);
+    const [faqPage, setFaqPage] = useState(0);
+    const [errorPulse, setErrorPulse] = useState(0);
+    const faqSectionRef = useRef<HTMLElement | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        const cached = getCachedContactFaqs(activeLocale);
+        if (activeLocale === 'id' || cached !== getCachedContactFaqs('id')) {
+            setFaqs(cached);
+        }
+        void loadContactFaqs(activeLocale).then((loaded) => {
+            if (!cancelled) {
+                setFaqs(loaded);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [activeLocale]);
+
+    useEffect(() => {
+        if (typeof window !== 'undefined' && window.location.hash === '#faq') {
+            window.requestAnimationFrame(() => {
+                faqSectionRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
+            });
+        }
+    }, []);
+
+    const totalFaqPages = Math.ceil(faqs.length / FAQS_PER_PAGE);
+    const faqStartIdx = faqPage * FAQS_PER_PAGE;
+    const currentFaqs = faqs.slice(faqStartIdx, faqStartIdx + FAQS_PER_PAGE);
+
+    const changeFaqPage = (nextPage: number) => {
+        const clamped = Math.max(0, Math.min(totalFaqPages - 1, nextPage));
+        if (clamped === faqPage) {
+            return;
+        }
+        setFaqPage(clamped);
+        faqSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
 
     const form = useForm({
         first_name: '',
@@ -56,6 +84,7 @@ export default function Contact({ signedIn }: ContactProps) {
         event.preventDefault();
         form.post('/contact', {
             preserveScroll: true,
+            onError: () => setErrorPulse((n) => n + 1),
             onSuccess: () => {
                 form.reset('first_name', 'last_name', 'email', 'message');
             },
@@ -64,29 +93,24 @@ export default function Contact({ signedIn }: ContactProps) {
 
     return (
         <div className="min-h-screen bg-[#FAF8F3] text-[#1F3D2B]">
-            <CredixNavbar
-                mode="solid"
-                activeRoute="contact"
-                signedIn={signedIn}
-                onEnterSandbox={enterSandbox}
-                enteringSandbox={entering}
-            />
+            <CredixNavbar mode="solid" activeRoute="contact" signedIn={signedIn} />
 
             <main>
                 {/* 1. Credix /contact Centered Header */}
                 <section className="credix-container pt-[134px] sm:pt-[152px] pb-12">
                     <div className="max-w-[680px] mx-auto text-center">
-                        <span className="kc-load-1 credix-tag">KONTAK</span>
-                        <h1 className="kc-load-2 mt-4 font-display text-[38px] sm:text-[48px] font-medium leading-[1.15] tracking-[-0.025em]">
-                            Hubungi Tim Nusawache
+                        <span className="kc-load-1 font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                            {t('contact.eyebrow')}
+                        </span>
+                        <h1 className="kc-load-2 mt-3 font-display text-[38px] sm:text-[48px] font-medium leading-[1.15] tracking-[-0.025em]">
+                            {t('contact.title')}
                         </h1>
                         <p className="kc-load-3 mt-4 font-body text-[16px] sm:text-[17px] leading-[1.6] text-[#1F3D2B]/78">
-                            Diskusikan kebutuhan rekonsiliasi toko, integrasi CSV marketplace, atau pengujian teknis
-                            arsitektur agen AI langsung bersama tim pengembang kami.
+                            {t('contact.subtitle')}
                         </p>
                     </div>
 
-                    {/* 2. Centered 850px Photo-Backed Dark Form Card (exact Credix /contact .contact-form-wrapper) */}
+                    {/* 2. Centered 850px Photo-Backed Dark Form Card */}
                     <div className="kc-load-4 mt-10 max-w-[850px] mx-auto rounded-[20px] overflow-hidden relative credix-shadow border border-[#1F3D2B]/20 p-[10px] sm:p-[29px]">
                         <img
                             src="/images/credix/hero-canopy.jpg"
@@ -126,7 +150,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                             htmlFor="contact-first-name"
                                             className="font-label text-[13.5px] font-semibold text-[#FAF8F3]"
                                         >
-                                            Nama Depan
+                                            {t('contact.firstName')}
                                         </label>
                                         <input
                                             id="contact-first-name"
@@ -136,15 +160,16 @@ export default function Contact({ signedIn }: ContactProps) {
                                             autoComplete="given-name"
                                             value={form.data.first_name}
                                             onChange={(e) => form.setData('first_name', e.target.value)}
-                                            placeholder="Nama depan Anda"
+                                            placeholder={t('contact.firstNamePlaceholder')}
                                             aria-invalid={Boolean(form.errors.first_name)}
                                             className="credix-input-glass w-full"
                                         />
-                                        {form.errors.first_name && (
-                                            <p role="alert" className="font-body text-[13px] text-[#F2B8B3]">
-                                                {form.errors.first_name}
-                                            </p>
-                                        )}
+                                        <FormError
+                                            id="contact-first-name-error"
+                                            message={form.errors.first_name}
+                                            errorKey={errorPulse}
+                                            tone="on-dark"
+                                        />
                                     </div>
 
                                     <div className="flex flex-col gap-2">
@@ -152,7 +177,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                             htmlFor="contact-last-name"
                                             className="font-label text-[13.5px] font-semibold text-[#FAF8F3]"
                                         >
-                                            Nama Belakang
+                                            {t('contact.lastName')}
                                         </label>
                                         <input
                                             id="contact-last-name"
@@ -162,15 +187,16 @@ export default function Contact({ signedIn }: ContactProps) {
                                             autoComplete="family-name"
                                             value={form.data.last_name}
                                             onChange={(e) => form.setData('last_name', e.target.value)}
-                                            placeholder="Nama belakang Anda"
+                                            placeholder={t('contact.lastNamePlaceholder')}
                                             aria-invalid={Boolean(form.errors.last_name)}
                                             className="credix-input-glass w-full"
                                         />
-                                        {form.errors.last_name && (
-                                            <p role="alert" className="font-body text-[13px] text-[#F2B8B3]">
-                                                {form.errors.last_name}
-                                            </p>
-                                        )}
+                                        <FormError
+                                            id="contact-last-name-error"
+                                            message={form.errors.last_name}
+                                            errorKey={errorPulse}
+                                            tone="on-dark"
+                                        />
                                     </div>
                                 </div>
 
@@ -179,7 +205,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                         htmlFor="contact-email"
                                         className="font-label text-[13.5px] font-semibold text-[#FAF8F3]"
                                     >
-                                        Alamat Email
+                                        {t('contact.email')}
                                     </label>
                                     <input
                                         id="contact-email"
@@ -189,15 +215,16 @@ export default function Contact({ signedIn }: ContactProps) {
                                         autoComplete="email"
                                         value={form.data.email}
                                         onChange={(e) => form.setData('email', e.target.value)}
-                                        placeholder="nama@usahaanda.id"
+                                        placeholder={t('common.emailPlaceholder')}
                                         aria-invalid={Boolean(form.errors.email)}
                                         className="credix-input-glass w-full"
                                     />
-                                    {form.errors.email && (
-                                        <p role="alert" className="font-body text-[13px] text-[#F2B8B3]">
-                                            {form.errors.email}
-                                        </p>
-                                    )}
+                                    <FormError
+                                        id="contact-email-error"
+                                        message={form.errors.email}
+                                        errorKey={errorPulse}
+                                        tone="on-dark"
+                                    />
                                 </div>
 
                                 <div className="flex flex-col gap-2">
@@ -205,7 +232,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                         htmlFor="contact-message"
                                         className="font-label text-[13.5px] font-semibold text-[#FAF8F3]"
                                     >
-                                        Pesan
+                                        {t('contact.message')}
                                     </label>
                                     <textarea
                                         id="contact-message"
@@ -214,15 +241,16 @@ export default function Contact({ signedIn }: ContactProps) {
                                         rows={6}
                                         value={form.data.message}
                                         onChange={(e) => form.setData('message', e.target.value)}
-                                        placeholder="Tuliskan pertanyaan mengenai fitur forensik, PMK 37/2025, atau demo Judge Sandbox..."
+                                        placeholder={t('contact.messagePlaceholder')}
                                         aria-invalid={Boolean(form.errors.message)}
                                         className="credix-textarea-glass w-full min-h-[190px] resize-y"
                                     />
-                                    {form.errors.message && (
-                                        <p role="alert" className="font-body text-[13px] text-[#F2B8B3]">
-                                            {form.errors.message}
-                                        </p>
-                                    )}
+                                    <FormError
+                                        id="contact-message-error"
+                                        message={form.errors.message}
+                                        errorKey={errorPulse}
+                                        tone="on-dark"
+                                    />
                                 </div>
 
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
@@ -238,11 +266,11 @@ export default function Contact({ signedIn }: ContactProps) {
                                             onChange={(e) => form.setData('agreed', e.target.checked)}
                                             className="mt-0.5 sm:mt-0 shrink-0"
                                         />
-                                        <span>Saya setuju tim Nusawache menghubungi saya melalui email di atas.</span>
+                                        <span>{t('contact.agreeLabel')}</span>
                                     </label>
 
                                     <button type="submit" disabled={form.processing} className="credix-btn shrink-0">
-                                        {form.processing ? 'Mengirim...' : 'Kirim Pesan'}
+                                        {form.processing ? t('contact.sending') : t('contact.sendMessage')}
                                     </button>
                                 </div>
                             </form>
@@ -250,25 +278,97 @@ export default function Contact({ signedIn }: ContactProps) {
                     </div>
                 </section>
 
-                {/* 3. FAQ Stacking Cards (max-w-850px) */}
-                <section className="credix-container py-16 sm:py-24">
+                {/* 3. FAQ Stacking Cards (max-w-850px, 30 FAQs, 10 per page) */}
+                <section id="faq" ref={faqSectionRef} className="credix-container py-16 sm:py-24 scroll-mt-20">
                     <div className="max-w-[850px] mx-auto">
                         <div className="text-center mb-10">
-                            <span className="credix-tag">FAQ</span>
-                            <h2 className="mt-4 font-display text-[30px] sm:text-[42px] font-medium leading-[1.2] tracking-[-0.02em]">
-                                Pertanyaan yang Sering Diajukan
+                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                                {t('contact.faqEyebrow')}
+                            </span>
+                            <h2 className="mt-3 font-display text-[30px] sm:text-[42px] font-medium leading-[1.2] tracking-[-0.02em]">
+                                {t('contact.faqTitle')}
                             </h2>
+                            <p className="mt-3 font-body text-[15.5px] leading-[1.55] text-[#1F3D2B]/78 tabular-nums">
+                                {t('contact.showingRange', {
+                                    from: faqStartIdx + 1,
+                                    to: faqStartIdx + currentFaqs.length,
+                                    total: faqs.length,
+                                    page: faqPage + 1,
+                                    pages: totalFaqPages,
+                                })}
+                            </p>
                         </div>
 
                         <FaqStackingCards
-                            items={CONTACT_FAQS}
-                            ctaTitle="Ingin mencoba langsung 450 order sandbox?"
-                            ctaSubtitle="Masuk sekali klik tanpa registrasi dan uji 3 gerbang HITL."
-                            ctaLabel="Masuk Judge Sandbox"
+                            key={`${activeLocale}-${faqPage}`}
+                            items={currentFaqs}
+                            startNumber={faqStartIdx + 1}
+                            ctaTitle={t('landing.faqCtaTitle')}
+                            ctaLabel={t('landing.faqCtaLabel')}
                             ctaBusy={entering}
-                            ctaBusyLabel="Memuat..."
+                            ctaBusyLabel={t('common.loading')}
                             onCtaClick={enterSandbox}
                             defaultOpenIndex={null}
+                            afterItemsSlot={
+                                <nav
+                                    aria-label={t('contact.faqTitle')}
+                                    className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 py-4 border-t border-b border-[#1F3D2B]/14"
+                                >
+                                    <button
+                                        type="button"
+                                        disabled={faqPage === 0}
+                                        onClick={() => changeFaqPage(faqPage - 1)}
+                                        className="order-2 sm:order-1 min-h-[44px] px-5 rounded-full border border-[#1F3D2B]/25 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 hover:bg-[#E8DCC4] disabled:opacity-40 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors"
+                                    >
+                                        <span
+                                            className="material-symbols-outlined text-[18px] rtl:rotate-180"
+                                            style={{ fontSize: '18px' }}
+                                            aria-hidden="true"
+                                        >
+                                            arrow_back
+                                        </span>
+                                        <span>{t('common.previous')}</span>
+                                    </button>
+
+                                    <div className="order-1 sm:order-2 w-full sm:w-auto flex items-center justify-center gap-2">
+                                        {Array.from({ length: totalFaqPages }, (_, pageIdx) => {
+                                            const active = pageIdx === faqPage;
+                                            return (
+                                                <button
+                                                    key={pageIdx}
+                                                    type="button"
+                                                    aria-label={t('contact.faqPageAria', { page: pageIdx + 1 })}
+                                                    aria-current={active ? 'page' : undefined}
+                                                    onClick={() => changeFaqPage(pageIdx)}
+                                                    className={
+                                                        active
+                                                            ? 'min-w-[44px] min-h-[44px] px-3 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-mono text-[14px] font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
+                                                            : 'min-w-[44px] min-h-[44px] px-3 rounded-full border border-[#1F3D2B]/20 text-[#1F3D2B] font-mono text-[14px] font-semibold tabular-nums hover:bg-[#E8DCC4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors'
+                                                    }
+                                                >
+                                                    {pageIdx + 1}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        disabled={faqPage === totalFaqPages - 1}
+                                        onClick={() => changeFaqPage(faqPage + 1)}
+                                        className="order-3 min-h-[44px] px-5 rounded-full border border-[#1F3D2B]/25 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 hover:bg-[#E8DCC4] disabled:opacity-40 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors"
+                                    >
+                                        <span>{t('common.next')}</span>
+                                        <span
+                                            className="material-symbols-outlined text-[18px] rtl:rotate-180"
+                                            style={{ fontSize: '18px' }}
+                                            aria-hidden="true"
+                                        >
+                                            arrow_forward
+                                        </span>
+                                    </button>
+                                </nav>
+                            }
                         />
                     </div>
                 </section>

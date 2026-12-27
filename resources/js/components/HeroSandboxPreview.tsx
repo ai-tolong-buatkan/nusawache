@@ -1,8 +1,8 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { CountUpNumber } from './CountUpNumber';
-import { KawalCairLogo } from './KawalCairLogo';
+import { NusawacheLogo } from './NusawacheLogo';
 import { LandingHeroBodySkeleton, LandingHeroPreviewSkeleton } from './PreviewSkeletons';
 
 type SandboxTabKey = 'dashboard' | 'ingest' | 'agent' | 'approvals' | 'analytics' | 'audit';
@@ -21,104 +21,87 @@ interface HeroSandboxPreviewProps {
 }
 
 const SIDEBAR_GROUPS: {
-    label: string;
-    items: { key: SandboxTabKey; label: string; icon: string; href: string; badge?: boolean }[];
+    labelKey: string;
+    items: { key: SandboxTabKey; labelKey: string; icon: string; href: string; badge?: boolean }[];
 }[] = [
     {
-        label: 'Operasional',
+        labelKey: 'preview.groupOps',
         items: [
-            { key: 'dashboard', label: 'Dashboard', icon: 'space_dashboard', href: '/dashboard' },
-            { key: 'ingest', label: 'Impor & Vault', icon: 'inventory_2', href: '/ingest' },
-            { key: 'agent', label: 'Agent Command', icon: 'terminal', href: '/agent' },
-            { key: 'approvals', label: 'Approval Inbox', icon: 'verified_user', href: '/approvals', badge: true },
+            { key: 'dashboard', labelKey: 'preview.tabDashboard', icon: 'space_dashboard', href: '/dashboard' },
+            { key: 'ingest', labelKey: 'preview.tabIngest', icon: 'inventory_2', href: '/ingest' },
+            { key: 'agent', labelKey: 'preview.tabAgent', icon: 'fact_check', href: '/agent' },
+            {
+                key: 'approvals',
+                labelKey: 'preview.tabApprovals',
+                icon: 'verified_user',
+                href: '/approvals',
+                badge: true,
+            },
         ],
     },
     {
-        label: 'Kepatuhan',
+        labelKey: 'preview.groupCompliance',
         items: [
-            { key: 'analytics', label: 'Margin & COD Lab', icon: 'analytics', href: '/analytics' },
-            { key: 'audit', label: 'Audit & Arsip', icon: 'history_edu', href: '/audit' },
+            { key: 'analytics', labelKey: 'preview.tabAnalytics', icon: 'analytics', href: '/analytics' },
+            { key: 'audit', labelKey: 'preview.tabAudit', icon: 'history_edu', href: '/audit' },
         ],
     },
 ];
 
-const CHANNEL_METRICS: Record<
-    ChannelKey,
-    { label: string; recovered: number; anomalies: number; urgent: number; path: string }
-> = {
-    all: {
-        label: 'Semua Kanal',
-        recovered: 3_676_095,
-        anomalies: 48,
-        urgent: 9,
-        path: 'M 8 24 C 36 28, 52 94, 76 92 C 100 90, 114 66, 140 66 C 166 66, 180 94, 206 92 C 232 90, 246 66, 272 66 C 298 66, 312 94, 338 92 C 364 90, 380 68, 404 68 C 428 68, 446 92, 476 86',
-    },
-    shopee: {
-        label: 'Shopee',
-        recovered: 1_942_500,
-        anomalies: 24,
-        urgent: 5,
-        path: 'M 8 34 C 42 40, 58 84, 86 82 C 114 80, 132 58, 162 60 C 192 62, 210 88, 242 84 C 274 80, 294 56, 326 60 C 358 64, 384 86, 418 76 C 446 68, 462 72, 476 68',
-    },
-    tiktok: {
-        label: 'TikTok Shop',
-        recovered: 1_128_095,
-        anomalies: 15,
-        urgent: 3,
-        path: 'M 8 52 C 42 46, 66 96, 98 88 C 130 80, 154 48, 186 58 C 218 68, 242 96, 276 86 C 310 76, 338 54, 372 62 C 406 70, 440 88, 476 74',
-    },
-    tokopedia: {
-        label: 'Tokopedia',
-        recovered: 605_500,
-        anomalies: 9,
-        urgent: 1,
-        path: 'M 8 68 C 44 64, 72 86, 108 82 C 144 78, 174 62, 210 68 C 246 74, 282 90, 318 82 C 354 74, 390 66, 428 72 C 452 76, 466 80, 476 78',
-    },
-};
-
-const HITL_QUEUE = [
+const VAULT_TYPES = [
     {
-        code: 'GATE_A',
-        title: 'Sengketa Fee & COD (48 Order · Rp 3.676.095)',
-        impact: 'Rp 3.676.095',
-        sla: 'SLA 9j lagi',
+        id: 'CSV Mutasi',
+        scope: 'Shopee, TikTok, Tokopedia',
+        note: 'Mendukung pemetaan kolom manual & contoh file siap unduh',
+        status: 'Tab 1',
     },
     {
-        code: 'GATE_B',
-        title: 'Koreksi Harga 3 SKU Margin Negatif',
-        impact: 'Rp 46.150.571',
-        sla: 'SLA 1j lagi',
+        id: 'Rekap e-Bupot',
+        scope: 'PPh 22 bulanan',
+        note: 'Mencocokkan DPP voucher toko dan pajak pesanan retur COD',
+        status: 'Tab 2',
     },
     {
-        code: 'GATE_C',
-        title: 'Kunci Pajak PMK 37/2025 (89,7% Kuota)',
-        impact: 'Rp 174.530',
-        sla: 'SLA 7j lagi',
+        id: 'Foto Packing',
+        scope: 'Admin Gudang',
+        note: 'Foto timbangan dan label resi dikunci dengan hash SHA-256',
+        status: 'Tab 4',
     },
 ] as const;
 
-const VAULT_EVIDENCE = [
-    { id: 'SHP-8841', store: 'Shopee', note: 'Foto timbangan 420g vs tagihan 1.000g', status: 'SHA-256 Valid' },
-    { id: 'TIK-3092', store: 'TikTok Shop', note: 'Bukti packing retur COD gagal kirim', status: 'Siap Banding' },
-    { id: 'TKP-1174', store: 'Tokopedia', note: 'Tangkapan layar potongan kampanye ganda', status: 'SHA-256 Valid' },
+const AGENT_TOOLS = [
+    {
+        tool: 'ingest_settlement_files()',
+        result: 'Membaca mutasi pencairan, e-Bupot, dan katalog HPP SKU',
+        state: 'Otonom',
+    },
+    {
+        tool: 'run_payout_forensics()',
+        result: 'Menandai selisih biaya admin, ongkir retur, atau paket hilang > Rp 500',
+        state: 'Otonom',
+    },
+    {
+        tool: 'audit_pmk37_tax()',
+        result: 'Menghitung akumulasi omzet gabungan terhadap batas Rp 500 juta',
+        state: 'Otonom',
+    },
+    {
+        tool: 'detect_bleeding_skus()',
+        result: 'Menghitung laba bersih tiap SKU lalu berhenti di 3 gerbang izin',
+        state: 'Menunggu izin',
+    },
 ] as const;
 
-const AGENT_STEPS = [
-    { tool: 'audit_settlement_discrepancy()', result: '48 order selisih ditemukan · Rp 3.676.095', state: 'Selesai' },
-    { tool: 'check_pmk37_threshold()', result: 'Omzet Rp 448.320.000 · 89,7% batas bebas', state: 'Selesai' },
-    { tool: 'calculate_sku_margin()', result: '3 SKU margin negatif · potensi Rp 46.150.571/bln', state: 'Jeda HITL' },
+const MARGIN_ZONES = [
+    { code: 'RUGI', name: 'Margin bersih di bawah 0%', rule: 'Masuk usulan koreksi Gate B', tone: 'text-[#7A1F1A]' },
+    { code: 'TIPIS', name: 'Margin bersih 0% sampai 8%', rule: 'Pantau promo & afiliasi', tone: 'text-[#613E0E]' },
+    { code: 'SEHAT', name: 'Margin bersih di atas 8%', rule: 'Dipertahankan tanpa diubah', tone: 'text-[#15473E]' },
 ] as const;
 
-const MARGIN_SKUS = [
-    { sku: 'KWL-HOD-BLK', name: 'Hoodie Fleece Heavyweight', margin: '-4,2%', zone: 'Kritis' },
-    { sku: 'KWL-TOT-SND', name: 'Canvas Tote Bag Sand', margin: '-1,8%', zone: 'Waspada' },
-    { sku: 'KWL-CAP-FRS', name: 'Twill Cap Forest Edition', margin: '+1,5%', zone: 'Tipis' },
-] as const;
-
-const AUDIT_RECORDS = [
-    { ref: 'AUD-2026-1201', actor: 'Owner', action: 'Impor 450 baris CSV multi-kanal', hash: '9f8e...c41b' },
-    { ref: 'AUD-2026-1202', actor: 'Agent Rust', action: 'Terbitkan Gate A, B, dan C', hash: '3d21...a87e' },
-    { ref: 'AUD-2026-1203', actor: 'Sistem', action: 'Kunci bukti timbangan Vault', hash: 'b74a...0e9d' },
+const ARCHIVE_TYPES = [
+    { ref: 'PDF Banding', actor: 'Gate A', action: 'Rincian selisih beserta lampiran hash foto bukti' },
+    { ref: 'Snapshot Harga', actor: 'Gate B', action: 'Catatan harga lama, harga baru, dan jeda COD wilayah' },
+    { ref: 'PDF & CSV Coretax', actor: 'Gate C', action: 'Surat pernyataan PPh 22 & kertas kerja siap unduh' },
 ] as const;
 
 export function HeroSandboxPreview({
@@ -132,6 +115,7 @@ export function HeroSandboxPreview({
     onEnterSandbox,
     entering,
 }: HeroSandboxPreviewProps) {
+    const { t } = useTranslation();
     const [activeTab, setActiveTab] = useState<SandboxTabKey>('dashboard');
     const [channel, setChannel] = useState<ChannelKey>('all');
     const [channelSwitching, setChannelSwitching] = useState(false);
@@ -163,7 +147,50 @@ export function HeroSandboxPreview({
         }, 280);
     };
 
-    const metric = CHANNEL_METRICS[channel];
+    const channelMap: Record<ChannelKey, { label: string; focus: string; rule: string }> = {
+        all: {
+            label: t('preview.chAllLabel'),
+            focus: t('preview.chAllFocus'),
+            rule: t('preview.chAllRule'),
+        },
+        shopee: {
+            label: 'Shopee',
+            focus: t('preview.chShopeeFocus'),
+            rule: t('preview.chShopeeRule'),
+        },
+        tiktok: {
+            label: 'TikTok Shop',
+            focus: t('preview.chTiktokFocus'),
+            rule: t('preview.chTiktokRule'),
+        },
+        tokopedia: {
+            label: 'Tokopedia',
+            focus: t('preview.chTokopediaFocus'),
+            rule: t('preview.chTokopediaRule'),
+        },
+    };
+    const channelInfo = channelMap[channel];
+
+    const gateSpecs = [
+        {
+            code: 'GATE_A',
+            title: t('landing.gateALabel'),
+            authority: t('landing.gateAAuth'),
+            output: t('preview.gateASpec'),
+        },
+        {
+            code: 'GATE_B',
+            title: t('landing.gateBLabel'),
+            authority: t('landing.gateBAuth'),
+            output: t('preview.gateBSpec'),
+        },
+        {
+            code: 'GATE_C',
+            title: t('landing.gateCLabel'),
+            authority: t('landing.gateCAuth'),
+            output: t('preview.gateCSpec'),
+        },
+    ];
 
     const renderActionLink = (href: string, label: string) => {
         if (signedIn) {
@@ -173,7 +200,11 @@ export function HeroSandboxPreview({
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-label text-[11.5px] font-semibold hover:bg-[#162E20] transition-colors whitespace-nowrap shrink-0"
                 >
                     <span>{label}</span>
-                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                    <span
+                        className="material-symbols-outlined text-[14px]"
+                        style={{ fontSize: '14px' }}
+                        aria-hidden="true"
+                    >
                         arrow_forward
                     </span>
                 </Link>
@@ -186,8 +217,8 @@ export function HeroSandboxPreview({
                 onClick={onEnterSandbox}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-label text-[11.5px] font-semibold hover:bg-[#162E20] transition-colors whitespace-nowrap shrink-0"
             >
-                <span>{entering ? 'Memuat...' : label}</span>
-                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                <span>{entering ? t('common.loading') : label}</span>
+                <span className="material-symbols-outlined text-[14px]" style={{ fontSize: '14px' }} aria-hidden="true">
                     arrow_forward
                 </span>
             </button>
@@ -200,18 +231,17 @@ export function HeroSandboxPreview({
 
     return (
         <div className="kc-tab-enter rounded-[32px] bg-[#E8DCC4] credix-shadow overflow-hidden grid grid-cols-1 md:grid-cols-12 md:h-[510px]">
-            {/* Left Sidebar matching real AppShell.tsx 1:1 — all 6 nav items clickable! */}
             <aside className="hidden md:flex md:col-span-3 bg-[#E8DCC4] p-4 flex-col justify-between gap-4">
                 <div className="flex flex-col gap-3.5">
                     <div className="px-1.5 pt-1">
-                        <KawalCairLogo variant="adaptive" />
+                        <NusawacheLogo variant="adaptive" />
                     </div>
 
-                    <nav aria-label="Navigasi pratinjau sandbox" className="flex flex-col gap-3">
+                    <nav aria-label={t('nav.mainAria')} className="flex flex-col gap-3">
                         {SIDEBAR_GROUPS.map((group) => (
-                            <div key={group.label} className="flex flex-col gap-1">
+                            <div key={group.labelKey} className="flex flex-col gap-1">
                                 <span className="px-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#355240]/80">
-                                    {group.label}
+                                    {t(group.labelKey)}
                                 </span>
                                 {group.items.map((item) => {
                                     const active = activeTab === item.key;
@@ -223,7 +253,7 @@ export function HeroSandboxPreview({
                                             onClick={() => setActiveTab(item.key)}
                                             className={
                                                 active
-                                                    ? 'w-full px-3 py-2 rounded-full bg-white text-[#1F3D2B] font-label text-[12.5px] font-semibold flex items-center justify-between gap-2 shadow-[0_2px_8px_rgba(31,61,43,0.08)] transition-all'
+                                                    ? 'w-full px-3 py-2 rounded-full bg-white text-[#1F3D2B] font-label text-[12.5px] font-semibold flex items-center justify-between gap-2 shadow-[0_2px_8px_rgba(31,61,43,0.08)] transition-[background-color,color,box-shadow] duration-200'
                                                     : 'w-full px-3 py-1.5 rounded-full text-[#355240] hover:bg-white/55 hover:text-[#1F3D2B] font-label text-[12.5px] font-medium flex items-center justify-between gap-2 transition-colors'
                                             }
                                         >
@@ -232,15 +262,16 @@ export function HeroSandboxPreview({
                                                     className={`material-symbols-outlined text-[16px] shrink-0 ${
                                                         active ? 'text-[#4A551F]' : 'text-[#355240]'
                                                     }`}
+                                                    style={{ fontSize: '16px' }}
                                                     aria-hidden="true"
                                                 >
                                                     {item.icon}
                                                 </span>
-                                                <span className="truncate">{item.label}</span>
+                                                <span className="truncate">{t(item.labelKey)}</span>
                                             </span>
                                             {item.badge && (
-                                                <span className="px-1.5 py-0.5 rounded-full bg-[#ACBD5E] text-[#1F3D2B] font-mono text-[10px] leading-none shrink-0">
-                                                    <CountUpNumber value={gatesEnforced} durationMs={750} />
+                                                <span className="font-mono text-[11px] font-semibold text-[#4A551F] leading-none shrink-0 tabular-nums">
+                                                    {gatesEnforced}
                                                 </span>
                                             )}
                                         </button>
@@ -252,30 +283,30 @@ export function HeroSandboxPreview({
                 </div>
 
                 <div className="flex flex-col gap-2">
-                    <div className="px-2.5 py-1 rounded-full bg-[#EDF1DC] border border-[#4A551F]/18 font-mono text-[10px] font-semibold text-[#4A551F] text-center truncate">
-                        {aiEngineMode === 'gemini_live' ? '● Gemini API Live' : '● Fallback Deterministik'}
-                    </div>
+                    <p className="px-1.5 font-body text-[11px] font-medium text-[#4A551F] truncate">
+                        {aiEngineMode === 'gemini_live' ? t('common.connectedGemini') : t('common.simulationMode')}
+                    </p>
                     <div className="flex items-center gap-2 px-1">
                         <span className="w-7 h-7 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-mono text-[10px] font-bold inline-flex items-center justify-center shrink-0">
-                            TF
+                            TA
                         </span>
                         <div className="min-w-0 leading-tight">
                             <p className="font-label text-[11px] font-semibold text-[#1F3D2B] truncate">
-                                Toko Fesyen N...
+                                {t('preview.storeFallback')}
                             </p>
-                            <p className="font-mono text-[10px] text-[#355240]">{storesConnected} Toko Aktif</p>
+                            <p className="font-mono text-[10px] text-[#355240]">
+                                {t('preview.supportedChannels', { count: storesConnected })}
+                            </p>
                         </div>
                     </div>
                 </div>
             </aside>
 
-            {/* Right Main Panel matching real AppShell Alabaster frame */}
             <div className="md:col-span-9 bg-[#FAF8F3] md:m-2.5 md:ml-0 md:rounded-[24px] md:border md:border-[#1F3D2B]/10 p-4 sm:p-5 flex flex-col gap-3.5 overflow-hidden">
-                {/* Mobile Tab Row (clickable on small screens too) */}
                 <div
                     className="flex md:hidden items-center gap-1.5 overflow-x-auto pb-1"
                     role="tablist"
-                    aria-label="Navigasi pratinjau mobile"
+                    aria-label={t('nav.mobileAria')}
                 >
                     {SIDEBAR_GROUPS.flatMap((g) => g.items).map((item) => {
                         const active = activeTab === item.key;
@@ -292,49 +323,50 @@ export function HeroSandboxPreview({
                                         : 'px-3 py-1.5 rounded-full bg-[#E8DCC4]/75 text-[#355240] font-label text-[11.5px] font-medium whitespace-nowrap shrink-0'
                                 }
                             >
-                                {item.label}
+                                {t(item.labelKey)}
                             </button>
                         );
                     })}
                 </div>
 
-                {/* Top Breadcrumb Bar matching Sandbox header */}
                 <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#1F3D2B]/10">
                     <span className="font-mono text-[11px] text-[#355240] truncate">
-                        Nusawache /{' '}
+                        {t('preview.badge')} /{' '}
                         <strong className="text-[#1F3D2B]">
-                            {SIDEBAR_GROUPS.flatMap((g) => g.items).find((i) => i.key === activeTab)?.label}
+                            {t(
+                                SIDEBAR_GROUPS.flatMap((g) => g.items).find((i) => i.key === activeTab)?.labelKey ??
+                                    'preview.tabDashboard',
+                            )}
                         </strong>
                     </span>
                     <div className="flex items-center gap-2 shrink-0">
-                        <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-[#E8DCC4]/70 font-mono text-[10px] font-medium text-[#1F3D2B]">
-                            {ordersAudited} order
+                        <span className="hidden sm:inline font-body text-[11px] text-[#355240]">
+                            {t('preview.realDataNote')}
                         </span>
                         {renderActionLink(
                             SIDEBAR_GROUPS.flatMap((g) => g.items).find((i) => i.key === activeTab)?.href ??
                                 '/dashboard',
-                            signedIn ? 'Buka Halaman' : 'Masuk Sandbox',
+                            signedIn ? t('common.openPage') : t('common.tryInSandbox'),
                         )}
                     </div>
                 </div>
 
-                {/* Dynamic View Content */}
                 {activeTab === 'dashboard' && (
                     <div key="tab-dashboard" className="kc-tab-enter flex-1 flex flex-col gap-3 min-h-0">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h3 className="font-display text-[17px] sm:text-[19px] font-bold text-[#1F3D2B] leading-tight">
-                                Ringkasan <span className="text-[#4A551F]">Pemulihan</span> Kas &amp; Pajak
+                                {t('preview.summaryTitle')}
                             </h3>
                             <div
                                 className="flex items-center gap-0.5 p-0.5 rounded-full bg-[#E8DCC4]/70 border border-[#1F3D2B]/12"
                                 role="group"
-                                aria-label="Filter kanal pratinjau dashboard"
+                                aria-label={t('preview.channelCoverage')}
                             >
                                 {(['all', 'shopee', 'tiktok', 'tokopedia'] as ChannelKey[]).map((ch) => {
                                     const active = channel === ch;
                                     const label =
                                         ch === 'all'
-                                            ? 'Semua'
+                                            ? t('preview.allChannels')
                                             : ch === 'tiktok'
                                               ? 'TikTok'
                                               : ch.charAt(0).toUpperCase() + ch.slice(1);
@@ -361,157 +393,131 @@ export function HeroSandboxPreview({
                             <LandingHeroBodySkeleton />
                         ) : (
                             <div className="kc-tab-enter flex-1 flex flex-col gap-3 min-h-0">
-                                {/* Exact 4 KPI Strip mirroring Sandbox Dashboard */}
                                 <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5">
                                     <div className="col-span-2 sm:col-span-5 rounded-[16px] bg-gradient-to-br from-[#13261B] via-[#1F3D2B] to-[#2B533B] text-[#FAF8F3] p-3.5 flex flex-col justify-between">
                                         <div className="flex items-center justify-between gap-2">
                                             <span className="font-mono text-[9.5px] uppercase tracking-[0.04em] text-[#ACBD5E]">
-                                                Kas Terpulihkan
+                                                {t('preview.recoveredLabel')}
                                             </span>
-                                            <span className="px-2 py-0.5 rounded-full bg-[#E8DCC4] text-[#1F3D2B] font-mono text-[9.5px] font-semibold">
-                                                Siap Klaim
+                                            <span className="font-body text-[11px] text-[#E8DCC4]">
+                                                {t('preview.fromYourCsv')}
                                             </span>
                                         </div>
-                                        <p className="font-mono text-[20px] font-bold tabular-nums mt-1.5">
-                                            <CountUpNumber value={metric.recovered} prefix="Rp " durationMs={950} />
+                                        <p className="font-mono text-[18px] font-bold mt-1.5">
+                                            {t('preview.waitingCsv')}
                                         </p>
                                         <p className="font-body text-[10.5px] text-[#E8DCC4]/88 mt-0.5">
-                                            Potensi klaim dari {metric.anomalies} order selisih
+                                            {t('preview.recoveredDesc')}
                                         </p>
                                     </div>
 
                                     <div className="col-span-1 sm:col-span-2 rounded-[16px] bg-[#E8DCC4]/65 p-3 flex flex-col justify-between">
-                                        <div className="flex items-center justify-between gap-1">
-                                            <span className="w-6 h-6 rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center shrink-0">
-                                                <span
-                                                    className="material-symbols-outlined text-[13px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    receipt_long
-                                                </span>
+                                        <span className="w-6 h-6 rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center shrink-0">
+                                            <span
+                                                className="material-symbols-outlined text-[14px]"
+                                                style={{ fontSize: '14px' }}
+                                                aria-hidden="true"
+                                            >
+                                                receipt_long
                                             </span>
-                                            <span className="tag-urgent px-1.5 py-0.5 rounded-full font-mono text-[9px] text-[#7A1F1A]">
-                                                {metric.anomalies}
-                                            </span>
-                                        </div>
+                                        </span>
                                         <div className="mt-2">
-                                            <p className="font-mono text-[9px] text-[#355240] uppercase">Tertahan</p>
-                                            <p className="font-mono text-[12px] font-bold text-[#1F3D2B] truncate">
-                                                {metric.urgent} SLA &lt;48j
+                                            <p className="font-mono text-[9px] text-[#355240] uppercase">
+                                                {t('preview.claimThreshold')}
+                                            </p>
+                                            <p className="font-mono text-[12px] font-bold text-[#1F3D2B]">
+                                                &gt; Rp 500
                                             </p>
                                         </div>
                                     </div>
 
                                     <div className="col-span-1 sm:col-span-3 rounded-[16px] bg-[#E8DCC4]/65 p-3 flex flex-col justify-between">
-                                        <div className="flex items-center justify-between gap-1">
-                                            <span className="w-6 h-6 rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center shrink-0">
-                                                <span
-                                                    className="material-symbols-outlined text-[13px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    account_balance
-                                                </span>
+                                        <span className="w-6 h-6 rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center shrink-0">
+                                            <span
+                                                className="material-symbols-outlined text-[14px]"
+                                                style={{ fontSize: '14px' }}
+                                                aria-hidden="true"
+                                            >
+                                                account_balance
                                             </span>
-                                            <span className="tag-warning px-1.5 py-0.5 rounded-full font-mono text-[9px] text-[#613E0E]">
-                                                Waspada
-                                            </span>
-                                        </div>
+                                        </span>
                                         <div className="mt-2">
-                                            <p className="font-mono text-[9px] text-[#355240] uppercase">PMK 37/2025</p>
-                                            <p className="font-mono text-[15px] font-bold text-[#1F3D2B] tabular-nums">
-                                                <CountUpNumber value={89.7} decimals={1} suffix="%" durationMs={1000} />
+                                            <p className="font-mono text-[9px] text-[#355240] uppercase">
+                                                {t('preview.taxRule')}
+                                            </p>
+                                            <p className="font-mono text-[13.5px] font-bold text-[#1F3D2B]">
+                                                {t('preview.taxCapValue')}
                                             </p>
                                         </div>
                                     </div>
 
                                     <div className="col-span-2 sm:col-span-2 rounded-[16px] bg-[#E8DCC4]/65 p-3 flex flex-col justify-between">
-                                        <div className="flex items-center justify-between gap-1">
-                                            <span className="w-6 h-6 rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center shrink-0">
-                                                <span
-                                                    className="material-symbols-outlined text-[13px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    trending_down
-                                                </span>
+                                        <span className="w-6 h-6 rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center shrink-0">
+                                            <span
+                                                className="material-symbols-outlined text-[14px]"
+                                                style={{ fontSize: '14px' }}
+                                                aria-hidden="true"
+                                            >
+                                                trending_down
                                             </span>
-                                            <span className="tag-urgent px-1.5 py-0.5 rounded-full font-mono text-[9px] text-[#7A1F1A]">
-                                                Kritis
-                                            </span>
-                                        </div>
+                                        </span>
                                         <div className="mt-2">
-                                            <p className="font-mono text-[9px] text-[#355240] uppercase">SKU Rugi</p>
-                                            <p className="font-mono text-[14px] font-bold text-[#1F3D2B]">3 SKU</p>
+                                            <p className="font-mono text-[9px] text-[#355240] uppercase">
+                                                {t('preview.lossSku')}
+                                            </p>
+                                            <p className="font-mono text-[12.5px] font-bold text-[#1F3D2B]">
+                                                Margin &lt; 0%
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* Lower Grid: Chart + Compact Antrean HITL Aktif mirroring Sandbox */}
                                 <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2.5 min-h-0">
-                                    <div className="sm:col-span-8 rounded-[18px] bg-white border border-[#1F3D2B]/10 p-3.5 flex flex-col justify-between min-h-[175px]">
+                                    <div className="sm:col-span-8 rounded-[18px] bg-white border border-[#1F3D2B]/10 p-4 flex flex-col justify-between min-h-[175px]">
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="font-label text-[11.5px] font-semibold text-[#1F3D2B]">
-                                                Tren Pencairan Bersih Harian (14 Hari)
+                                            <span className="font-label text-[12px] font-semibold text-[#1F3D2B]">
+                                                {t('preview.channelCoverage')}: {channelInfo.label}
                                             </span>
-                                            <span className="font-mono text-[10px] text-[#355240]">{metric.label}</span>
+                                            <span className="font-mono text-[10px] text-[#355240]">
+                                                {t('preview.sandboxExamples', { count: ordersAudited })}
+                                            </span>
                                         </div>
-                                        <svg
-                                            viewBox="0 0 484 112"
-                                            className="w-full h-[126px]"
-                                            role="img"
-                                            aria-label={`Grafik tren pencairan ${metric.label}`}
-                                        >
-                                            <defs>
-                                                <linearGradient id="kc-hero-sandbox-grad" x1="0" y1="0" x2="0" y2="1">
-                                                    <stop offset="0%" stopColor="#ACBD5E" stopOpacity="0.32" />
-                                                    <stop offset="100%" stopColor="#ACBD5E" stopOpacity="0.02" />
-                                                </linearGradient>
-                                            </defs>
-                                            <path
-                                                d={`${metric.path} L 476 108 L 8 108 Z`}
-                                                fill="url(#kc-hero-sandbox-grad)"
-                                            />
-                                            <path
-                                                d={metric.path}
-                                                fill="none"
-                                                stroke="#6D7C30"
-                                                strokeWidth="2.5"
-                                                strokeLinecap="round"
-                                            />
-                                        </svg>
-                                        <div className="flex items-center justify-between font-mono text-[9.5px] text-[#355240]">
-                                            <span>H-13</span>
-                                            <span>H-7</span>
-                                            <span>Hari Ini</span>
+                                        <div className="my-2 flex flex-col gap-2">
+                                            <p className="font-display text-[15px] font-medium text-[#1F3D2B]">
+                                                {channelInfo.focus}
+                                            </p>
+                                            <p className="font-body text-[12.5px] text-[#355240]">{channelInfo.rule}</p>
+                                        </div>
+                                        <div className="pt-2.5 border-t border-[#1F3D2B]/10 flex flex-wrap items-center justify-between gap-2 font-body text-[11.5px] text-[#355240]">
+                                            <span>{t('preview.chartNote')}</span>
+                                            <span className="font-semibold text-[#4A551F]">
+                                                {t('preview.alertMarks')}
+                                            </span>
                                         </div>
                                     </div>
 
                                     <div className="sm:col-span-4 rounded-[18px] bg-[#E8DCC4]/65 p-3 flex flex-col justify-between gap-2">
                                         <div className="flex items-center justify-between">
                                             <span className="font-label text-[11.5px] font-semibold text-[#1F3D2B]">
-                                                Antrean HITL
+                                                {t('preview.hitlQueue')}
                                             </span>
                                             <span className="font-mono text-[10px] font-semibold text-[#4A551F]">
-                                                {gatesEnforced} Gerbang
+                                                {t('preview.gatesCount', { count: gatesEnforced })}
                                             </span>
                                         </div>
                                         <div className="flex flex-col gap-1.5">
-                                            {HITL_QUEUE.map((gate) => (
+                                            {gateSpecs.map((gate) => (
                                                 <button
                                                     key={gate.code}
                                                     type="button"
                                                     onClick={() => setActiveTab('approvals')}
-                                                    className="w-full text-left rounded-[10px] bg-white/92 hover:bg-white border border-[#1F3D2B]/10 px-2.5 py-1.5 transition-colors"
+                                                    className="w-full text-start rounded-[10px] bg-white/92 hover:bg-white border border-[#1F3D2B]/10 px-2.5 py-2 transition-colors"
                                                 >
-                                                    <div className="flex items-center justify-between gap-1">
-                                                        <span className="font-mono text-[9.5px] font-bold text-[#4A551F]">
-                                                            {gate.code}
-                                                        </span>
-                                                        <span className="font-mono text-[9px] text-[#355240]">
-                                                            {gate.sla}
-                                                        </span>
-                                                    </div>
-                                                    <p className="font-mono text-[10.5px] font-semibold text-[#1F3D2B] truncate mt-0.5">
-                                                        {gate.impact}
+                                                    <span className="font-mono text-[9.5px] font-bold text-[#4A551F]">
+                                                        {gate.code}
+                                                    </span>
+                                                    <p className="font-body text-[10.5px] font-medium text-[#1F3D2B] truncate mt-0.5">
+                                                        {gate.output}
                                                     </p>
                                                 </button>
                                             ))}
@@ -527,25 +533,23 @@ export function HeroSandboxPreview({
                     <div key="tab-ingest" className="kc-tab-enter flex-1 flex flex-col gap-3">
                         <div>
                             <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
-                                Impor CSV &amp; <span className="text-[#4A551F]">Evidence Vault</span>
+                                {t('preview.ingestTitle')}
                             </h3>
-                            <p className="font-body text-[12px] text-[#355240]">
-                                Lampiran foto timbangan &amp; label resi terverifikasi hash SHA-256.
-                            </p>
+                            <p className="font-body text-[12px] text-[#355240]">{t('preview.ingestSub')}</p>
                         </div>
                         <div className="flex flex-col gap-2.5">
-                            {VAULT_EVIDENCE.map((item) => (
+                            {VAULT_TYPES.map((item) => (
                                 <div
                                     key={item.id}
                                     className="rounded-[14px] bg-[#E8DCC4]/55 border border-[#1F3D2B]/10 p-3.5 flex items-center justify-between gap-3"
                                 >
                                     <div className="min-w-0">
                                         <p className="font-mono text-[11px] font-bold text-[#4A551F]">
-                                            {item.id} · {item.store}
+                                            {item.id} · {item.scope}
                                         </p>
-                                        <p className="font-body text-[12.5px] text-[#1F3D2B] truncate">{item.note}</p>
+                                        <p className="font-body text-[12.5px] text-[#1F3D2B]">{item.note}</p>
                                     </div>
-                                    <span className="tag-healthy px-2.5 py-0.5 rounded-full font-mono text-[10px] text-[#15473E] shrink-0">
+                                    <span className="font-mono text-[11px] font-semibold text-[#15473E] shrink-0">
                                         {item.status}
                                     </span>
                                 </div>
@@ -558,27 +562,29 @@ export function HeroSandboxPreview({
                     <div key="tab-agent" className="kc-tab-enter flex-1 flex flex-col gap-3">
                         <div>
                             <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
-                                Agentic <span className="text-[#4A551F]">Command Center</span>
+                                {t('preview.agentTitle')}
                             </h3>
-                            <p className="font-body text-[12px] text-[#355240]">
-                                Orkestrasi 6 tool Rust deterministik dengan jejak SSE langsung.
-                            </p>
+                            <p className="font-body text-[12px] text-[#355240]">{t('preview.agentSub')}</p>
                         </div>
-                        <div className="flex flex-col gap-2.5">
-                            {AGENT_STEPS.map((step) => (
+                        <div className="flex flex-col gap-2">
+                            {AGENT_TOOLS.map((step) => (
                                 <div
                                     key={step.tool}
-                                    className="rounded-[14px] bg-[#1F3D2B] text-[#FAF8F3] p-3.5 flex items-center justify-between gap-3"
+                                    className="rounded-[14px] bg-[#1F3D2B] text-[#FAF8F3] px-3.5 py-2.5 flex items-center justify-between gap-3"
                                 >
                                     <div className="min-w-0">
-                                        <p className="font-mono text-[11.5px] font-bold text-[#ACBD5E] truncate">
+                                        <p className="font-mono text-[11px] font-bold text-[#ACBD5E] truncate">
                                             {step.tool}
                                         </p>
-                                        <p className="font-body text-[12px] text-[#E8DCC4]/90 truncate mt-0.5">
+                                        <p className="font-body text-[11.5px] text-[#E8DCC4]/90 truncate mt-0.5">
                                             {step.result}
                                         </p>
                                     </div>
-                                    <span className="px-2.5 py-0.5 rounded-full bg-white/12 font-mono text-[10px] text-[#FAF8F3] shrink-0">
+                                    <span
+                                        className={`font-body text-[11px] font-medium shrink-0 ${
+                                            step.state === 'Otonom' ? 'text-[#ACBD5E]' : 'text-[#E8DCC4]'
+                                        }`}
+                                    >
                                         {step.state}
                                     </span>
                                 </div>
@@ -591,28 +597,26 @@ export function HeroSandboxPreview({
                     <div key="tab-approvals" className="kc-tab-enter flex-1 flex flex-col gap-3">
                         <div>
                             <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
-                                Approval Inbox · <span className="text-[#4A551F]">{gatesEnforced} Gerbang HITL</span>
+                                {t('preview.approvalsTitle')}
                             </h3>
-                            <p className="font-body text-[12px] text-[#355240]">
-                                Seluruh aksi berisiko menunggu otorisasi manusia (RBAC 403 &amp; Idempoten 409).
-                            </p>
+                            <p className="font-body text-[12px] text-[#355240]">{t('preview.approvalsSub')}</p>
                         </div>
                         <div className="flex flex-col gap-2.5">
-                            {HITL_QUEUE.map((gate) => (
+                            {gateSpecs.map((gate) => (
                                 <div
                                     key={gate.code}
                                     className="rounded-[14px] bg-white border border-[#1F3D2B]/14 p-3.5 flex items-center justify-between gap-3"
                                 >
                                     <div className="min-w-0">
                                         <span className="font-mono text-[10.5px] font-bold text-[#4A551F]">
-                                            {gate.code} · {gate.sla}
+                                            {gate.code} · {gate.authority}
                                         </span>
                                         <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B] truncate">
                                             {gate.title}
                                         </p>
                                     </div>
-                                    <span className="font-mono text-[12px] font-bold text-[#1F3D2B] shrink-0">
-                                        {gate.impact}
+                                    <span className="font-body text-[11.5px] font-medium text-[#355240] shrink-0">
+                                        {gate.output}
                                     </span>
                                 </div>
                             ))}
@@ -624,32 +628,23 @@ export function HeroSandboxPreview({
                     <div key="tab-analytics" className="kc-tab-enter flex-1 flex flex-col gap-3">
                         <div>
                             <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
-                                Margin &amp; <span className="text-[#4A551F]">COD Lab</span>
+                                {t('preview.analyticsTitle')}
                             </h3>
-                            <p className="font-body text-[12px] text-[#355240]">
-                                Deteksi 3 SKU margin negatif &amp; simulasi koreksi harga sebelum Gate B.
-                            </p>
+                            <p className="font-body text-[12px] text-[#355240]">{t('preview.analyticsSub')}</p>
                         </div>
                         <div className="flex flex-col gap-2.5">
-                            {MARGIN_SKUS.map((item) => (
+                            {MARGIN_ZONES.map((item) => (
                                 <div
-                                    key={item.sku}
+                                    key={item.code}
                                     className="rounded-[14px] bg-[#E8DCC4]/55 border border-[#1F3D2B]/10 p-3.5 flex items-center justify-between gap-3"
                                 >
                                     <div className="min-w-0">
-                                        <p className="font-mono text-[10.5px] text-[#355240]">{item.sku}</p>
-                                        <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B] truncate">
+                                        <p className={`font-mono text-[10.5px] font-bold ${item.tone}`}>{item.code}</p>
+                                        <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B]">
                                             {item.name}
                                         </p>
                                     </div>
-                                    <div className="flex items-center gap-2 shrink-0">
-                                        <span className="font-mono text-[12.5px] font-bold text-[#1F3D2B]">
-                                            {item.margin}
-                                        </span>
-                                        <span className="tag-urgent px-2 py-0.5 rounded-full font-mono text-[10px] text-[#7A1F1A]">
-                                            {item.zone}
-                                        </span>
-                                    </div>
+                                    <span className="font-body text-[11.5px] text-[#355240] shrink-0">{item.rule}</span>
                                 </div>
                             ))}
                         </div>
@@ -660,14 +655,12 @@ export function HeroSandboxPreview({
                     <div key="tab-audit" className="kc-tab-enter flex-1 flex flex-col gap-3">
                         <div>
                             <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
-                                Audit Trail &amp; <span className="text-[#4A551F]">Arsip SHA-256</span>
+                                {t('preview.auditTitle')}
                             </h3>
-                            <p className="font-body text-[12px] text-[#355240]">
-                                Catatan append-only dan unduhan PDF Banding / CSV Coretax DJP.
-                            </p>
+                            <p className="font-body text-[12px] text-[#355240]">{t('preview.auditSub')}</p>
                         </div>
                         <div className="flex flex-col gap-2.5">
-                            {AUDIT_RECORDS.map((row) => (
+                            {ARCHIVE_TYPES.map((row) => (
                                 <div
                                     key={row.ref}
                                     className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex items-center justify-between gap-3"
@@ -676,11 +669,9 @@ export function HeroSandboxPreview({
                                         <p className="font-mono text-[10.5px] font-bold text-[#4A551F]">
                                             {row.ref} · {row.actor}
                                         </p>
-                                        <p className="font-body text-[12.5px] text-[#1F3D2B] truncate">{row.action}</p>
+                                        <p className="font-body text-[12.5px] text-[#1F3D2B]">{row.action}</p>
                                     </div>
-                                    <span className="font-mono text-[10.5px] text-[#355240] bg-[#E8DCC4]/60 px-2 py-0.5 rounded-full shrink-0">
-                                        {row.hash}
-                                    </span>
+                                    <span className="font-mono text-[10px] text-[#355240] shrink-0">SHA-256</span>
                                 </div>
                             ))}
                         </div>

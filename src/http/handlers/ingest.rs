@@ -1,25 +1,54 @@
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use laravel::auth::Authenticated;
 use laravel::http::{File, UploadedFile};
 use laravel::inertia::{self, Page, props};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str;
 use laravel::time::ToSpan;
 use serde_json::json;
 
-use crate::models::{EvidenceItem, SettlementRow, Store, User};
+use crate::config::services::NusawacheIntegrations;
+use crate::models::{CodReturnInspection, EvidenceItem, SettlementRow, SkuCost, Store, TaxBupotRow, User};
 use crate::services::audit;
+use crate::services::connectors;
 use crate::services::crypto::{sha256_hex, short_hash};
-use crate::services::csv_parser::parse_settlement_csv;
+use crate::services::csv_parser::{
+    build_sample_bupot_csv, build_sample_settlement_csv, parse_bupot_csv, parse_settlement_csv_with_overrides,
+};
+use crate::services::forensics::expected_pph22_idr;
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct UploadCsvInput {
     pub platform: Option<String>,
+    pub column_map_json: Option<String>,
     #[validate(required, extensions("csv"), max_kilobytes(10240))]
     pub file: UploadedFile,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UploadBupotInput {
+    pub platform: Option<String>,
+    #[validate(required, extensions("csv"), max_kilobytes(10240))]
+    pub file: UploadedFile,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpsertSkuInput {
+    #[validate(required, max_length(80))]
+    pub sku_code: String,
+    #[validate(required, max_length(160))]
+    pub sku_name: String,
+    pub category: Option<String>,
+    pub current_price_idr: i64,
+    pub hpp_idr: i64,
+    pub packaging_cost_idr: i64,
+    pub target_margin_pct: f64,
 }
 
 #[laravel::input]
@@ -38,19 +67,20 @@ pub struct UploadEvidenceInput {
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let owner_id = user.owner_id();
     let total_orders = SettlementRow::query()
-        .filter(SettlementRow::user_id.eq(user.id))
+        .filter(SettlementRow::user_id.eq(owner_id))
         .count()
         .await?;
     let evidences = EvidenceItem::query()
-        .filter(EvidenceItem::user_id.eq(user.id))
+        .filter(EvidenceItem::user_id.eq(owner_id))
         .order_by(EvidenceItem::id.desc())
         .get()
         .await?;
-    let stores = Store::query().filter(Store::user_id.eq(user.id)).get().await?;
+    let stores = Store::query().filter(Store::user_id.eq(owner_id)).get().await?;
 
     let latest_row = SettlementRow::query()
-        .filter(SettlementRow::user_id.eq(user.id))
+        .filter(SettlementRow::user_id.eq(owner_id))
         .order_by(SettlementRow::id.desc())
         .first()
         .await?;
@@ -83,21 +113,159 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .map(short_hash)
         .unwrap_or_else(|| "Belum ada".into());
 
+    let can_view_fin = user.can_view_financials();
+
+    let inspections = CodReturnInspection::query()
+        .filter(CodReturnInspection::user_id.eq(owner_id))
+        .order_by(CodReturnInspection::id.desc())
+        .limit(40)
+        .get()
+        .await?;
+    let inspected_codes: HashSet<String> = inspections
+        .iter()
+        .map(|r| r.order_code.trim_start_matches('#').to_uppercase())
+        .collect();
+
+    let return_inspections: Vec<_> = inspections
+        .into_iter()
+        .map(|r| {
+            json!({
+                "id": r.id,
+                "orderCode": r.order_code,
+                "platform": r.platform,
+                "skuCode": r.sku_code,
+                "awbNumber": r.awb_number,
+                "physicalCondition": r.physical_condition,
+                "weightGrams": r.weight_grams,
+                "claimAmountIdr": can_view_fin.then_some(r.claim_amount_idr),
+                "notes": r.notes,
+                "inspectedBy": r.inspected_by,
+                "reviewStatus": r.review_status,
+                "reviewNote": r.review_note,
+                "evidenceUrl": r.evidence_item_id.map(|eid| format!("/ingest/evidence/{eid}/file")),
+            })
+        })
+        .collect();
+
+    let candidate_returns = SettlementRow::query()
+        .filter(
+            SettlementRow::user_id.eq(owner_id)
+                & (SettlementRow::order_status.eq("returned_cod") | SettlementRow::order_status.eq("lost_parcel")),
+        )
+        .order_by(SettlementRow::id.desc())
+        .limit(50)
+        .get()
+        .await?;
+
+    let uninspected_returns: Vec<_> = candidate_returns
+        .into_iter()
+        .filter(|r| !inspected_codes.contains(&r.order_code.trim_start_matches('#').to_uppercase()))
+        .take(25)
+        .map(|r| {
+            let est_claim = (r.gross_amount_idr - r.seller_voucher_idr - r.admin_fee_idr + r.cod_return_fee_idr).max(0);
+            json!({
+                "orderCode": r.order_code,
+                "platform": r.platform,
+                "skuCode": r.sku_code,
+                "quantity": r.quantity,
+                "orderStatus": r.order_status,
+                "shippingRegion": r.shipping_region,
+                "periodMonth": r.period_month,
+                "estimatedClaimIdr": can_view_fin.then_some(est_claim),
+            })
+        })
+        .collect();
+
+    let sku_props = if can_view_fin {
+        let skus = SkuCost::query()
+            .filter(SkuCost::user_id.eq(owner_id))
+            .order_by(SkuCost::sku_code.asc())
+            .get()
+            .await?;
+        skus.into_iter()
+            .map(|s| {
+                json!({
+                    "id": s.id,
+                    "skuCode": s.sku_code,
+                    "skuName": s.sku_name,
+                    "category": s.category,
+                    "currentPriceIdr": s.current_price_idr,
+                    "hppIdr": s.hpp_idr,
+                    "packagingCostIdr": s.packaging_cost_idr,
+                    "targetMarginPct": (f64::from(s.target_margin_bps) / 100.0),
+                })
+            })
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+
+    let (bupot_count, bupot_props) = if can_view_fin {
+        let total = TaxBupotRow::query()
+            .filter(TaxBupotRow::user_id.eq(owner_id))
+            .count()
+            .await?;
+        let rows = TaxBupotRow::query()
+            .filter(TaxBupotRow::user_id.eq(owner_id))
+            .order_by(TaxBupotRow::id.desc())
+            .limit(20)
+            .get()
+            .await?;
+        let items = rows
+            .into_iter()
+            .map(|b| {
+                json!({
+                    "id": b.id,
+                    "bupotNumber": b.bupot_number,
+                    "platform": b.platform,
+                    "periodMonth": b.period_month,
+                    "orderCode": b.order_code,
+                    "reportedDppIdr": b.reported_dpp_idr,
+                    "validDppIdr": b.valid_dpp_idr,
+                    "pph22ReportedIdr": b.pph22_reported_idr,
+                    "pph22DiffIdr": b.pph22_diff_idr,
+                    "issueNote": b.issue_note.unwrap_or_else(|| "Sesuai".into()),
+                })
+            })
+            .collect::<Vec<_>>();
+        (total, items)
+    } else {
+        (0, Vec::new())
+    };
+
     let mappings = json!([
         { "source": "Order SN / Order ID / Invoice", "target": "order_code", "accuracy": "100%" },
         { "source": "Total Settlement (IDR) / Dana Cair", "target": "actual_payout_idr", "accuracy": "100%" },
         { "source": "Service & Admin Fee / Komisi", "target": "admin_fee_idr", "accuracy": "99,8%" },
         { "source": "Seller Discount / Voucher Toko", "target": "seller_voucher_idr", "accuracy": "99,6%" },
+        { "source": "Ongkir Retur / Return Shipping Fee", "target": "cod_return_fee_idr", "accuracy": "100%" },
+        { "source": "PPh 22 / Pajak Dipotong", "target": "pph22_withheld_idr", "accuracy": "100%" },
     ]);
+
+    let app_cfg = laravel::config();
+    let cfg = app_cfg.section::<NusawacheIntegrations>();
+    let connector_list = if can_view_fin {
+        connectors::connector_statuses(cfg)
+    } else {
+        Vec::new()
+    };
 
     Ok(inertia::render(
         "Ingest/Index",
         props! {
-            totalOrders => total_orders,
+            totalOrders => if can_view_fin { total_orders } else { 0 },
             storeCount => stores.len(),
             latestBatchHash => latest_hash,
             schemaMappings => mappings,
             evidenceItems => evidence_props,
+            returnInspections => return_inspections,
+            uninspectedReturns => uninspected_returns,
+            skus => sku_props,
+            bupotCount => bupot_count,
+            bupotRows => bupot_props,
+            connectors => connector_list,
+            userRole => user.role.clone(),
+            canViewFinancials => can_view_fin,
             canIngestCsv => user.can_ingest_csv(),
             canUploadEvidence => user.can_upload_evidence(),
         },
@@ -115,10 +283,16 @@ pub async fn store_csv(
         ));
     }
 
+    let owner_id = user.owner_id();
     let bytes = input.file.bytes().await?;
     let batch_hash = sha256_hex(&bytes);
     let raw_text = String::from_utf8_lossy(&bytes);
-    let parsed = parse_settlement_csv(&raw_text, input.platform.as_deref());
+    let custom_map: Option<HashMap<String, String>> = input
+        .column_map_json
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .and_then(|s| serde_json::from_str(s).ok());
+    let parsed = parse_settlement_csv_with_overrides(&raw_text, input.platform.as_deref(), custom_map.as_ref());
 
     if parsed.rows.is_empty() {
         return Err(laravel::abort_with(
@@ -132,17 +306,17 @@ pub async fn store_csv(
     }
 
     let store = match Store::query()
-        .filter(Store::user_id.eq(user.id) & Store::platform.eq(parsed.detected_platform.clone()))
+        .filter(Store::user_id.eq(owner_id) & Store::platform.eq(parsed.detected_platform.clone()))
         .first()
         .await?
     {
         Some(existing) => existing,
         None => {
             create!(Store {
-                user_id: user.id,
+                user_id: owner_id,
                 name: format!("{} · {}", user.entity_name, parsed.detected_platform.to_uppercase()),
                 platform: &parsed.detected_platform,
-                shop_code: format!("{}-{}", parsed.detected_platform.to_uppercase(), user.id),
+                shop_code: format!("{}-{}", parsed.detected_platform.to_uppercase(), owner_id),
                 contract_fee_bps: 600,
                 active: true,
             })
@@ -164,7 +338,7 @@ pub async fn store_csv(
             continue;
         }
         create!(SettlementRow {
-            user_id: user.id,
+            user_id: owner_id,
             store_id: store.id,
             platform: &row.platform,
             order_code: &row.order_code,
@@ -193,15 +367,48 @@ pub async fn store_csv(
         })
         .await?;
         inserted += 1;
+
+        if row.pph22_withheld_idr > 0 {
+            let is_return_or_cancel = matches!(row.order_status.as_str(), "returned_cod" | "canceled");
+            let valid_dpp = if is_return_or_cancel {
+                0
+            } else {
+                (row.gross_amount_idr - row.seller_voucher_idr).max(0)
+            };
+            let expected_pph = expected_pph22_idr(valid_dpp, &row.order_status, &user);
+            let diff = (row.pph22_withheld_idr - expected_pph).max(0);
+            let note = if is_return_or_cancel {
+                Some("Potongan PPh 22 pesanan retur atau batal belum dikembalikan".to_string())
+            } else if row.seller_voucher_idr > 0 && diff > 0 {
+                Some("Voucher toko ikut dihitung ke dasar pajak PPh 22 0,5%".to_string())
+            } else {
+                Some("Sesuai".to_string())
+            };
+            let _ = create!(TaxBupotRow {
+                user_id: owner_id,
+                store_id: store.id,
+                platform: &row.platform,
+                period_month: &row.period_month,
+                bupot_number: format!("BP22-CSV-{}-{}", store.id, inserted),
+                order_code: &row.order_code,
+                reported_dpp_idr: row.gross_amount_idr,
+                valid_dpp_idr: valid_dpp,
+                pph22_reported_idr: row.pph22_withheld_idr,
+                pph22_expected_idr: expected_pph,
+                pph22_diff_idr: diff,
+                issue_note: note,
+            })
+            .await;
+        }
     }
 
     audit::record(
-        user.id,
+        owner_id,
         "HUMAN",
         &user.name,
         "ingest",
         &format!(
-            "INGEST_CSV · {inserted} order baru dari {} ({duplicates} duplikat dilewati)",
+            "Impor CSV {}: {inserted} pesanan baru disimpan ({duplicates} duplikat dilewati)",
             input.file.client_name()
         ),
         &parsed.detected_platform,
@@ -212,18 +419,237 @@ pub async fn store_csv(
             "duplicates": duplicates,
             "skipped": parsed.skipped_rows,
         }),
-        "Siap Audit",
+        "Siap diaudit",
     )
     .await?;
 
     inertia::flash(
         "toast",
         format!(
-            "CSV {} berhasil diproses: {inserted} baris baru disimpan ({duplicates} duplikat dilewati).",
+            "File CSV {} selesai dibaca: {inserted} pesanan baru disimpan, {duplicates} duplikat dilewati, {} baris tidak lengkap.",
+            input.file.client_name(),
+            parsed.skipped_rows
+        ),
+    )?;
+    Ok(Redirect::back())
+}
+
+pub async fn store_bupot(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<UploadBupotInput>,
+) -> laravel::Result<Redirect> {
+    if !user.can_ingest_csv() {
+        return Err(laravel::abort_with(
+            403,
+            "Hanya Pemilik Toko atau Admin Keuangan yang dapat mengunggah rekap e-Bupot PPh 22.",
+        ));
+    }
+
+    let owner_id = user.owner_id();
+    let bytes = input.file.bytes().await?;
+    let batch_hash = sha256_hex(&bytes);
+    let raw_text = String::from_utf8_lossy(&bytes);
+    let parsed = parse_bupot_csv(&raw_text, input.platform.as_deref());
+
+    if parsed.rows.is_empty() {
+        return Err(laravel::abort_with(
+            422,
+            parsed
+                .errors
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "Tidak ada baris bukti potong valid pada file CSV e-Bupot.".into()),
+        ));
+    }
+
+    let store = match Store::query()
+        .filter(Store::user_id.eq(owner_id) & Store::platform.eq(parsed.detected_platform.clone()))
+        .first()
+        .await?
+    {
+        Some(existing) => existing,
+        None => {
+            create!(Store {
+                user_id: owner_id,
+                name: format!("{} · {}", user.entity_name, parsed.detected_platform.to_uppercase()),
+                platform: &parsed.detected_platform,
+                shop_code: format!("{}-{}", parsed.detected_platform.to_uppercase(), owner_id),
+                contract_fee_bps: 600,
+                active: true,
+            })
+            .await?
+        }
+    };
+
+    let mut inserted = 0usize;
+    let mut duplicates = 0usize;
+
+    for row in &parsed.rows {
+        let exists = TaxBupotRow::query()
+            .filter(
+                TaxBupotRow::user_id.eq(owner_id)
+                    & TaxBupotRow::bupot_number.eq(row.bupot_number.clone())
+                    & TaxBupotRow::order_code.eq(row.order_code.clone()),
+            )
+            .first()
+            .await?;
+        if exists.is_some() {
+            duplicates += 1;
+            continue;
+        }
+
+        let expected = if row.valid_dpp_idr == 0 {
+            0
+        } else {
+            expected_pph22_idr(row.valid_dpp_idr, "completed", &user)
+        };
+        let diff = (row.pph22_reported_idr - expected).max(0);
+        let note = row.issue_note.clone().or_else(|| {
+            if row.valid_dpp_idr == 0 && row.pph22_reported_idr > 0 {
+                Some("Potongan PPh 22 pesanan retur atau batal belum dikembalikan".into())
+            } else if diff > 0 {
+                Some("Selisih dasar pajak e-Bupot terhadap aturan PMK 37/2025".into())
+            } else {
+                Some("Sesuai".into())
+            }
+        });
+
+        create!(TaxBupotRow {
+            user_id: owner_id,
+            store_id: store.id,
+            platform: &row.platform,
+            period_month: &row.period_month,
+            bupot_number: &row.bupot_number,
+            order_code: &row.order_code,
+            reported_dpp_idr: row.reported_dpp_idr,
+            valid_dpp_idr: row.valid_dpp_idr,
+            pph22_reported_idr: row.pph22_reported_idr,
+            pph22_expected_idr: expected,
+            pph22_diff_idr: diff,
+            issue_note: note,
+        })
+        .await?;
+        inserted += 1;
+    }
+
+    audit::record(
+        owner_id,
+        "HUMAN",
+        &user.name,
+        "tax",
+        &format!(
+            "Impor e-Bupot {}: {inserted} baris bukti potong disimpan ({duplicates} duplikat dilewati)",
+            input.file.client_name()
+        ),
+        &parsed.detected_platform,
+        &json!({
+            "file_name": input.file.client_name(),
+            "batch_hash": batch_hash,
+            "inserted": inserted,
+            "duplicates": duplicates,
+        }),
+        "Siap rekonsiliasi",
+    )
+    .await?;
+
+    inertia::flash(
+        "toast",
+        format!(
+            "Rekap e-Bupot {} berhasil dimuat: {inserted} baris baru disimpan ({duplicates} duplikat dilewati).",
             input.file.client_name()
         ),
     )?;
     Ok(Redirect::back())
+}
+
+pub async fn store_sku(
+    Authenticated(user): Authenticated<User>,
+    Valid(input): Valid<UpsertSkuInput>,
+) -> laravel::Result<Redirect> {
+    if !user.can_ingest_csv() {
+        return Err(laravel::abort_with(
+            403,
+            "Hanya Pemilik Toko atau Admin Keuangan yang dapat mengubah data master HPP SKU.",
+        ));
+    }
+
+    let owner_id = user.owner_id();
+    let code = input.sku_code.trim().to_string();
+    let name = input.sku_name.trim().to_string();
+    let cat = input
+        .category
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Katalog Utama")
+        .to_string();
+    let price = input.current_price_idr.max(1_000);
+    let hpp = input.hpp_idr.max(0);
+    let pkg = input.packaging_cost_idr.max(0);
+    let target_bps = ((input.target_margin_pct.clamp(1.0, 60.0)) * 100.0).round() as i32;
+
+    if let Some(mut existing) = SkuCost::query()
+        .filter(SkuCost::user_id.eq(owner_id) & SkuCost::sku_code.eq(code.clone()))
+        .first()
+        .await?
+    {
+        update!(existing {
+            sku_name: name.clone(),
+            category: cat,
+            current_price_idr: price,
+            hpp_idr: hpp,
+            packaging_cost_idr: pkg,
+            target_margin_bps: target_bps,
+        })
+        .await?;
+    } else {
+        create!(SkuCost {
+            user_id: owner_id,
+            sku_code: &code,
+            sku_name: &name,
+            category: &cat,
+            current_price_idr: price,
+            hpp_idr: hpp,
+            packaging_cost_idr: pkg,
+            target_margin_bps: target_bps,
+            cod_paused_regions_json: "[]",
+        })
+        .await?;
+    }
+
+    audit::record(
+        owner_id,
+        "HUMAN",
+        &user.name,
+        "pricing",
+        &format!("Simpan master HPP SKU {code} (HPP Rp {hpp}, harga jual Rp {price})"),
+        &code,
+        &json!({ "sku_code": code, "price_idr": price, "hpp_idr": hpp, "packaging_idr": pkg, "target_bps": target_bps }),
+        "Tersimpan",
+    )
+    .await?;
+
+    inertia::flash("toast", format!("Data master HPP untuk SKU {code} berhasil disimpan."))?;
+    Ok(Redirect::back())
+}
+
+pub async fn download_sample(
+    Authenticated(_user): Authenticated<User>,
+    Params(kind): Params<String>,
+) -> laravel::Result<File> {
+    let dir = PathBuf::from("storage/app/nusawache/samples");
+    let _ = tokio::fs::create_dir_all(&dir).await;
+
+    let (file_name, content) = if kind == "bupot" {
+        ("Contoh_Rekap_eBupot_PMK37_Nusawache.csv", build_sample_bupot_csv())
+    } else {
+        ("Contoh_Mutasi_Settlement_Nusawache.csv", build_sample_settlement_csv())
+    };
+
+    let rel_path = format!("storage/app/nusawache/samples/{file_name}");
+    tokio::fs::write(&rel_path, content.as_bytes()).await?;
+
+    Ok(File::download(&rel_path).name(file_name))
 }
 
 pub async fn store_evidence(
@@ -237,6 +663,7 @@ pub async fn store_evidence(
         ));
     }
 
+    let owner_id = user.owner_id();
     let bytes = input.image.bytes().await?;
     let digest = sha256_hex(&bytes);
     let ext = input.image.extension().unwrap_or("bin").to_string();
@@ -246,14 +673,14 @@ pub async fn store_evidence(
         .unwrap_or("application/octet-stream")
         .to_string();
 
-    let dir = PathBuf::from("storage/app/kawalcair/evidence");
+    let dir = PathBuf::from("storage/app/nusawache/evidence");
     let _ = tokio::fs::create_dir_all(&dir).await;
     let file_name = format!("{}.{}", str::uuid7(), ext);
-    let rel_path = format!("storage/app/kawalcair/evidence/{file_name}");
+    let rel_path = format!("storage/app/nusawache/evidence/{file_name}");
     tokio::fs::write(&rel_path, &bytes).await?;
 
     let ev = create!(EvidenceItem {
-        user_id: user.id,
+        user_id: owner_id,
         order_code: input.order_code.trim(),
         platform: input.platform.trim().to_lowercase(),
         weight_grams: input.weight_grams.max(0),
@@ -266,11 +693,11 @@ pub async fn store_evidence(
     .await?;
 
     audit::record(
-        user.id,
+        owner_id,
         "HUMAN",
         &user.name,
         "claim",
-        &format!("UPLOAD_EVIDENCE · {} ({} g)", ev.order_code, ev.weight_grams),
+        &format!("Unggah bukti packing {} ({} gram)", ev.order_code, ev.weight_grams),
         &ev.order_code,
         &json!({ "evidence_id": ev.id, "sha256": digest }),
         "Terverifikasi",
@@ -280,7 +707,7 @@ pub async fn store_evidence(
     inertia::flash(
         "toast",
         format!(
-            "Bukti packing {} tersimpan & terenkripsi SHA-256 ({}).",
+            "Foto bukti packing {} berhasil disimpan dengan tanda SHA-256 ({}).",
             ev.order_code,
             short_hash(&digest)
         ),
@@ -292,8 +719,9 @@ pub async fn show_evidence_file(
     Authenticated(user): Authenticated<User>,
     Params(id): Params<u64>,
 ) -> laravel::Result<File> {
+    let owner_id = user.owner_id();
     let item = EvidenceItem::query()
-        .filter(EvidenceItem::id.eq(id) & EvidenceItem::user_id.eq(user.id))
+        .filter(EvidenceItem::id.eq(id) & EvidenceItem::user_id.eq(owner_id))
         .first_or_fail()
         .await?;
 

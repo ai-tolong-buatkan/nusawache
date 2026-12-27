@@ -28,7 +28,7 @@ fn normalize_role(raw: Option<&str>) -> &'static str {
         "super_admin" | "super admin" | "superadmin" | "super admin · pemilik website" | "platform" => {
             ROLE_SUPER_ADMIN
         }
-        "owner" | "owner · akses penuh" | "owner · ceo umkm" | "ceo" | "owner (ceo)" => ROLE_OWNER,
+        "owner" | "pemilik toko" | "owner · akses penuh" | "owner · ceo umkm" | "ceo" | "owner (ceo)" => ROLE_OWNER,
         "finance_admin" | "admin" | "admin keuangan" | "staf keuangan" | "keuangan" => ROLE_FINANCE_ADMIN,
         "warehouse_admin" | "gudang" | "admin gudang" | "staf gudang" => ROLE_WAREHOUSE_ADMIN,
         "accountant" | "akuntan" | "akuntan eksternal" | "akuntan pajak" => ROLE_ACCOUNTANT,
@@ -52,6 +52,8 @@ pub async fn enter(auth: Auth<User>, Valid(input): Valid<SandboxEnterInput>) -> 
                 tax_status: "platform_owner",
                 has_exemption_letter: false,
                 is_sandbox: true,
+                is_active: true,
+                failed_login_attempts: 0,
                 ..
             }),
         )
@@ -87,6 +89,8 @@ pub async fn enter(auth: Auth<User>, Valid(input): Valid<SandboxEnterInput>) -> 
             tax_status: "under_500m",
             has_exemption_letter: true,
             is_sandbox: true,
+            is_active: true,
+            failed_login_attempts: 0,
             ..
         }),
     )
@@ -108,7 +112,7 @@ pub async fn enter(auth: Auth<User>, Valid(input): Valid<SandboxEnterInput>) -> 
     inertia::flash(
         "toast",
         format!(
-            "Judge Sandbox aktif sebagai {} (450 order siap diaudit).",
+            "Sandbox aktif sebagai {} dengan 450 pesanan siap dicek.",
             user.role_label()
         ),
     )?;
@@ -134,7 +138,7 @@ pub async fn reset(Authenticated(user): Authenticated<User>) -> laravel::Result<
     sandbox::seed_sandbox_for_user(&user, true).await?;
     inertia::flash(
         "toast",
-        "Sandbox berhasil direset: 450 order, 3 toko, 6 SKU & 3 gerbang HITL dimuat ulang.",
+        "Data Sandbox dimuat ulang: 450 pesanan, 3 toko, 6 SKU, dan 3 gerbang persetujuan.",
     )?;
     Ok(Redirect::back())
 }
@@ -146,7 +150,7 @@ pub async fn switch_role(
 ) -> laravel::Result<Redirect> {
     let next_role = normalize_role(Some(&input.role));
     if !VALID_ROLES.contains(&next_role) {
-        return Err(laravel::abort_with(422, "Peran RBAC tidak valid."));
+        return Err(laravel::abort_with(422, "Peran pengguna tidak dikenali."));
     }
 
     if !user.is_sandbox {
@@ -169,6 +173,8 @@ pub async fn switch_role(
                 tax_status: "platform_owner",
                 has_exemption_letter: false,
                 is_sandbox: true,
+                is_active: true,
+                failed_login_attempts: 0,
                 ..
             }),
         )

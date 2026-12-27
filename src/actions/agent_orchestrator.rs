@@ -8,9 +8,11 @@ use laravel::time::ToSpan;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::ai::agents::KawalCairAgent;
-use crate::config::services::KawalCairIntegrations;
-use crate::models::{AgentRun, AgentStep, ApprovalGate, DisputePack, SettlementRow, SkuCost, Store, TaxBupotRow, User};
+use crate::ai::agents::NusawacheAgent;
+use crate::config::services::NusawacheIntegrations;
+use crate::models::{
+    AgentRun, AgentStep, ApprovalGate, DisputePack, EvidenceItem, SkuCost, Store, StoreRule, TaxBupotRow, User,
+};
 use crate::services::audit;
 use crate::services::crypto::{format_idr, sha256_hex, short_hash, sign_approval_token, verify_approval_token};
 use crate::services::csv_parser::build_coretax_csv;
@@ -26,15 +28,26 @@ pub struct GateDecisionInput {
     pub idempotency_key: Option<String>,
 }
 
-pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only: bool) -> laravel::Result<AgentRun> {
+pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: bool) -> laravel::Result<AgentRun> {
+    execute_audit_run_with_scope(user, goal_prompt, use_live_llm, None, None).await
+}
+
+pub async fn execute_audit_run_with_scope(
+    user: &User,
+    goal_prompt: &str,
+    use_live_llm: bool,
+    platform_filter: Option<&str>,
+    period_filter: Option<&str>,
+) -> laravel::Result<AgentRun> {
+    let owner_id = user.owner_id();
     let app_cfg = laravel::config();
-    let cfg = app_cfg.section::<KawalCairIntegrations>();
+    let cfg = app_cfg.section::<NusawacheIntegrations>();
     let now = laravel::now();
     let short_uuid = str::uuid7().to_string();
     let run_code = format!("kc-{}", short_uuid[..13].replace('-', ""));
 
     let mut run = create!(AgentRun {
-        user_id: user.id,
+        user_id: owner_id,
         run_code: &run_code,
         goal_prompt,
         engine_mode: cfg.engine_mode(),
@@ -48,21 +61,63 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
 
     let mut used_mode = "deterministic_fallback".to_string();
     let mut narrative_note: Option<String> = None;
+    let mut tokens_used: Option<u64> = None;
+    let mut active_model: Option<String> = None;
 
-    if cfg.has_gemini_key() {
-        let agent = KawalCairAgent {
-            user_id: user.id,
-            run_id: run.id,
-        };
-        match agent.prompt(goal_prompt).await {
-            Ok(resp) => {
-                used_mode = "gemini_live".into();
-                narrative_note = Some(resp.output.executive_summary);
+    let key_pool = cfg.gemini_key_pool();
+    if use_live_llm && !key_pool.is_empty() {
+        let mut rejected_keys = std::collections::HashSet::new();
+        'llm_attempts: for candidate_model in cfg.fallback_models() {
+            for (key_idx, api_key) in key_pool.iter().enumerate() {
+                if rejected_keys.contains(&key_idx) {
+                    continue;
+                }
+                let _ = AgentStep::query()
+                    .filter(AgentStep::agent_run_id.eq(run.id))
+                    .delete()
+                    .await;
+
+                let agent = NusawacheAgent {
+                    user_id: owner_id,
+                    run_id: run.id,
+                };
+                match agent
+                    .prompt(goal_prompt)
+                    .provider(laravel::config::ai::Gemini::with_api_key(api_key))
+                    .model(candidate_model.as_str())
+                    .max_tokens(450)
+                    .timeout(25.seconds())
+                    .await
+                {
+                    Ok(resp) => {
+                        used_mode = "gemini_live".into();
+                        active_model = Some(candidate_model);
+                        tokens_used = Some(resp.usage.total_tokens());
+                        narrative_note = Some(resp.output.executive_summary);
+                        break 'llm_attempts;
+                    }
+                    Err(err) => {
+                        let msg = err.to_string();
+                        if msg.contains("API_KEY_INVALID") || msg.contains("401") || msg.contains("403") {
+                            rejected_keys.insert(key_idx);
+                        }
+                        tracing::warn!(
+                            model = %candidate_model,
+                            key_slot = key_idx + 1,
+                            error = %err,
+                            "Gemini model call failed, trying next fallback key/model"
+                        );
+                    }
+                }
             }
-            Err(err) => {
-                tracing::warn!(error = %err, "Gemini API unavailable, falling back to deterministic orchestrator");
-                used_mode = "deterministic_fallback".into();
-            }
+        }
+
+        if used_mode != "gemini_live" {
+            let _ = AgentStep::query()
+                .filter(AgentStep::agent_run_id.eq(run.id))
+                .delete()
+                .await;
+            tracing::warn!("All Gemini keys and models unavailable, falling back to deterministic orchestrator");
         }
     }
 
@@ -72,20 +127,33 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
         .await?;
 
     let t1 = Instant::now();
-    let stores = Store::query().filter(Store::user_id.eq(user.id)).get().await?;
-    let total_orders = SettlementRow::query()
-        .filter(SettlementRow::user_id.eq(user.id))
-        .count()
-        .await? as i32;
+    let stores = Store::query().filter(Store::user_id.eq(owner_id)).get().await?;
+    let payout_report = forensics::run_payout_forensics_filtered(user, true, platform_filter, period_filter).await?;
+    let total_orders = payout_report.total_orders as i32;
 
     if existing_steps == 0 {
+        let scope_note = match (
+            platform_filter.filter(|p| !p.is_empty() && *p != "all"),
+            period_filter.filter(|m| !m.is_empty() && *m != "all"),
+        ) {
+            (Some(p), Some(m)) => format!(" (filter: {}, periode {m})", p.to_uppercase()),
+            (Some(p), None) => format!(" (filter: {})", p.to_uppercase()),
+            (None, Some(m)) => format!(" (periode {m})"),
+            (None, None) => String::new(),
+        };
         create!(AgentStep {
             agent_run_id: run.id,
             step_order: 1,
             tool_name: "ingest_settlement_files",
             status: "ok",
-            summary: format!("READ_LEDGER · {total_orders} order dimuat dari {} toko aktif", stores.len()),
-            input_json: json!({ "user_id": user.id, "stores": stores.len() }).to_string(),
+            summary: format!("Membaca {total_orders} pesanan dari {} toko aktif{scope_note}", stores.len()),
+            input_json: json!({
+                "user_id": owner_id,
+                "stores": stores.len(),
+                "platform": platform_filter.unwrap_or("all"),
+                "period": period_filter.unwrap_or("all"),
+            })
+            .to_string(),
             output_json: json!({ "orders_loaded": total_orders, "channels": stores.iter().map(|s| s.platform.clone()).collect::<Vec<_>>() }).to_string(),
             latency_ms: (t1.elapsed().as_millis() as i32).max(18),
         })
@@ -93,7 +161,6 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
     }
 
     let t2 = Instant::now();
-    let payout_report = forensics::run_payout_forensics(user, true).await?;
     if existing_steps == 0 {
         create!(AgentStep {
             agent_run_id: run.id,
@@ -105,7 +172,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
                 "ok"
             },
             summary: format!(
-                "CALC_FEE_DIFF · Terdeteksi {} order selisih fee & ongkir ({})",
+                "Menemukan {} pesanan selisih potongan dan ongkir ({})",
                 payout_report.anomaly_count,
                 format_idr(payout_report.total_claim_idr)
             ),
@@ -124,15 +191,16 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
             agent_run_id: run.id,
             step_order: 3,
             tool_name: "audit_pmk37_tax",
-            status: if tax_report.utilization_pct >= 80.0 || tax_report.affected_orders > 0 {
+            status: if tax_report.utilization_pct >= 85.0 || tax_report.affected_orders > 0 {
                 "warning"
             } else {
                 "ok"
             },
             summary: format!(
-                "CHECK_PMK_37_2025 · Omzet bruto {} ({:.1}% kuota bebas Rp 500 Jt)",
+                "Omzet gabungan {} ({} dari batas bebas Rp 500 juta), {} pesanan selisih PPh 22",
                 format_idr(tax_report.ytd_gross_idr),
-                tax_report.utilization_pct
+                format!("{:.1}%", tax_report.utilization_pct).replace('.', ","),
+                tax_report.affected_orders
             ),
             input_json: json!({ "npwp16": user.npwp16, "tax_status": user.tax_status }).to_string(),
             output_json: serde_json::to_string(&tax_report).unwrap_or_else(|_| "{}".into()),
@@ -150,7 +218,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
             tool_name: "detect_bleeding_skus",
             status: if sku_report.bleeding_count > 0 { "warning" } else { "ok" },
             summary: format!(
-                "EVAL_MARGIN · {} SKU margin negatif, potensi pulih {}/bln",
+                "Menemukan {} SKU merugi, potensi penghematan {}/bulan",
                 sku_report.bleeding_count,
                 format_idr(sku_report.potential_monthly_recovery_idr)
             ),
@@ -163,7 +231,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
 
     // Mark previous pending gates on older runs as replanned so inbox reflects the latest audit cleanly.
     let old_pending = ApprovalGate::query()
-        .filter(ApprovalGate::user_id.eq(user.id) & ApprovalGate::status.eq("pending"))
+        .filter(ApprovalGate::user_id.eq(owner_id) & ApprovalGate::status.eq("pending"))
         .get()
         .await?;
     for mut old in old_pending {
@@ -179,13 +247,12 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
         .unwrap_or(24)
         .max(2);
     create!(ApprovalGate {
-        user_id: user.id,
+        user_id: owner_id,
         agent_run_id: run.id,
         gate_code: "GATE_A",
         title: format!(
-            "Gerbang A · Sengketa Fee & COD ({} Order · {})",
-            payout_report.anomaly_count,
-            format_idr(payout_report.total_claim_idr)
+            "Gerbang A: Banding Payout & COD ({} pesanan)",
+            payout_report.anomaly_count
         ),
         risk_tier: "tier_2",
         status: "pending",
@@ -211,10 +278,10 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
         "pause_high_risk_cod": true,
     });
     create!(ApprovalGate {
-        user_id: user.id,
+        user_id: owner_id,
         agent_run_id: run.id,
         gate_code: "GATE_B",
-        title: format!("Gerbang B · Koreksi Harga {gate_b_count} SKU Margin Negatif"),
+        title: format!("Gerbang B: Penyesuaian Harga {gate_b_count} SKU Rugi"),
         risk_tier: "tier_2",
         status: "pending",
         impact_idr: sku_report.potential_monthly_recovery_idr,
@@ -227,12 +294,12 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
 
     // Gate C: PMK 37/2025 Tax Lock & Coretax Reconciliation
     create!(ApprovalGate {
-        user_id: user.id,
+        user_id: owner_id,
         agent_run_id: run.id,
         gate_code: "GATE_C",
         title: format!(
-            "Gerbang C · Kunci Pajak PMK 37/2025 ({:.1}% Kuota)",
-            tax_report.utilization_pct
+            "Gerbang C: Kunci Pajak PMK 37/2025 ({} kuota)",
+            format!("{:.1}%", tax_report.utilization_pct).replace('.', ",")
         ),
         risk_tier: "tier_2",
         status: "pending",
@@ -253,6 +320,8 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
     let summary = json!({
         "run_id": run.run_code,
         "engine_mode": used_mode,
+        "gemini_model": active_model,
+        "gemini_tokens_used": tokens_used,
         "orders_audited": total_orders,
         "fee_discrepancy_idr": payout_report.total_claim_idr,
         "anomaly_orders": payout_report.anomaly_count,
@@ -261,7 +330,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
         "bleeding_skus": bleeding_names,
         "hitl_gates_pending": ["GATE_A_DISPUTE", "GATE_B_PRICING", "GATE_C_TAX_LOCK"],
         "executive_summary": narrative_note.unwrap_or_else(|| format!(
-            "Audit deterministik selesai pada {total_orders} transaksi. Ditemukan {} order selisih payout ({}), {} anomali DPP PMK 37/2025 ({}), dan {} SKU margin negatif. Eksekusi dijeda pada 3 Gerbang HITL.",
+            "Pengecekan {total_orders} pesanan selesai. Ditemukan {} pesanan selisih pencairan ({}), {} pesanan selisih PPh 22 PMK 37/2025 ({}), dan {} SKU merugi. Menunggu persetujuan Anda di 3 gerbang.",
             payout_report.anomaly_count,
             format_idr(payout_report.total_claim_idr),
             tax_report.affected_orders,
@@ -278,7 +347,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
         step_order: 5,
         tool_name: "hitl_gate_checkpoint",
         status: "paused",
-        summary: "PAUSE_HITL · 3 gerbang keputusan dikirim ke Approval Inbox",
+        summary: "Berhenti di 3 gerbang persetujuan (menunggu keputusan pemilik)",
         input_json: json!({ "gates": ["GATE_A", "GATE_B", "GATE_C"] }).to_string(),
         output_json: json!({ "status": "AWAITING_APPROVAL", "trace_sha256": trace_sha256 }).to_string(),
         latency_ms: 12,
@@ -295,14 +364,14 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, _lock_ledger_only
     .await?;
 
     audit::record(
-        user.id,
+        owner_id,
         "AGENT",
         "Agen Nusawache",
         "hitl",
-        "PAUSE_HITL · Antrean Gerbang A, B, C",
+        "Menyiapkan antrean Gerbang A, B, dan C untuk ditinjau pemilik",
         &run.run_code,
         &summary,
-        "Terkunci",
+        "Menunggu izin",
     )
     .await?;
 
@@ -322,7 +391,8 @@ pub async fn decide_approval_gate(
     mut gate: ApprovalGate,
     input: GateDecisionInput,
 ) -> laravel::Result<(ApprovalGate, Vec<DisputePack>)> {
-    if gate.user_id != user.id {
+    let owner_id = user.owner_id();
+    if gate.user_id != owner_id {
         return Err(laravel::abort_with(404, "Gerbang persetujuan tidak ditemukan."));
     }
 
@@ -383,25 +453,42 @@ pub async fn decide_approval_gate(
             step_order: next_order,
             tool_name: "adaptive_replan",
             status: "warning",
-            summary: format!(
-                "REPLAN_{} · Rencana diperbarui berdasarkan catatan Owner",
-                gate.gate_code
-            ),
+            summary: format!("Menghitung ulang usulan {} sesuai catatan pemilik", gate.gate_code),
             input_json: json!({ "gate": gate.gate_code, "reason": reason }).to_string(),
             output_json: replanned_json,
             latency_ms: 42,
         })
         .await?;
 
+        // Persist the rejection constraint into store_rules so future audits remember it.
+        let lower_reason = reason.to_lowercase();
+        let (rule_type, target_key, value_text) = if gate.gate_code == "GATE_B"
+            && let Some(cap) = parse_percent_cap(&lower_reason)
+        {
+            ("max_price_increase_pct", "ALL".to_string(), format!("{cap:.1}"))
+        } else {
+            ("owner_replan_note", gate.gate_code.clone(), "recorded".to_string())
+        };
+        let _ = create!(StoreRule {
+            user_id: owner_id,
+            rule_type,
+            target_key,
+            value_text,
+            reason: truncate(&reason, 280),
+            active: true,
+            created_by: format!("{} · {}", user.role_label(), user.name),
+        })
+        .await;
+
         audit::record(
-            user.id,
+            owner_id,
             "HUMAN",
             &user.name,
             "hitl",
-            &format!("REJECT_REPLAN_{} · {}", gate.gate_code, truncate(&reason, 80)),
+            &format!("Tolak dan hitung ulang {}: {}", gate.gate_code, truncate(&reason, 80)),
             &gate.gate_code,
             &json!({ "gate_id": gate.id, "reason": reason }),
-            "Direncanakan Ulang",
+            "Dihitung ulang",
         )
         .await?;
 
@@ -434,7 +521,7 @@ pub async fn decide_approval_gate(
     let payload_str = gate.edited_json.as_deref().unwrap_or(&gate.proposed_json);
     let payload: Value = serde_json::from_str(payload_str).unwrap_or_else(|_| json!({}));
 
-    let storage_dir = PathBuf::from("storage/app/kawalcair/packs");
+    let storage_dir = PathBuf::from("storage/app/nusawache/packs");
     let _ = tokio::fs::create_dir_all(&storage_dir).await;
 
     match gate.gate_code.as_str() {
@@ -467,36 +554,56 @@ pub async fn decide_approval_gate(
                 ]);
             }
 
+            let evidences = EvidenceItem::query()
+                .filter(EvidenceItem::user_id.eq(owner_id))
+                .get()
+                .await?;
+
+            let mut footnotes = vec![
+                "Seluruh nilai klaim dihitung dari data mutasi pencairan di server Rust Nusawache.".to_string(),
+                "Dokumen ini dibuat setelah mendapat persetujuan pada Gerbang A.".to_string(),
+            ];
+            if !evidences.is_empty() {
+                footnotes.push("Lampiran Bukti Timbangan & Resi Terverifikasi SHA-256:".to_string());
+                for ev in &evidences {
+                    footnotes.push(format!(
+                        "- {} ({}, {} gram): {} | SHA-256: {}",
+                        ev.order_code,
+                        ev.platform.to_uppercase(),
+                        ev.weight_grams,
+                        ev.description,
+                        ev.sha256_hash
+                    ));
+                }
+            }
+
             let file_name = format!("Banding_Nusawache_GateA_{}.pdf", gate.id);
-            let rel_path = format!("storage/app/kawalcair/packs/{file_name}");
+            let rel_path = format!("storage/app/nusawache/packs/{file_name}");
             let seal_seed = format!("GATE_A|{}|{}|{}", gate.id, total_claim, user.npwp16);
             let provisional_seal = sha256_hex(seal_seed.as_bytes());
             let pdf_bytes = build_pdf_document(
                 "BERKAS BANDING PENCAIRAN MARKETPLACE",
-                "Dokumen Resmi Sanggahan Selisih Fee & Ongkir Retur COD - Nusawache",
+                "Rincian Selisih Biaya Layanan & Ongkir Retur COD - Nusawache",
                 &[
                     ("Entitas Usaha".into(), user.entity_name.clone()),
                     ("NPWP / NIK (16 Digit)".into(), user.npwp16.clone()),
                     (
-                        "Disetujui Oleh (HITL)".into(),
+                        "Disetujui Oleh".into(),
                         format!("{} ({})", user.name, user.role_label()),
                     ),
                     ("Total Nominal Klaim".into(), format_idr(total_claim)),
-                    ("Jumlah Order Diklaim".into(), format!("{} order", included.len())),
-                    ("Waktu Otorisasi".into(), now.to_string()),
+                    ("Jumlah Pesanan Diklaim".into(), format!("{} pesanan", included.len())),
+                    ("Waktu Persetujuan".into(), now.to_string()),
                 ],
                 &[
-                    "Order".into(),
+                    "Pesanan".into(),
                     "Kanal".into(),
-                    "Temuan Anomali".into(),
+                    "Temuan Selisih".into(),
                     "Klaim".into(),
                     "Bukti SHA-256".into(),
                 ],
                 &table_rows,
-                &[
-                    "Seluruh angka dihitung oleh mesin forensik deterministik Nusawache (0% halusinasi LLM).".into(),
-                    "Berkas ini telah melalui verifikasi Gerbang A (Human-in-the-Loop) sebelum diterbitkan.".into(),
-                ],
+                &footnotes,
                 &short_hash(&provisional_seal),
             );
             let file_hash = sha256_hex(&pdf_bytes);
@@ -514,7 +621,7 @@ pub async fn decide_approval_gate(
             .await;
 
             let pack = create!(DisputePack {
-                user_id: user.id,
+                user_id: owner_id,
                 approval_gate_id: gate.id,
                 pack_type: "dispute_pdf",
                 title: format!("Paket Sanggahan ({} Order)", included.len()),
@@ -524,17 +631,19 @@ pub async fn decide_approval_gate(
                 total_amount_idr: total_claim,
                 item_count: included.len() as i32,
                 webhook_status: wh_status,
+                claim_status: "draft",
+                recovered_amount_idr: 0,
             })
             .await?;
             created_packs.push(pack);
 
             audit::record(
-                user.id,
+                owner_id,
                 "HUMAN",
                 &user.name,
                 "claim",
                 &format!(
-                    "APPROVE_GATE_A · {} order ({})",
+                    "Setujui Gerbang A: {} pesanan ({})",
                     included.len(),
                     format_idr(total_claim)
                 ),
@@ -579,7 +688,7 @@ pub async fn decide_approval_gate(
                 };
 
                 if let Some(mut sku) = SkuCost::query()
-                    .filter(SkuCost::user_id.eq(user.id) & SkuCost::sku_code.eq(sku_code.to_string()))
+                    .filter(SkuCost::user_id.eq(owner_id) & SkuCost::sku_code.eq(sku_code.to_string()))
                     .first()
                     .await?
                 {
@@ -608,7 +717,7 @@ pub async fn decide_approval_gate(
             }
 
             let file_name = format!("Koreksi_Harga_GateB_{}.pdf", gate.id);
-            let rel_path = format!("storage/app/kawalcair/packs/{file_name}");
+            let rel_path = format!("storage/app/nusawache/packs/{file_name}");
             let seal = sha256_hex(format!("GATE_B|{}|{}", gate.id, updated_skus).as_bytes());
             let pdf_bytes = build_pdf_document(
                 "LAMPIRAN REVISI HARGA & PEMBATASAN COD",
@@ -642,7 +751,7 @@ pub async fn decide_approval_gate(
             .await;
 
             let pack = create!(DisputePack {
-                user_id: user.id,
+                user_id: owner_id,
                 approval_gate_id: gate.id,
                 pack_type: "pricing_snapshot",
                 title: format!("Snapshot Harga ({updated_skus} SKU)"),
@@ -652,16 +761,18 @@ pub async fn decide_approval_gate(
                 total_amount_idr: gate.impact_idr,
                 item_count: updated_skus as i32,
                 webhook_status: wh_status,
+                claim_status: "draft",
+                recovered_amount_idr: 0,
             })
             .await?;
             created_packs.push(pack);
 
             audit::record(
-                user.id,
+                owner_id,
                 "HUMAN",
                 &user.name,
                 "pricing",
-                &format!("APPROVE_GATE_B · {updated_skus} SKU diperbarui"),
+                &format!("Setujui Gerbang B: {updated_skus} SKU diperbarui"),
                 &gate.gate_code,
                 &json!({ "gate_id": gate.id, "updated_skus": updated_skus, "file_sha256": file_hash }),
                 "Selesai",
@@ -670,7 +781,7 @@ pub async fn decide_approval_gate(
         }
         "GATE_C" => {
             let bupot_rows = TaxBupotRow::query()
-                .filter(TaxBupotRow::user_id.eq(user.id))
+                .filter(TaxBupotRow::user_id.eq(owner_id))
                 .order_by(TaxBupotRow::id.asc())
                 .get()
                 .await?;
@@ -679,7 +790,7 @@ pub async fn decide_approval_gate(
             // 1. Real Coretax CSV
             let csv_content = build_coretax_csv(&bupot_rows, user);
             let csv_name = format!("Kertas_Kerja_Coretax_GateC_{}.csv", gate.id);
-            let csv_path = format!("storage/app/kawalcair/packs/{csv_name}");
+            let csv_path = format!("storage/app/nusawache/packs/{csv_name}");
             let csv_hash = sha256_hex(csv_content.as_bytes());
             tokio::fs::write(&csv_path, csv_content.as_bytes()).await?;
 
@@ -695,7 +806,7 @@ pub async fn decide_approval_gate(
             .await;
 
             let csv_pack = create!(DisputePack {
-                user_id: user.id,
+                user_id: owner_id,
                 approval_gate_id: gate.id,
                 pack_type: "coretax_csv",
                 title: "Kertas Kerja Coretax PMK 37/2025 (CSV)",
@@ -705,13 +816,15 @@ pub async fn decide_approval_gate(
                 total_amount_idr: tax_report.over_deducted_diff_idr,
                 item_count: bupot_rows.len() as i32,
                 webhook_status: wh_status.clone(),
+                claim_status: "draft",
+                recovered_amount_idr: 0,
             })
             .await?;
             created_packs.push(csv_pack);
 
             // 2. Real PMK 37/2025 Exemption Letter / Summary PDF
             let pdf_name = format!("Surat_Pernyataan_PMK37_GateC_{}.pdf", gate.id);
-            let pdf_path = format!("storage/app/kawalcair/packs/{pdf_name}");
+            let pdf_path = format!("storage/app/nusawache/packs/{pdf_name}");
             let pdf_rows: Vec<Vec<String>> = tax_report
                 .items
                 .iter()
@@ -749,7 +862,7 @@ pub async fn decide_approval_gate(
             tokio::fs::write(&pdf_path, &pdf_bytes).await?;
 
             let pdf_pack = create!(DisputePack {
-                user_id: user.id,
+                user_id: owner_id,
                 approval_gate_id: gate.id,
                 pack_type: "pmk37_letter_pdf",
                 title: "Lampiran Surat Pernyataan PPh 22 (PDF)",
@@ -759,22 +872,24 @@ pub async fn decide_approval_gate(
                 total_amount_idr: tax_report.over_deducted_diff_idr,
                 item_count: tax_report.affected_orders as i32,
                 webhook_status: wh_status,
+                claim_status: "draft",
+                recovered_amount_idr: 0,
             })
             .await?;
             created_packs.push(pdf_pack);
 
             audit::record(
-                user.id,
+                owner_id,
                 "HUMAN",
                 &user.name,
                 "tax",
                 &format!(
-                    "APPROVE_GATE_C · PMK 37/2025 ({:.1}% kuota)",
+                    "Setujui Gerbang C: kunci kertas kerja PMK 37/2025 ({:.1}% kuota)",
                     tax_report.utilization_pct
                 ),
                 &gate.gate_code,
                 &json!({ "gate_id": gate.id, "diff_idr": tax_report.over_deducted_diff_idr, "csv_sha256": csv_hash }),
-                "Terverifikasi",
+                "Terkunci",
             )
             .await?;
         }
@@ -837,13 +952,36 @@ fn adaptive_replan(gate: &ApprovalGate, reason: &str) -> String {
         if let Some(items) = payload.get_mut("items").and_then(|v| v.as_array_mut()) {
             for item in items {
                 let current = item.get("current_price_idr").and_then(|v| v.as_i64()).unwrap_or(0);
+                let hpp_unit = item.get("hpp_per_unit_idr").and_then(|v| v.as_i64()).unwrap_or(0);
+                let fee_unit = item
+                    .get("channel_fee_per_unit_idr")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0);
                 let capped = if cap_pct <= 0.0 {
                     current
                 } else {
                     (((current as f64 * (1.0 + cap_pct / 100.0)) / 1000.0).floor() as i64) * 1000
                 };
+                let fee_ratio = if current > 0 {
+                    (fee_unit as f64 / current as f64).clamp(0.05, 0.45)
+                } else {
+                    0.18
+                };
+                // Pausing high-risk COD trims ~35% of per-unit COD reserve bleed on top of price cap.
+                let cod_saving = item
+                    .get("cod_reserve_per_unit_idr")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(4_000)
+                    / 2;
+                let new_profit = (capped as f64 * (1.0 - fee_ratio)) as i64 - hpp_unit + cod_saving;
+                let new_margin_pct = if capped > 0 {
+                    ((new_profit as f64 / capped as f64) * 1000.0).round() / 10.0
+                } else {
+                    0.0
+                };
                 if let Some(obj) = item.as_object_mut() {
                     obj.insert("recommended_price_idr".into(), json!(capped));
+                    obj.insert("projected_margin_after_pct".into(), json!(new_margin_pct));
                     obj.insert("replan_cap_pct".into(), json!(cap_pct));
                 }
             }
@@ -853,7 +991,7 @@ fn adaptive_replan(gate: &ApprovalGate, reason: &str) -> String {
             obj.insert(
                 "replan_summary".into(),
                 json!(format!(
-                    "Rencana disesuaikan otomatis: kenaikan harga dibatasi maks {:.1}% dan fokus pada pembatasan COD wilayah merah.",
+                    "Usulan dihitung ulang sesuai catatan Anda: kenaikan harga dibatasi maksimal {:.1}% dengan pembatasan COD di wilayah retur tinggi.",
                     cap_pct
                 )),
             );
@@ -861,7 +999,7 @@ fn adaptive_replan(gate: &ApprovalGate, reason: &str) -> String {
     } else if let Some(obj) = payload.as_object_mut() {
         obj.insert(
             "replan_summary".into(),
-            json!(format!("Catatan Owner diterapkan untuk tinjauan ulang: {reason}")),
+            json!(format!("Catatan Anda diterapkan untuk perhitungan ulang: {reason}")),
         );
     }
 

@@ -8,7 +8,7 @@ use laravel::validation::ValidRequest;
 use serde_json::json;
 
 use crate::actions::sandbox as sandbox_actions;
-use crate::config::services::KawalCairIntegrations;
+use crate::config::services::NusawacheIntegrations;
 use crate::http::handlers::auth::{LoginInput, authenticate_with_security};
 use crate::http::middleware::{get_maintenance_state, set_maintenance_state};
 use crate::models::{
@@ -101,7 +101,7 @@ fn build_security_summary(user: &User) -> serde_json::Value {
             "require_super_admin (platform.admin)",
             "Spatie RBAC require_permission(...)",
             "5x Failed Login Lockout (15m)",
-            "account_security_headers (no-store + DENY)",
+            "account_security_headers (no-store) + security_headers (SAMEORIGIN)",
         ],
     })
 }
@@ -131,7 +131,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .await?;
 
     let config = laravel::config();
-    let integrations = config.section::<KawalCairIntegrations>();
+    let integrations = config.section::<NusawacheIntegrations>();
     let maintenance = get_maintenance_state().await;
 
     Ok(inertia::render(

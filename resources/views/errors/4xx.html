@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="id" dir="ltr">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex, follow" />
+        <meta name="color-scheme" content="light" />
+        <title>{{ status }} · Nusawache</title>
+        <link rel="icon" type="image/png" href="/favicon.png" />
+        <style>
+            :root {
+                color-scheme: light;
+                --nw-alabaster: #faf8f3;
+                --nw-forest: #1f3d2b;
+                --nw-pine: #13261b;
+                --nw-muted: #355240;
+                --nw-sand: #e8dcc4;
+                --nw-sand-soft: #f3ecde;
+                --nw-accent: #acbd5e;
+                --nw-accent-text: #4a551f;
+                --nw-outline: rgba(31, 61, 43, 0.16);
+                --nw-urgent: #9b2c26;
+                --nw-urgent-soft: #f7e4e2;
+                --nw-warn: #855718;
+                --nw-warn-soft: #f7eedb;
+                --nw-ok: #1e5c50;
+                --nw-ok-soft: #e1f0ed;
+            }
+            *,
+            *::before,
+            *::after {
+                box-sizing: border-box;
+            }
+            html,
+            body {
+                margin: 0;
+                min-height: 100%;
+                background: var(--nw-alabaster);
+                color: var(--nw-forest);
+                font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                -webkit-font-smoothing: antialiased;
+            }
+            a,
+            button {
+                cursor: pointer;
+                font: inherit;
+            }
+            :is(a, button, summary):focus-visible {
+                outline: 2px solid var(--nw-accent-text);
+                outline-offset: 2px;
+            }
+            .wrap {
+                max-width: 1080px;
+                margin: 0 auto;
+                padding: 92px 20px 48px;
+                min-height: 100dvh;
+                display: flex;
+                flex-direction: column;
+            }
+            header.nw-nav {
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                height: 70px;
+                z-index: 50;
+                background: var(--nw-alabaster);
+                border-bottom: 1px solid rgba(31, 61, 43, 0.25);
+            }
+            .nw-nav-inner {
+                width: 100%;
+                max-width: 1270px;
+                height: 100%;
+                margin: 0 auto;
+                padding: 0 28px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 16px;
+            }
+            @media (max-width: 479px) {
+                .nw-nav-inner {
+                    padding: 0 16px;
+                }
+            }
+            .brand {
+                display: inline-flex;
+                align-items: center;
+                gap: 10px;
+                text-decoration: none;
+                color: var(--nw-forest);
+                flex-shrink: 0;
+            }
+            .brand img {
+                width: 36px;
+                height: 36px;
+                border-radius: 10px;
+                object-fit: contain;
+                display: block;
+                flex-shrink: 0;
+            }
+            .brand-text {
+                display: flex;
+                flex-direction: column;
+                gap: 3px;
+                min-width: 0;
+            }
+            .brand-word {
+                font-size: 18px;
+                font-weight: 800;
+                letter-spacing: 0.04em;
+                text-transform: uppercase;
+                line-height: 1;
+                color: var(--nw-forest);
+            }
+            .brand-word span {
+                color: var(--nw-accent-text);
+            }
+            .brand-tag {
+                font-size: 10px;
+                font-weight: 500;
+                letter-spacing: 0.04em;
+                color: var(--nw-muted);
+                line-height: 1;
+                white-space: nowrap;
+            }
+            .nw-nav-links {
+                display: none;
+                align-items: center;
+                gap: 8px;
+            }
+            .nw-nav-links a {
+                padding: 8px 14px;
+                font-size: 15px;
+                line-height: 1.2;
+                letter-spacing: 0.02em;
+                font-weight: 400;
+                color: rgba(31, 61, 43, 0.78);
+                text-decoration: none;
+                white-space: nowrap;
+                transition: color 200ms ease;
+            }
+            .nw-nav-links a:hover {
+                color: var(--nw-forest);
+            }
+            .nw-nav-right {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                flex-shrink: 0;
+            }
+            .nw-login {
+                display: none;
+                padding: 6px 12px;
+                font-size: 14.5px;
+                font-weight: 500;
+                color: rgba(31, 61, 43, 0.85);
+                text-decoration: none;
+                white-space: nowrap;
+            }
+            .nw-login:hover {
+                color: var(--nw-accent-text);
+            }
+            .nw-menu-btn {
+                width: 44px;
+                height: 44px;
+                border-radius: 8px;
+                border: 2px solid transparent;
+                background: transparent;
+                color: var(--nw-forest);
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .nw-mobile-drawer {
+                display: none;
+                position: fixed;
+                top: 70px;
+                left: 0;
+                right: 0;
+                background: var(--nw-alabaster);
+                border-bottom: 1px solid rgba(31, 61, 43, 0.2);
+                padding: 24px 20px;
+                flex-direction: column;
+                align-items: center;
+                gap: 18px;
+                box-shadow: 0 12px 28px rgba(19, 38, 27, 0.12);
+                z-index: 49;
+            }
+            .nw-mobile-drawer.open {
+                display: flex;
+            }
+            .nw-mobile-drawer a {
+                font-size: 16px;
+                color: rgba(31, 61, 43, 0.88);
+                text-decoration: none;
+            }
+            @media (min-width: 640px) {
+                .nw-login {
+                    display: inline-flex;
+                }
+            }
+            @media (min-width: 1024px) {
+                .nw-nav-links {
+                    display: flex;
+                }
+                .nw-menu-btn,
+                .nw-mobile-drawer.open {
+                    display: none;
+                }
+            }
+            main {
+                flex: 1;
+                display: grid;
+                grid-template-columns: 1fr;
+                gap: 24px;
+                align-items: center;
+                padding: 36px 0 24px;
+            }
+            @media (min-width: 900px) {
+                main {
+                    grid-template-columns: 1.15fr 0.85fr;
+                    gap: 44px;
+                    padding: 48px 0 36px;
+                }
+            }
+            .code {
+                display: block;
+                font-size: clamp(56px, 10vw, 96px);
+                line-height: 0.96;
+                font-weight: 800;
+                letter-spacing: -0.04em;
+                font-variant-numeric: tabular-nums;
+                color: var(--nw-forest);
+                margin-bottom: 14px;
+            }
+            h1 {
+                margin: 0 0 12px;
+                font-size: clamp(24px, 3.6vw, 34px);
+                line-height: 1.2;
+                letter-spacing: -0.02em;
+                font-weight: 700;
+            }
+            p.lead {
+                margin: 0 0 24px;
+                font-size: 16px;
+                line-height: 1.6;
+                color: var(--nw-muted);
+                max-width: 52ch;
+            }
+            .actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 12px;
+            }
+            .btn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                min-height: 46px;
+                padding: 0 22px;
+                border-radius: 999px;
+                font-size: 15px;
+                font-weight: 600;
+                text-decoration: none;
+                border: 1px solid transparent;
+                transition: background-color 160ms ease, transform 160ms ease;
+            }
+            .hero-head {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                margin-bottom: 18px;
+            }
+            .hero-emblem {
+                width: 68px;
+                height: 68px;
+                border-radius: 18px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+                background: var(--nw-warn-soft);
+                color: var(--nw-warn);
+                border: 1px solid rgba(133, 87, 24, 0.28);
+            }
+            .hero-emblem svg {
+                width: 34px;
+                height: 34px;
+            }
+            .panel-head {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-bottom: 12px;
+            }
+            .panel-head h2 {
+                margin: 0;
+            }
+            .ico-chip {
+                width: 32px;
+                height: 32px;
+                border-radius: 9px;
+                background: #fff;
+                border: 1px solid rgba(31, 61, 43, 0.12);
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                color: var(--nw-forest);
+                flex-shrink: 0;
+            }
+            .row-key-wrap {
+                display: inline-flex;
+                align-items: center;
+                gap: 10px;
+                min-width: 0;
+            }
+            .btn-primary {
+                background: var(--nw-forest);
+                color: var(--nw-alabaster);
+            }
+            .btn-primary:hover {
+                background: var(--nw-pine);
+                transform: translateY(-1px);
+            }
+            .btn-secondary {
+                background: var(--nw-sand);
+                color: var(--nw-forest);
+                border-color: rgba(31, 61, 43, 0.22);
+            }
+            .btn-secondary:hover {
+                background: #dfd1b4;
+            }
+            .btn:disabled {
+                opacity: 0.65;
+                cursor: not-allowed;
+                transform: none;
+            }
+            .panel {
+                background: var(--nw-sand-soft);
+                border: 1px solid var(--nw-outline);
+                border-radius: 20px;
+                padding: 22px;
+            }
+            .panel h2 {
+                margin: 0 0 14px;
+                font-size: 15px;
+                font-weight: 700;
+                color: var(--nw-forest);
+            }
+            .row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 11px 0;
+                border-bottom: 1px solid var(--nw-outline);
+                font-size: 14px;
+            }
+            .row:last-of-type {
+                border-bottom: none;
+            }
+            .row-key {
+                color: var(--nw-muted);
+            }
+            .row-val {
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+                text-align: end;
+            }
+            .val-ok {
+                color: var(--nw-ok);
+            }
+            .val-err {
+                color: var(--nw-urgent);
+            }
+            .val-warn {
+                color: var(--nw-warn);
+            }
+            .probe-btn {
+                margin-top: 16px;
+                width: 100%;
+                min-height: 44px;
+                border-radius: 12px;
+                background: #fff;
+                color: var(--nw-forest);
+                border: 1px solid rgba(31, 61, 43, 0.24);
+                font-size: 14px;
+                font-weight: 600;
+            }
+            .probe-btn:hover:not(:disabled) {
+                background: var(--nw-sand);
+            }
+            details {
+                margin-top: 14px;
+                font-size: 13px;
+                color: var(--nw-muted);
+            }
+            summary {
+                min-height: 36px;
+                display: inline-flex;
+                align-items: center;
+                font-weight: 600;
+                color: var(--nw-forest);
+            }
+            .meta {
+                margin-top: 8px;
+                padding: 10px 12px;
+                border-radius: 10px;
+                background: #fff;
+                border: 1px solid var(--nw-outline);
+                word-break: break-word;
+                line-height: 1.5;
+            }
+            .quick-links {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px 18px;
+                margin-top: 22px;
+                font-size: 14px;
+            }
+            .quick-links a {
+                color: var(--nw-forest);
+                text-decoration: underline;
+                text-underline-offset: 4px;
+                min-height: 44px;
+                display: inline-flex;
+                align-items: center;
+            }
+        </style>
+    </head>
+    <body>
+        <header class="nw-nav">
+            <div class="nw-nav-inner">
+                <a class="brand" href="/">
+                    <img src="/images/brand/nusawache-icon-256.png" alt="" width="36" height="36" aria-hidden="true" />
+                    <span class="brand-text">
+                        <strong class="brand-word" dir="ltr">Nusa<span>wache</span></strong>
+                        <span class="brand-tag" id="hdr-tag">Kawal Dana, Oleh Nusantara</span>
+                    </span>
+                </a>
+                <nav class="nw-nav-links" aria-label="Navigasi Utama">
+                    <a href="/" id="nav-home">Beranda</a>
+                    <a href="/features" id="nav-features">Fitur</a>
+                    <a href="/about" id="nav-about">Tentang</a>
+                    <a href="/blog" id="nav-blog">Wawasan</a>
+                    <a href="/contact" id="nav-contact">Kontak</a>
+                </nav>
+                <div class="nw-nav-right">
+                    <a class="nw-login" href="/login" id="hdr-login">Masuk</a>
+                    <button type="button" class="nw-menu-btn" id="nw-menu-toggle" aria-label="Menu" aria-expanded="false">
+                        <svg width="22" height="22" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"/></svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+        <nav class="nw-mobile-drawer" id="nw-mobile-drawer" aria-label="Navigasi Seluler">
+            <a href="/" id="mnav-home">Beranda</a>
+            <a href="/features" id="mnav-features">Fitur</a>
+            <a href="/about" id="mnav-about">Tentang</a>
+            <a href="/blog" id="mnav-blog">Wawasan</a>
+            <a href="/contact" id="mnav-contact">Kontak</a>
+            <a href="/login" id="mnav-login">Masuk</a>
+        </nav>
+        <div class="wrap">
+
+            <main>
+                <section aria-labelledby="err-title">
+                    <div class="hero-head">
+                        <div class="hero-emblem" aria-hidden="true">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" fill="currentColor" viewBox="0 0 256 256"><path d="M208,116v36a80,80,0,0,1-160,0V76a20,20,0,0,1,40,0V44a20,20,0,0,1,40,0V60a20,20,0,0,1,40,0v56a20,20,0,0,1,40,0Z" opacity="0.2"></path><path d="M188,88a27.75,27.75,0,0,0-12,2.71V60a28,28,0,0,0-41.36-24.6A28,28,0,0,0,80,44v6.71A27.75,27.75,0,0,0,68,48,28,28,0,0,0,40,76v76a88,88,0,0,0,176,0V116A28,28,0,0,0,188,88Zm12,64a72,72,0,0,1-144,0V76a12,12,0,0,1,24,0v44a8,8,0,0,0,16,0V44a12,12,0,0,1,24,0v68a8,8,0,0,0,16,0V60a12,12,0,0,1,24,0v68.67A48.08,48.08,0,0,0,120,176a8,8,0,0,0,16,0,32,32,0,0,1,32-32,8,8,0,0,0,8-8V116a12,12,0,0,1,24,0Z"></path></svg>
+                        </div>
+                        <div>
+                            <div class="code" id="err-code" style="margin-bottom:0;">{{ status }}</div>
+                        </div>
+                    </div>
+                    <h1 id="err-title">{{ message }}</h1>
+                    <p class="lead" id="err-body">Permintaan tidak dapat diproses saat ini. Periksa alamat atau kembali ke halaman utama.</p>
+                    <div class="actions">
+                        <a class="btn btn-primary" href="/" id="btn-primary"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,120v96H152V152H104v64H40V120a8,8,0,0,1,2.34-5.66l80-80a8,8,0,0,1,11.32,0l80,80A8,8,0,0,1,216,120Z" opacity="0.2"></path><path d="M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z"></path></svg><span id="btn-primary-txt">Kembali ke Beranda</span></a>
+                        <button type="button" class="btn btn-secondary" id="btn-back"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M112,56V200L40,128Z" opacity="0.2"></path><path d="M216,120H120V56a8,8,0,0,0-13.66-5.66l-72,72a8,8,0,0,0,0,11.32l72,72A8,8,0,0,0,120,200V136h96a8,8,0,0,0,0-16ZM104,180.69,51.31,128,104,75.31Z"></path></svg><span id="btn-back-txt">Halaman Sebelumnya</span></button>
+                    </div>
+                    <nav class="quick-links" aria-label="Navigasi cepat">
+                        <a href="/features" id="lnk-features" style="gap:6px;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,80l-96,56L32,80l96-56Z" opacity="0.2"></path><path d="M230.91,172A8,8,0,0,1,228,182.91l-96,56a8,8,0,0,1-8.06,0l-96-56A8,8,0,0,1,36,169.09l92,53.65,92-53.65A8,8,0,0,1,230.91,172ZM220,121.09l-92,53.65L36,121.09A8,8,0,0,0,28,134.91l96,56a8,8,0,0,0,8.06,0l96-56A8,8,0,1,0,220,121.09ZM24,80a8,8,0,0,1,4-6.91l96-56a8,8,0,0,1,8.06,0l96,56a8,8,0,0,1,0,13.82l-96,56a8,8,0,0,1-8.06,0l-96-56A8,8,0,0,1,24,80Zm23.88,0L128,126.74,208.12,80,128,33.26Z"></path></svg><span id="lnk-features-txt">Fitur</span></a>
+                        <a href="/contact" id="lnk-contact" style="gap:6px;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,128A96,96,0,0,1,79.93,211.11h0L42.54,223.58a8,8,0,0,1-10.12-10.12l12.47-37.39h0A96,96,0,1,1,224,128Z" opacity="0.2"></path><path d="M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-4-1.08,7.85,7.85,0,0,0-2.53.42L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Zm40-104a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,112Zm0,32a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h64A8,8,0,0,1,168,144Z"></path></svg><span id="lnk-contact-txt">Kontak &amp; FAQ</span></a>
+                        <a href="/login" id="lnk-login">Masuk</a>
+                    </nav>
+                </section>
+
+                <aside class="panel" aria-labelledby="diag-title" aria-live="polite">
+                    <div class="panel-head">
+                        <span class="ico-chip" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 256 256"><path d="M232,102c0,66-104,122-104,122S24,168,24,102A54,54,0,0,1,78,48c22.59,0,41.94,12.31,50,32,8.06-19.69,27.41-32,50-32A54,54,0,0,1,232,102Z" opacity="0.2"></path><path d="M72,144H32a8,8,0,0,1,0-16H67.72l13.62-20.44a8,8,0,0,1,13.32,0l25.34,38,9.34-14A8,8,0,0,1,136,128h24a8,8,0,0,1,0,16H140.28l-13.62,20.44a8,8,0,0,1-13.32,0L88,126.42l-9.34,14A8,8,0,0,1,72,144ZM178,40c-20.65,0-38.73,8.88-50,23.89C116.73,48.88,98.65,40,78,40a62.07,62.07,0,0,0-62,62c0,.75,0,1.5,0,2.25a8,8,0,1,0,16-.5c0-.58,0-1.17,0-1.75A46.06,46.06,0,0,1,78,56c19.45,0,35.78,10.36,42.6,27a8,8,0,0,0,14.8,0c6.82-16.67,23.15-27,42.6-27a46.06,46.06,0,0,1,46,46c0,53.61-77.76,102.15-96,112.8-10.83-6.31-42.63-26-66.68-52.21a8,8,0,1,0-11.8,10.82c31.17,34,72.93,56.68,74.69,57.63a8,8,0,0,0,7.58,0C136.21,228.66,240,172,240,102A62.07,62.07,0,0,0,178,40Z"></path></svg></span>
+                        <h2 id="diag-title">Status Sistem Langsung</h2>
+                    </div>
+                    <div class="row">
+                        <span class="row-key-wrap"><span class="ico-chip" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" fill="currentColor" viewBox="0 0 256 256"><path d="M238.2,87.69l-104,125.43a8,8,0,0,1-12.3,0L17.8,87.69a7.79,7.79,0,0,1,1.31-11.21,180.75,180.75,0,0,1,217.78,0A7.79,7.79,0,0,1,238.2,87.69Z" opacity="0.2"></path><path d="M247.89,80.91a15.93,15.93,0,0,0-6.17-10.81A186.67,186.67,0,0,0,128,32,186.67,186.67,0,0,0,14.28,70.1,15.93,15.93,0,0,0,8.11,80.91,15.65,15.65,0,0,0,11.65,92.8l104,125.43A15.93,15.93,0,0,0,128,224h0a15.93,15.93,0,0,0,12.31-5.77l104-125.43A15.65,15.65,0,0,0,247.89,80.91ZM128,208,24.09,82.74A170.76,170.76,0,0,1,128,48,170.76,170.76,0,0,1,231.91,82.74Z"></path></svg></span><span class="row-key" id="lbl-net">Koneksi perangkat</span></span>
+                        <span class="row-val" id="val-net">Memeriksa...</span>
+                    </div>
+                    <div class="row">
+                        <span class="row-key-wrap"><span class="ico-chip" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" fill="currentColor" viewBox="0 0 256 256"><path d="M216,152v48a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V152a8,8,0,0,1,8-8H208A8,8,0,0,1,216,152ZM208,48H48a8,8,0,0,0-8,8v48a8,8,0,0,0,8,8H208a8,8,0,0,0,8-8V56A8,8,0,0,0,208,48Z" opacity="0.2"></path><path d="M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208v48Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208v48ZM192,80a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z"></path></svg></span><span class="row-key" id="lbl-srv">Server Nusawache</span></span>
+                        <span class="row-val" id="val-srv">Memeriksa...</span>
+                    </div>
+                    <div class="row">
+                        <span class="row-key-wrap"><span class="ico-chip" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" fill="currentColor" viewBox="0 0 256 256"><path d="M216,80c0,26.51-39.4,48-88,48S40,106.51,40,80s39.4-48,88-48S216,53.49,216,80Z" opacity="0.2"></path><path d="M128,24C74.17,24,32,48.6,32,80v96c0,31.4,42.17,56,96,56s96-24.6,96-56V80C224,48.6,181.83,24,128,24Zm80,104c0,9.62-7.88,19.43-21.61,26.92C170.93,163.35,150.19,168,128,168s-42.93-4.65-58.39-13.08C55.88,147.43,48,137.62,48,128V111.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64ZM69.61,53.08C85.07,44.65,105.81,40,128,40s42.93,4.65,58.39,13.08C200.12,60.57,208,70.38,208,80s-7.88,19.43-21.61,26.92C170.93,115.35,150.19,120,128,120s-42.93-4.65-58.39-13.08C55.88,99.43,48,89.62,48,80S55.88,60.57,69.61,53.08ZM186.39,202.92C170.93,211.35,150.19,216,128,216s-42.93-4.65-58.39-13.08C55.88,195.43,48,185.62,48,176V159.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64V176C208,185.62,200.12,195.43,186.39,202.92Z"></path></svg></span><span class="row-key" id="lbl-db">Database MySQL</span></span>
+                        <span class="row-val" id="val-db">Memeriksa...</span>
+                    </div>
+                    <div class="row">
+                        <span class="row-key-wrap"><span class="ico-chip" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" fill="currentColor" viewBox="0 0 256 256"><path d="M224,128a96,96,0,1,1-96-96A96,96,0,0,1,224,128Z" opacity="0.2"></path><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z"></path></svg></span><span class="row-key" id="lbl-time">Pemeriksaan terakhir</span></span>
+                        <span class="row-val" id="val-time">-</span>
+                    </div>
+                    <button type="button" class="probe-btn" id="btn-probe" style="display:inline-flex;align-items:center;justify-content:center;gap:8px;"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M216,128a88,88,0,1,1-88-88A88,88,0,0,1,216,128Z" opacity="0.2"></path><path d="M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z"></path></svg><span id="btn-probe-txt">Periksa Status Sekarang</span></button>
+                    <details>
+                        <summary id="lbl-details" style="gap:8px;"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 256 256" aria-hidden="true"><path d="M224,56V200a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V56a8,8,0,0,1,8-8H216A8,8,0,0,1,224,56Z" opacity="0.2"></path><path d="M128,128a8,8,0,0,1-3,6.25l-40,32a8,8,0,1,1-10-12.5L107.19,128,75,102.25a8,8,0,1,1,10-12.5l40,32A8,8,0,0,1,128,128Zm48,24H136a8,8,0,0,0,0,16h40a8,8,0,0,0,0-16Zm56-96V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z"></path></svg><span id="lbl-details-txt">Rincian permintaan</span></summary>
+                        <div class="meta" id="err-meta" data-status="{{ status }}" data-msg="{{ message }}">
+                            HTTP {{ status }} · {{ message }}
+                        </div>
+                    </details>
+                </aside>
+            </main>
+        </div>
+        <script>
+            (function () {
+                const metaEl = document.getElementById('err-meta');
+                const status = Number(metaEl ? metaEl.dataset.status : '400') || 400;
+                const serverMsg = (metaEl && metaEl.dataset.msg) || '';
+                let lang = 'id';
+                try {
+                    const saved = localStorage.getItem('nusawache_lang');
+                    if (saved) lang = saved.split(/[-_]/)[0].toLowerCase();
+                } catch (_) {}
+                const isAr = lang === 'ar';
+                document.documentElement.lang = ['id', 'en', 'zh', 'hi', 'es', 'fr', 'ar', 'pt'].includes(lang) ? lang : 'id';
+                document.documentElement.dir = isAr ? 'rtl' : 'ltr';
+
+                const isEn = lang === 'en';
+                const copyMap = {
+                    400: isAr
+                        ? ['الطلب غير صالح', 'تحقق من البيانات أو الرابط الذي أرسلته ثم أعد المحاولة.']
+                        : isEn
+                          ? ['Bad request', 'Check the submitted data or address and try again.']
+                          : ['Permintaan tidak valid', 'Periksa alamat atau data yang dikirim lalu coba kembali.'],
+                    401: isAr
+                        ? ['يجب تسجيل الدخول', 'سجّل الدخول إلى حساب متجرك للوصول إلى هذه الصفحة.']
+                        : isEn
+                          ? ['Sign in required', 'Sign in to your store account to open this page.']
+                          : ['Autentikasi diperlukan', 'Silakan masuk ke akun toko Anda untuk membuka halaman ini.'],
+                    403: isAr
+                        ? ['الوصول مرفوض', serverMsg || 'لا يملك دورك الحالي صلاحية تنفيذ هذا الإجراء.']
+                        : isEn
+                          ? ['Access denied', serverMsg || 'Your current role does not have permission for this action.']
+                          : ['Akses ditolak', serverMsg || 'Peran akun Anda tidak memiliki izin untuk aksi atau halaman ini.'],
+                    404: isAr
+                        ? ['الصفحة غير موجودة', 'الرابط الذي فتحته غير متاح أو تم نقله.']
+                        : isEn
+                          ? ['Page not found', 'The link you opened is unavailable or has been moved.']
+                          : ['Halaman tidak ditemukan', 'Tautan yang Anda buka tidak tersedia atau sudah dipindahkan.'],
+                    405: isAr
+                        ? ['طريقة الطلب غير مسموحة', 'هذا المسار لا يدعم نوع الطلب المرسل. افتح الصفحة مباشرة من القائمة.']
+                        : isEn
+                          ? ['Method not allowed', 'This route does not accept that request method. Open the page directly from the menu.']
+                          : ['Metode tidak diizinkan', 'Alamat ini tidak mendukung metode permintaan yang dikirim. Buka halaman langsung dari tautan menu.'],
+                    408: isAr
+                        ? ['انتهت مهلة الطلب', 'استغرق الخادم وقتاً أطول من المتوقع للرد. أعد المحاولة الآن.']
+                        : isEn
+                          ? ['Request timed out', 'The server took too long to answer. Please try again.']
+                          : ['Waktu permintaan habis', 'Permintaan melewati batas waktu tunggu. Silakan coba muat ulang.'],
+                    413: isAr
+                        ? ['حجم الملف كبير جداً', 'قلّص حجم الملف المرفوع ثم أعد المحاولة.']
+                        : isEn
+                          ? ['File too large', 'Reduce the uploaded file size and try again.']
+                          : ['Ukuran berkas terlalu besar', 'Perkecil ukuran file CSV atau gambar bukti lalu unggah ulang.'],
+                    419: isAr
+                        ? ['انتهت صلاحية الجلسة', 'حدّث الصفحة للحصول على رمز أمان جديد ثم أعد الإرسال.']
+                        : isEn
+                          ? ['Session expired', 'Refresh the page to get a new security token and submit again.']
+                          : ['Sesi halaman berakhir', 'Muat ulang halaman untuk memperbarui token keamanan lalu kirim kembali.'],
+                    422: isAr
+                        ? ['تعذّر معالجة البيانات', serverMsg || 'بعض الحقول غير صالحة أو غير مكتملة.']
+                        : isEn
+                          ? ['Unable to process request', serverMsg || 'Some submitted fields are invalid or incomplete.']
+                          : ['Data tidak dapat diproses', serverMsg || 'Periksa kembali kolom yang dikirim karena ada format yang belum sesuai.'],
+                    429: isAr
+                        ? ['طلبات كثيرة جداً', 'انتظر لحظة قبل إعادة المحاولة حتى لا يُضغط على الخادم.']
+                        : isEn
+                          ? ['Too many requests', 'Wait a moment before trying again so the server is not overloaded.']
+                          : ['Terlalu banyak permintaan', 'Batas percobaan sementara tercapai. Tunggu beberapa saat sebelum mencoba kembali.'],
+                };
+
+                const chosen = copyMap[status] || (isAr
+                    ? ['تعذّر تنفيذ الطلب', serverMsg || 'تحقق من الرابط أو ارجع إلى الرئيسية.']
+                    : isEn
+                      ? ['Request could not be completed', serverMsg || 'Check the address or return home.']
+                      : ['Permintaan belum dapat diproses', serverMsg || 'Periksa kembali alamat yang diakses atau kembali ke beranda.']);
+
+                document.getElementById('err-title').textContent = chosen[0];
+                document.getElementById('err-body').textContent = chosen[1];
+                document.title = status + ' · ' + chosen[0] + ' · Nusawache';
+                document.getElementById('err-meta').textContent =
+                    'HTTP ' + status + ' · ' + window.location.pathname + (serverMsg ? ' · ' + serverMsg : '');
+
+                const navLabels = isAr
+                    ? ['الرئيسية', 'الميزات', 'حول', 'مقالات', 'تواصل', 'تسجيل الدخول', 'حماية الأموال، من نوسانتارا']
+                    : isEn
+                      ? ['Home', 'Features', 'About', 'Insights', 'Contact', 'Sign in', 'Guarding Funds, By Nusantara']
+                      : ['Beranda', 'Fitur', 'Tentang', 'Wawasan', 'Kontak', 'Masuk', 'Kawal Dana, Oleh Nusantara'];
+                ['home', 'features', 'about', 'blog', 'contact'].forEach((k, i) => {
+                    document.getElementById('nav-' + k).textContent = navLabels[i];
+                    document.getElementById('mnav-' + k).textContent = navLabels[i];
+                });
+                document.getElementById('hdr-login').textContent = navLabels[5];
+                document.getElementById('mnav-login').textContent = navLabels[5];
+                document.getElementById('hdr-tag').textContent = navLabels[6];
+
+                const menuToggle = document.getElementById('nw-menu-toggle');
+                const mobileDrawer = document.getElementById('nw-mobile-drawer');
+                menuToggle.addEventListener('click', function () {
+                    const next = !mobileDrawer.classList.contains('open');
+                    mobileDrawer.classList.toggle('open', next);
+                    menuToggle.setAttribute('aria-expanded', String(next));
+                });
+
+                if (isAr) {
+                    document.getElementById('btn-primary-txt').textContent = status === 401 ? 'تسجيل الدخول' : 'العودة إلى الرئيسية';
+                    document.getElementById('btn-back-txt').textContent = 'الصفحة السابقة';
+                    document.getElementById('lnk-features-txt').textContent = 'الميزات';
+                    document.getElementById('lnk-contact-txt').textContent = 'التواصل والأسئلة';
+                    document.getElementById('lnk-login').textContent = 'تسجيل الدخول';
+                    document.getElementById('diag-title').textContent = 'حالة النظام المباشرة';
+                    document.getElementById('lbl-net').textContent = 'اتصال الجهاز';
+                    document.getElementById('lbl-srv').textContent = 'خادم Nusawache';
+                    document.getElementById('lbl-db').textContent = 'قاعدة بيانات MySQL';
+                    document.getElementById('lbl-time').textContent = 'آخر فحص';
+                    document.getElementById('btn-probe-txt').textContent = 'إعادة الفحص الآن';
+                    document.getElementById('lbl-details-txt').textContent = 'تفاصيل الطلب';
+                } else if (isEn) {
+                    document.getElementById('btn-primary-txt').textContent = status === 401 ? 'Sign in' : 'Back to Home';
+                    document.getElementById('btn-back-txt').textContent = 'Go Back';
+                    document.getElementById('lnk-features-txt').textContent = 'Features';
+                    document.getElementById('lnk-contact-txt').textContent = 'Contact & FAQ';
+                    document.getElementById('lnk-login').textContent = 'Sign in';
+                    document.getElementById('diag-title').textContent = 'Live System Status';
+                    document.getElementById('lbl-net').textContent = 'Device connection';
+                    document.getElementById('lbl-srv').textContent = 'Nusawache server';
+                    document.getElementById('lbl-db').textContent = 'MySQL database';
+                    document.getElementById('lbl-time').textContent = 'Last checked';
+                    document.getElementById('btn-probe-txt').textContent = 'Check Status Now';
+                    document.getElementById('lbl-details-txt').textContent = 'Request details';
+                }
+                if (status === 401) {
+                    document.getElementById('btn-primary').setAttribute('href', '/login');
+                }
+                document.getElementById('btn-back').addEventListener('click', function () {
+                    if (window.history.length > 1) window.history.back();
+                    else window.location.href = '/';
+                });
+
+                const okTxt = isAr ? 'متصل' : isEn ? 'Connected' : 'Terhubung';
+                const offTxt = isAr ? 'غير متصل' : isEn ? 'Offline' : 'Terputus';
+                const downTxt = isAr ? 'لا يستجيب' : isEn ? 'Unreachable' : 'Tidak merespons';
+                const unknownTxt = isAr ? 'غير معروف' : isEn ? 'Unknown' : 'Belum diketahui';
+                const checkingTxt = isAr ? 'جارٍ الفحص...' : isEn ? 'Checking...' : 'Memeriksa...';
+
+                const valNet = document.getElementById('val-net');
+                const valSrv = document.getElementById('val-srv');
+                const valDb = document.getElementById('val-db');
+                const valTime = document.getElementById('val-time');
+                const probeBtn = document.getElementById('btn-probe');
+
+                async function runProbe() {
+                    probeBtn.disabled = true;
+                    valNet.textContent = navigator.onLine ? okTxt : offTxt;
+                    valNet.className = 'row-val ' + (navigator.onLine ? 'val-ok' : 'val-err');
+                    valSrv.textContent = checkingTxt;
+                    valSrv.className = 'row-val val-warn';
+                    valDb.textContent = checkingTxt;
+                    valDb.className = 'row-val val-warn';
+
+                    const t0 = performance.now();
+                    try {
+                        const ctrl = new AbortController();
+                        const timer = setTimeout(() => ctrl.abort(), 3500);
+                        const res = await fetch('/api/system-status', { cache: 'no-store', signal: ctrl.signal });
+                        clearTimeout(timer);
+                        const ms = Math.round(performance.now() - t0);
+                        const data = await res.json().catch(() => null);
+                        valSrv.textContent = (isAr ? 'نشط' : isEn ? 'Active' : 'Aktif') + ' · ' + ms + ' ms';
+                        valSrv.className = 'row-val val-ok';
+                        if (data && data.database === 'ok') {
+                            valDb.textContent = okTxt;
+                            valDb.className = 'row-val val-ok';
+                        } else if (data && data.database === 'error') {
+                            valDb.textContent = offTxt;
+                            valDb.className = 'row-val val-err';
+                        } else {
+                            valDb.textContent = unknownTxt;
+                            valDb.className = 'row-val val-warn';
+                        }
+                    } catch (_) {
+                        valSrv.textContent = downTxt;
+                        valSrv.className = 'row-val val-err';
+                        valDb.textContent = unknownTxt;
+                        valDb.className = 'row-val val-warn';
+                    }
+                    valTime.textContent = new Date().toLocaleTimeString();
+                    probeBtn.disabled = false;
+                }
+
+                probeBtn.addEventListener('click', runProbe);
+                window.addEventListener('online', runProbe);
+                window.addEventListener('offline', runProbe);
+                runProbe();
+            })();
+        </script>
+    </body>
+</html>

@@ -168,12 +168,10 @@ pub async fn account_security_headers(request: Request, next: Next) -> Response 
         || request.path().starts_with("/dashboard")
         || request.path().starts_with("/approvals")
         || request.path().starts_with("/audit")
+        || request.path().starts_with("/security")
         || request.authenticated().await.unwrap_or(false);
 
     let response = next.run(request).await;
-    let response = response
-        .with_header("x-frame-options", "DENY")
-        .with_header("referrer-policy", "strict-origin-when-cross-origin");
 
     if is_sensitive {
         response

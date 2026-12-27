@@ -1,7 +1,8 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::head::{Head, ImageType, OgImage, OgType, Robots, TwitterCard};
 use laravel::{Application, inertia, model};
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::{HandleInertiaRequests, apply_security_headers};
 use crate::models::User;
 use crate::routes;
 
@@ -23,10 +24,41 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware)
+                web.append(apply_security_headers)
+                    .append(inertia::middleware(HandleInertiaRequests))
                     .append(crate::http::middleware::account_security_headers)
                     .append(crate::http::middleware::maintenance_mode);
+            });
+            middleware.api(|api| {
+                api.append(apply_security_headers);
+            });
+        })
+        .with_head(|head, _config| {
+            let default_og = OgImage::new("/images/og/default.png")
+                .size(1200, 630)
+                .mime(ImageType::Png)
+                .alt("Nusawache, Kawal Dana Oleh Nusantara: Audit Pencairan dan Pajak PMK 37/2025");
+
+            head.defaults(
+                Head::new()
+                    .description(
+                        "Nusawache membantu seller UMKM memeriksa selisih pencairan, ongkir retur COD, dan pajak PPh 22 PMK 37/2025 lewat 3 gerbang persetujuan.",
+                    )
+                    .og_site_name("Nusawache")
+                    .og_locale("id_ID")
+                    .og_type(OgType::Website)
+                    .og_image(default_og.clone())
+                    .twitter_card(TwitterCard::SummaryLargeImage),
+            );
+            head.errors(
+                Head::new()
+                    .robots([Robots::NoIndex, Robots::Follow])
+                    .og_image(default_og),
+            );
+        })
+        .with_errors(|errors, _config| {
+            errors.respond(|response, _error, _request| {
+                response.with_header("cache-control", "no-store, no-cache, must-revalidate")
             });
         })
 }

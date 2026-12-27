@@ -190,21 +190,6 @@
         font-family: var(--font-numeric);
         font-variant-numeric: tabular-nums lining-nums;
     }
-    ::-webkit-scrollbar {
-        width: 10px;
-        height: 10px;
-    }
-
-    ::-webkit-scrollbar-track {
-        background: transparent;
-    }
-
-    ::-webkit-scrollbar-thumb {
-        background: rgba(31, 61, 43, 0.22);
-        border: 2px solid transparent;
-        background-clip: content-box;
-        border-radius: 9999px;
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -262,10 +247,16 @@
 }
 .credix-bezel {
     background: rgba(255, 255, 255, 0.24);
-    backdrop-filter: blur(10px) saturate(135%);
-    -webkit-backdrop-filter: blur(10px) saturate(135%);
     border: 1px solid rgba(255, 255, 255, 0.36);
     padding: 6px;
+}
+
+/* Keep backdrop-filter off mobile (< 1024px) so WebKit/mobile GPUs never downsample child text */
+@media (min-width: 1024px) {
+    .credix-bezel {
+        backdrop-filter: blur(10px) saturate(135%);
+        -webkit-backdrop-filter: blur(10px) saturate(135%);
+    }
 }
 .credix-shadow {
     box-shadow:
@@ -287,18 +278,19 @@
     background: rgba(31, 61, 43, 0.16);
 }
 .credix-pill-soft {
-    background: linear-gradient(180deg, #efe6d5 0%, #faf6ee 50%, #e8dcc4 100%);
+    background: #e8dcc4;
     color: #1f3d2b;
-    border: 1px solid rgba(31, 61, 43, 0.2);
+    border: 1px solid rgba(31, 61, 43, 0.22);
     transition:
         transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
         border-color 180ms ease,
-        background 180ms ease;
+        background-color 180ms ease;
 }
 
 .credix-pill-soft:hover:not(:disabled) {
     transform: translateY(-1px);
-    border-color: rgba(31, 61, 43, 0.38);
+    background: #dfd1b4;
+    border-color: rgba(31, 61, 43, 0.42);
 }
 
 .credix-pill-primary {
@@ -424,7 +416,18 @@
     }
     to {
         opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
+        transform: none;
+    }
+}
+
+@keyframes kc-hero-enter-mobile {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 16px, 0);
+    }
+    to {
+        opacity: 1;
+        transform: none;
     }
 }
 
@@ -435,28 +438,34 @@
     }
     to {
         opacity: 1;
-        transform: translate3d(0, 0, 0);
+        transform: none;
     }
 }
 
 .kc-load-1 {
-    animation: kc-hero-enter 620ms cubic-bezier(0.16, 1, 0.3, 1) 40ms both;
+    animation: kc-hero-enter 620ms cubic-bezier(0.16, 1, 0.3, 1) 40ms backwards;
 }
 
 .kc-load-2 {
-    animation: kc-hero-enter 620ms cubic-bezier(0.16, 1, 0.3, 1) 110ms both;
+    animation: kc-hero-enter 620ms cubic-bezier(0.16, 1, 0.3, 1) 110ms backwards;
 }
 
 .kc-load-3 {
-    animation: kc-hero-enter 620ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both;
+    animation: kc-hero-enter 620ms cubic-bezier(0.16, 1, 0.3, 1) 180ms backwards;
 }
 
 .kc-load-4 {
-    animation: kc-hero-enter 680ms cubic-bezier(0.16, 1, 0.3, 1) 260ms both;
+    animation: kc-hero-enter 680ms cubic-bezier(0.16, 1, 0.3, 1) 260ms backwards;
+}
+
+@media (max-width: 1023px) {
+    .kc-load-4 {
+        animation: kc-hero-enter-mobile 520ms cubic-bezier(0.16, 1, 0.3, 1) 180ms backwards;
+    }
 }
 
 .kc-tab-enter {
-    animation: kc-tab-fade 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation: kc-tab-fade 240ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .kc-reveal {
@@ -511,6 +520,7 @@
 .kc-mask-rise {
     display: inline-block;
     will-change: transform, opacity;
+    backface-visibility: hidden;
     animation: kc-mask-rise 780ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -524,6 +534,63 @@
 
 .kc-mask-rise-3 {
     animation-delay: 280ms;
+}
+
+/* Hero Rotating Word (clipped vertical swap, smooth width glide, GPU-only) */
+@keyframes nw-rotate-in {
+    from {
+        transform: translate3d(0, 128%, 0);
+        opacity: 0;
+    }
+    to {
+        transform: translate3d(0, 0, 0);
+        opacity: 1;
+    }
+}
+
+@keyframes nw-rotate-out {
+    from {
+        transform: translate3d(0, 0, 0);
+        opacity: 1;
+    }
+    to {
+        transform: translate3d(0, -128%, 0);
+        opacity: 0;
+    }
+}
+
+.nw-rotate-slot {
+    position: relative;
+    display: inline-block;
+    overflow: visible;
+    contain: style;
+    clip-path: inset(0 -4px -0.14em -4px);
+    vertical-align: baseline;
+    text-align: start;
+    transition: width 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nw-rotate-current {
+    display: inline-block;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+}
+
+.nw-rotate-prev {
+    position: absolute;
+    inset-inline-start: 0;
+    top: 0;
+    display: inline-block;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+}
+
+.nw-rotate-in {
+    animation: nw-rotate-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nw-rotate-out {
+    animation: nw-rotate-out 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Route Transition: Fade and Sweep (directional, GPU-only, sticky-safe) */
@@ -646,78 +713,26 @@ html[data-kc-nav='fade-enter'] main {
 }
 
 /* Gate A/B/C Segmented Pill & Panel: Squash and Stretch (area-preserving, reduced-motion safe) */
-@keyframes kc-pill-squash {
-    0% {
-        transform: scale3d(1, 1, 1);
-    }
-    26% {
-        transform: scale3d(1.26, 0.78, 1);
-    }
-    54% {
-        transform: scale3d(0.88, 1.14, 1);
-    }
-    76% {
-        transform: scale3d(1.06, 0.95, 1);
-    }
-    100% {
-        transform: scale3d(1, 1, 1);
-    }
+/* Gate A/B/C shared-element layout animation (no squash-and-stretch distortion) */
+.kc-gate-layout-pill {
+    transition: none;
+    will-change: transform, width, height;
 }
 
-@keyframes kc-pill-squash-wide {
-    0% {
-        transform: scale3d(1, 1, 1);
-    }
-    28% {
-        transform: scale3d(1.42, 0.72, 1);
-    }
-    56% {
-        transform: scale3d(0.84, 1.18, 1);
-    }
-    78% {
-        transform: scale3d(1.07, 0.94, 1);
-    }
-    100% {
-        transform: scale3d(1, 1, 1);
-    }
+.kc-gate-layout-pill[data-animating='true'] {
+    transition:
+        transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        width 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        height 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes kc-gate-panel-squash {
-    0% {
-        opacity: 0.25;
-        transform: translate3d(calc(var(--kc-gate-dir, 1) * 18px), 0, 0) scale3d(1.05, 0.95, 1);
-    }
-    58% {
-        opacity: 1;
-        transform: translate3d(0, 0, 0) scale3d(0.985, 1.015, 1);
-    }
-    82% {
-        transform: translate3d(0, 0, 0) scale3d(1.008, 0.992, 1);
-    }
-    100% {
-        opacity: 1;
-        transform: translate3d(0, 0, 0) scale3d(1, 1, 1);
-    }
+.kc-gate-layout-viewport {
+    transition: none;
 }
 
-.kc-gate-pill-track {
-    transition: transform 420ms cubic-bezier(0.34, 1.38, 0.56, 1);
-    will-change: transform;
-}
-
-.kc-gate-pill-squash {
-    animation: kc-pill-squash 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
-    transform-origin: center center;
-}
-
-.kc-gate-pill-squash-wide {
-    animation: kc-pill-squash-wide 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
-    transform-origin: center center;
-}
-
-.kc-gate-panel-enter {
-    animation: kc-gate-panel-squash 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
-    transform-origin: center center;
+.kc-gate-layout-viewport[data-animating='true'] {
+    transition: height 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: height;
 }
 
 /* Alur Kerja (#cara-kerja) Staggered Concentric Stage Animation (compositor-only, reduced-motion safe) */
@@ -814,13 +829,12 @@ html[data-kc-nav='fade-enter'] main {
     .kc-load-4,
     .kc-tab-enter,
     .kc-mask-rise,
+    .nw-rotate-in,
+    .nw-rotate-out,
     .kc-reveal,
     .kc-skeleton,
     .kc-skeleton-dark,
     .kc-skeleton-purple,
-    .kc-gate-pill-squash,
-    .kc-gate-pill-squash-wide,
-    .kc-gate-panel-enter,
     .kc-wf-icon,
     .kc-wf-ring,
     .kc-wf-chip,
@@ -837,13 +851,21 @@ html[data-kc-nav='fade-enter'] main {
         will-change: auto !important;
     }
 
-    .kc-gate-pill-track {
+    .kc-gate-layout-pill,
+    .kc-gate-layout-viewport {
         transition: none !important;
+        will-change: auto !important;
     }
 
     #kc-sweep-curtain {
         display: none !important;
     }
+}
+
+/* Keep monetary figures, codes, and Latin acronyms crisp inside RTL Arabic mode */
+[dir='rtl'] .font-mono,
+[dir='rtl'] .tabular-nums {
+    unicode-bidi: isolate;
 }
 
 /* Exact Credix Component Primitives (Forest Green #1F3D2B / Sand Beige #E8DCC4 / Electric Purple #ACBD5E) */
@@ -893,8 +915,8 @@ html[data-kc-nav='fade-enter'] main {
     font-weight: 500;
     line-height: 1.1;
     color: #1f3d2b;
-    border: 1px solid rgba(172, 189, 94, 0.34);
-    background-image: linear-gradient(180deg, #dfd2b7 0%, #f5efe2 50%, #dfd2b7 100%);
+    border: 1px solid rgba(31, 61, 43, 0.26);
+    background: #e8dcc4;
     transition:
         transform 325ms cubic-bezier(0.175, 0.885, 0.32, 1.275),
         border-color 250ms ease,
@@ -904,7 +926,8 @@ html[data-kc-nav='fade-enter'] main {
 
 .credix-btn:hover:not(:disabled) {
     transform: scale(1.05);
-    border-color: rgba(31, 61, 43, 0.8);
+    background: #dfd1b4;
+    border-color: rgba(31, 61, 43, 0.52);
 }
 
 .credix-btn:disabled {
@@ -1006,6 +1029,18 @@ html[data-kc-nav='fade-enter'] main {
     box-shadow: 0 0 0 3px rgba(172, 189, 94, 0.25);
 }
 
+/* Keep frosted dark look during browser autofill so the password eye icon stays high-contrast */
+.credix-input-glass:-webkit-autofill,
+.credix-input-glass:-webkit-autofill:hover,
+.credix-input-glass:-webkit-autofill:focus,
+.credix-textarea-glass:-webkit-autofill {
+    -webkit-box-shadow: 0 0 0 1000px #20392a inset !important;
+    -webkit-text-fill-color: #faf8f3 !important;
+    caret-color: #faf8f3;
+    border-color: rgba(232, 220, 196, 0.65);
+    transition: background-color 9999s ease-out 0s;
+}
+
 .credix-textarea-glass {
     border-radius: 12px;
     padding: 14px 20px;
@@ -1035,8 +1070,8 @@ html[data-kc-nav='fade-enter'] main {
     height: 52px;
     border-radius: 50px;
     padding-left: 22px;
-    background: linear-gradient(180deg, #dfd2b7 0%, #f4ede0 52%, #dfd2b7 100%);
-    border: 1px solid rgba(31, 61, 43, 0.24);
+    background: #faf8f3;
+    border: 1px solid rgba(31, 61, 43, 0.28);
     font-family: var(--font-body);
     font-size: 16px;
     color: #1f3d2b;
@@ -1065,6 +1100,9 @@ html[data-kc-nav='fade-enter'] main {
     display: flex;
     align-items: center;
     width: max-content;
+    transform: translate3d(0, 0, 0);
+    will-change: transform;
+    backface-visibility: hidden;
     animation: kc-marquee 24s linear infinite;
 }
 
@@ -1108,6 +1146,8 @@ html[data-kc-nav='fade-enter'] main {
 .kc-faq-stack-card {
     transform-origin: top center;
     will-change: transform;
+    backface-visibility: hidden;
+    contain: style;
 }
 
 .credix-faq-content {
@@ -1122,4 +1162,527 @@ html[data-kc-nav='fade-enter'] main {
 
 .credix-faq-inner {
     overflow: hidden;
+}
+
+/* ============================================================================
+   Global Accessibility Modes (controlled by AccessibilityWidget.tsx)
+   Avoids filter/transform on html, body, or #app so fixed/sticky layouts stay intact.
+   ============================================================================ */
+
+html[data-a11y-font='dyslexia'] body,
+html[data-a11y-font='dyslexia'] #app :not(.material-symbols-outlined) {
+    font-family: 'Atkinson Hyperlegible', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif !important;
+}
+
+html[data-a11y-spacing='wide'] #app p,
+html[data-a11y-spacing='wide'] #app li,
+html[data-a11y-spacing='wide'] #app a,
+html[data-a11y-spacing='wide'] #app label,
+html[data-a11y-spacing='wide'] #app h1,
+html[data-a11y-spacing='wide'] #app h2,
+html[data-a11y-spacing='wide'] #app h3,
+html[data-a11y-spacing='wide'] #app h4,
+html[data-a11y-spacing='wide'] #app blockquote {
+    line-height: 1.75 !important;
+    letter-spacing: 0.06em !important;
+    word-spacing: 0.14em !important;
+}
+
+html[data-a11y-align='left'] #app main p,
+html[data-a11y-align='left'] #app main li,
+html[data-a11y-align='left'] #app main h1,
+html[data-a11y-align='left'] #app main h2,
+html[data-a11y-align='left'] #app main h3,
+html[data-a11y-align='left'] #app main blockquote {
+    text-align: start !important;
+}
+
+html[data-a11y-links='highlight'] #app a[href]:not([data-nw-brand]),
+html[data-a11y-links='highlight'] #app button:not(:disabled) {
+    text-decoration: underline !important;
+    text-underline-offset: 4px !important;
+    text-decoration-thickness: 2px !important;
+    outline: 2px solid rgba(172, 189, 94, 0.72);
+    outline-offset: 2px;
+}
+
+html[data-a11y-contrast='high'] body,
+html[data-a11y-contrast='high'] #app main,
+html[data-a11y-contrast='high'] #app footer {
+    background-color: #ffffff !important;
+    color: #0b1710 !important;
+}
+
+html[data-a11y-contrast='high'] #app footer :where(a, p, span, h2, h3, label) {
+    color: #0b1710 !important;
+}
+
+html[data-a11y-contrast='high'] #app :where(p, span, li, label, h1, h2, h3, h4, td, th, a) {
+    text-shadow: none !important;
+}
+
+html[data-a11y-contrast='high'] #app :where(button, a[href], input, select, textarea) {
+    border-color: #0b1710 !important;
+}
+
+html[data-a11y-contrast='high'] #app :where(input, select, textarea) {
+    border-width: 2px !important;
+}
+
+html[data-a11y-contrast='high'] #app *:focus-visible {
+    outline: 3px solid #0b1710 !important;
+    outline-offset: 3px !important;
+}
+
+html[data-a11y-cursor='large'],
+html[data-a11y-cursor='large'] * {
+    cursor:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M4 3l24 14-10.5 2.4L13.2 31z' fill='%230b1710' stroke='%23ffffff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E")
+            4 3,
+        auto !important;
+}
+
+html[data-a11y-cursor='large'] a,
+html[data-a11y-cursor='large'] button,
+html[data-a11y-cursor='large'] select,
+html[data-a11y-cursor='large'] [role='button'] {
+    cursor:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M12 4l4 18 5-4 6 9 4-2.5-6-9 6-2z' fill='%230b1710' stroke='%23acbd5e' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E")
+            12 4,
+        pointer !important;
+}
+
+html[data-a11y-motion='paused'] {
+    scroll-behavior: auto !important;
+}
+
+html[data-a11y-motion='paused'] #app *,
+html[data-a11y-motion='paused'] #app *::before,
+html[data-a11y-motion='paused'] #app *::after,
+html[data-a11y-motion='paused'] #kc-sweep-curtain,
+html[data-a11y-motion='paused'] .nw-a11y-panel,
+html[data-a11y-motion='paused'] .nw-lockout-card,
+html[data-a11y-motion='paused'] .nw-lockout-backdrop,
+html[data-a11y-motion='paused'] .nw-splash {
+    animation: none !important;
+    animation-play-state: paused !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+}
+
+html[data-a11y-motion='paused'] .credix-marquee-track {
+    animation: none !important;
+    transform: none !important;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: center;
+}
+
+html[data-a11y-motion='paused'] .credix-marquee-dup {
+    display: none !important;
+}
+
+html[data-a11y-motion='paused'] .credix-btn:hover:not(:disabled),
+html[data-a11y-motion='paused'] .credix-btn-solid:hover:not(:disabled),
+html[data-a11y-motion='paused'] .credix-btn-purple:hover:not(:disabled) {
+    transform: none !important;
+}
+
+[data-nw-speaking='true']:not(.nw-a11y-panel):not([data-nw-a11y-ui='true']) {
+    outline: 3px solid #acbd5e !important;
+    outline-offset: 4px !important;
+    background-color: rgba(172, 189, 94, 0.16) !important;
+    border-radius: 6px;
+}
+
+html[data-a11y-images='hidden'] #app img:not([data-nw-brand='true']) {
+    opacity: 0 !important;
+    visibility: hidden !important;
+}
+
+.nw-a11y-panel {
+    animation: nw-a11y-pop 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nw-lockout-card {
+    animation: nw-lockout-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    will-change: transform, opacity;
+    backface-visibility: hidden;
+}
+
+.nw-lockout-backdrop {
+    animation: kc-page-fade-in 200ms ease-out both;
+}
+
+@keyframes nw-lockout-in {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 12px, 0) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+@keyframes nw-a11y-pop {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 10px, 0) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nw-a11y-panel,
+    .nw-lockout-card,
+    .nw-lockout-backdrop {
+        animation: none !important;
+    }
+}
+
+/* ============================================================================
+   Editorial Letter-Stagger Splash Screen (inspired by masked letter rise)
+   Runs on initial entry (bypassed under prefers-reduced-motion / pauseMotion).
+   ============================================================================ */
+
+.nw-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 9998;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #13261b;
+    color: #faf8f3;
+    transition: transform 620ms cubic-bezier(0.76, 0, 0.24, 1);
+    will-change: transform;
+}
+
+.nw-splash-exit {
+    transform: translate3d(0, -100%, 0);
+}
+
+.nw-splash-mask {
+    overflow: hidden;
+    padding-bottom: 0.14em;
+    padding-top: 0.08em;
+}
+
+.nw-splash-letter-mask {
+    display: inline-block;
+    overflow: hidden;
+    padding-bottom: 0.12em;
+    padding-top: 0.06em;
+    margin-bottom: -0.12em;
+    margin-top: -0.06em;
+}
+
+.nw-splash-mark {
+    display: block;
+    opacity: 0;
+    transform: translate3d(0, 110%, 0) scale(0.92);
+    animation: nw-splash-mark-in 560ms cubic-bezier(0.16, 1, 0.3, 1) 40ms forwards;
+}
+
+.nw-splash-mark-exit {
+    animation: nw-splash-exit-up 340ms cubic-bezier(0.7, 0, 0.84, 0) 0ms forwards;
+}
+
+.nw-splash-letter {
+    display: inline-block;
+    opacity: 0;
+    transform: translate3d(0, 118%, 0) rotate(3deg);
+    animation: nw-splash-letter-in 620ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    will-change: transform, opacity;
+}
+
+.nw-splash-letter-exit {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    animation: nw-splash-exit-up 360ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+}
+
+.nw-splash-line {
+    transform: scaleX(0);
+    transform-origin: center;
+    animation: nw-splash-line-in 620ms cubic-bezier(0.16, 1, 0.3, 1) 480ms forwards;
+}
+
+.nw-splash-tagline {
+    opacity: 0;
+    transform: translate3d(0, 110%, 0);
+    animation: nw-splash-tagline-in 520ms cubic-bezier(0.16, 1, 0.3, 1) 560ms forwards;
+}
+
+.nw-splash-tagline-exit {
+    animation: nw-splash-exit-up 260ms cubic-bezier(0.7, 0, 0.84, 0) 0ms forwards;
+}
+
+@keyframes nw-splash-mark-in {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 110%, 0) scale(0.92);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+@keyframes nw-splash-letter-in {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 118%, 0) rotate(3deg);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) rotate(0deg);
+    }
+}
+
+@keyframes nw-splash-line-in {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+@keyframes nw-splash-tagline-in {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 110%, 0);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes nw-splash-exit-up {
+    from {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+    to {
+        opacity: 0;
+        transform: translate3d(0, -112%, 0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nw-splash {
+        display: none !important;
+    }
+}
+
+/* ============================================================================
+   Exaggeration Form Error Animations (applied globally on invalid/server errors)
+   Anticipation + sharp overshoot shake + squash/stretch + clear error border.
+   ============================================================================ */
+
+[aria-invalid='true'],
+[data-nw-invalid='true'] {
+    border-color: #d94a3f !important;
+    box-shadow: 0 0 0 3px rgba(217, 74, 63, 0.24) !important;
+}
+
+.credix-input-glass[aria-invalid='true'],
+.credix-input-glass[data-nw-invalid='true'],
+.credix-textarea-glass[aria-invalid='true'],
+.credix-textarea-glass[data-nw-invalid='true'] {
+    border-color: #f6a69e !important;
+    box-shadow: 0 0 0 3px rgba(246, 166, 158, 0.34) !important;
+}
+
+.nw-field-exaggerate {
+    animation: nw-field-exaggerate 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    transform-origin: center;
+    will-change: transform;
+}
+
+.nw-error-exaggerate {
+    animation: nw-error-exaggerate 360ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+    transform-origin: left center;
+    will-change: transform, opacity;
+}
+
+[dir='rtl'] .nw-error-exaggerate {
+    transform-origin: right center;
+}
+
+.nw-btn-recoil {
+    animation: nw-btn-recoil 340ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    will-change: transform;
+}
+
+@keyframes nw-field-exaggerate {
+    0% {
+        transform: translate3d(0, 0, 0);
+    }
+    15% {
+        transform: translate3d(-7px, 0, 0);
+    }
+    32% {
+        transform: translate3d(6px, 0, 0);
+    }
+    50% {
+        transform: translate3d(-4px, 0, 0);
+    }
+    68% {
+        transform: translate3d(3px, 0, 0);
+    }
+    84% {
+        transform: translate3d(-1px, 0, 0);
+    }
+    100% {
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@keyframes nw-error-exaggerate {
+    0% {
+        opacity: 0;
+        transform: translate3d(0, -4px, 0) scale(0.95);
+    }
+    55% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1.03);
+    }
+    100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+@keyframes nw-btn-recoil {
+    0% {
+        transform: translate3d(0, 0, 0);
+    }
+    25% {
+        transform: translate3d(-3px, 0, 0);
+    }
+    55% {
+        transform: translate3d(3px, 0, 0);
+    }
+    80% {
+        transform: translate3d(-1px, 0, 0);
+    }
+    100% {
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nw-field-exaggerate,
+    .nw-error-exaggerate,
+    .nw-btn-recoil {
+        animation: none !important;
+    }
+}
+
+/* Branded Nusawache Scrollbars (Landing viewport + inner surfaces + A11y panel) */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #f0e9da;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(31, 61, 43, 0.45);
+    border: 2px solid #f0e9da;
+    border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #1f3d2b;
+}
+
+::-webkit-scrollbar-thumb:active {
+    background: #4a551f;
+}
+
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+html::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+html::-webkit-scrollbar-track {
+    background: #13261b;
+}
+
+html::-webkit-scrollbar-thumb {
+    background: rgba(172, 189, 94, 0.72);
+    border: 2px solid #13261b;
+    border-radius: 9999px;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+    background: #acbd5e;
+}
+
+html::-webkit-scrollbar-thumb:active {
+    background: #c2d275;
+}
+
+html::-webkit-scrollbar-corner {
+    background: #13261b;
+}
+
+.nw-a11y-scroll::-webkit-scrollbar {
+    width: 9px;
+}
+
+.nw-a11y-scroll::-webkit-scrollbar-track {
+    background: #f3ecde;
+    border-radius: 0 0 20px 0;
+    margin-block: 4px;
+}
+
+.nw-a11y-scroll::-webkit-scrollbar-thumb {
+    background: #1f3d2b;
+    border: 2px solid #f3ecde;
+    border-radius: 9999px;
+}
+
+.nw-a11y-scroll::-webkit-scrollbar-thumb:hover {
+    background: #4a551f;
+}
+
+.nw-a11y-scroll::-webkit-scrollbar-thumb:active {
+    background: #acbd5e;
+}
+
+html[data-a11y-contrast='high']::-webkit-scrollbar-track {
+    background: #0b1710;
+}
+
+html[data-a11y-contrast='high']::-webkit-scrollbar-thumb {
+    background: #c2d275;
+    border: 2px solid #0b1710;
+}
+
+/* Firefox fallback (scoped so Chromium keeps rounded ::-webkit-scrollbar pills) */
+@supports not selector(::-webkit-scrollbar) {
+    html {
+        scrollbar-width: thin;
+        scrollbar-color: #9bb04d #13261b;
+    }
+
+    .nw-a11y-scroll {
+        scrollbar-width: thin;
+        scrollbar-color: #1f3d2b #f3ecde;
+    }
 }

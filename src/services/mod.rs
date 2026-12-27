@@ -1,6 +1,10 @@
 pub mod audit;
+pub mod connectors;
 pub mod crypto;
 pub mod csv_parser;
+pub mod email;
 pub mod forensics;
+pub mod ocr;
 pub mod pdf_generator;
+pub mod totp;
 pub mod webhook;

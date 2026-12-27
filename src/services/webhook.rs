@@ -1,11 +1,11 @@
 use laravel::http::client;
 use serde_json::json;
 
-use crate::config::services::KawalCairIntegrations;
+use crate::config::services::NusawacheIntegrations;
 
 pub async fn dispatch_notification(title: &str, message: &str) -> String {
     let app_cfg = laravel::config();
-    let cfg = app_cfg.section::<KawalCairIntegrations>();
+    let cfg = app_cfg.section::<NusawacheIntegrations>();
     let mut statuses: Vec<String> = Vec::new();
 
     if cfg.has_telegram() {

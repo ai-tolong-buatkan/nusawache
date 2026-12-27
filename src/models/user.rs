@@ -1,3 +1,4 @@
+use laravel::auth::social::Provider;
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
@@ -25,9 +26,12 @@ pub struct User {
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
     #[serde(skip)]
-    pub password: PasswordHash,
+    pub password: Option<PasswordHash>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    pub provider: Option<Provider>,
+    pub provider_id: Option<String>,
+    pub avatar_url: Option<String>,
     #[default]
     pub role: String,
     #[default]
@@ -49,11 +53,26 @@ pub struct User {
     pub locked_until: Option<Timestamp>,
     pub last_login_at: Option<Timestamp>,
     pub last_login_ip: Option<String>,
+    pub team_owner_id: Option<u64>,
+    #[serde(skip)]
+    pub two_factor_secret: Option<String>,
+    #[serde(skip)]
+    pub two_factor_recovery_codes: Option<String>,
+    pub two_factor_confirmed_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub two_factor_last_step: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
 
 impl User {
+    pub fn has_two_factor(&self) -> bool {
+        self.two_factor_confirmed_at.is_some() && self.two_factor_secret.is_some()
+    }
+
+    pub fn has_password(&self) -> bool {
+        self.password.is_some()
+    }
     pub fn role_label(&self) -> &'static str {
         match self.role.as_str() {
             ROLE_SUPER_ADMIN => "Super Admin · Pemilik Website",
@@ -98,6 +117,19 @@ impl User {
         Ok(())
     }
 
+    /// Returns the workspace owner's user ID (self for owners, `team_owner_id` for invited staff).
+    pub fn owner_id(&self) -> u64 {
+        self.team_owner_id.unwrap_or(self.id)
+    }
+
+    pub fn can_manage_team(&self) -> bool {
+        self.role == ROLE_OWNER && self.team_owner_id.is_none()
+    }
+
+    pub fn can_view_financials(&self) -> bool {
+        self.role != ROLE_WAREHOUSE_ADMIN
+    }
+
     pub fn can_ingest_csv(&self) -> bool {
         matches!(self.role.as_str(), ROLE_OWNER | ROLE_FINANCE_ADMIN)
     }
@@ -110,6 +142,10 @@ impl User {
     }
 
     pub fn can_run_agent(&self) -> bool {
+        matches!(self.role.as_str(), ROLE_OWNER | ROLE_FINANCE_ADMIN)
+    }
+
+    pub fn can_dispatch_alerts(&self) -> bool {
         matches!(self.role.as_str(), ROLE_OWNER | ROLE_FINANCE_ADMIN)
     }
 
@@ -139,11 +175,11 @@ impl User {
                 }
                 Ok(())
             }
-            ROLE_WAREHOUSE_ADMIN => Err("Staf Gudang hanya memiliki akses unggah bukti packing di Evidence Vault."),
+            ROLE_WAREHOUSE_ADMIN => Err("Staf Gudang hanya memiliki akses unggah bukti packing di Brankas Bukti."),
             ROLE_ACCOUNTANT => {
                 Err("Akuntan Pajak hanya memiliki akses baca audit penjualan dan unduh CSV pajak terkunci.")
             }
-            _ => Err("Peran pengguna tidak memiliki otorisasi untuk gerbang ini."),
+            _ => Err("Peran ini tidak punya izin untuk memproses gerbang persetujuan."),
         }
     }
 }

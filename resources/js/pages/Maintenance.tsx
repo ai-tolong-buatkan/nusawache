@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 
-import { KawalCairLogo } from '../components/KawalCairLogo';
+import { NusawacheLogo } from '../components/NusawacheLogo';
 
 interface MaintenancePageProps {
     maintenance: {
@@ -15,7 +15,7 @@ export default function Maintenance({ maintenance }: MaintenancePageProps) {
     return (
         <div className="min-h-dvh bg-[#FAF8F3] text-[#1F3D2B] font-body flex flex-col justify-between p-6">
             <header className="credix-container w-full flex items-center justify-between pt-2">
-                <KawalCairLogo variant="adaptive" />
+                <NusawacheLogo variant="adaptive" />
                 <span className="credix-tag">HTTP 503 · Pemeliharaan</span>
             </header>
 

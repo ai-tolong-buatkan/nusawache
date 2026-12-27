@@ -1,22 +1,58 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
-export function usePrefersReducedMotion(): boolean {
-    const [reduced, setReduced] = useState<boolean>(() => {
-        if (typeof window === 'undefined' || !window.matchMedia) {
-            return false;
+function readMotionReduced(): boolean {
+    if (typeof window === 'undefined') {
+        return false;
+    }
+    const osReduced = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if (osReduced) {
+        return true;
+    }
+    if (typeof document !== 'undefined' && document.documentElement.getAttribute('data-a11y-motion') === 'paused') {
+        return true;
+    }
+    try {
+        const raw = window.localStorage.getItem('nusawache-a11y-prefs');
+        if (raw) {
+            const parsed = JSON.parse(raw) as { pauseMotion?: boolean };
+            if (parsed.pauseMotion) {
+                return true;
+            }
         }
-        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    });
+    } catch {
+        // Ignore storage restrictions
+    }
+    return false;
+}
+
+export function usePrefersReducedMotion(): boolean {
+    const [reduced, setReduced] = useState<boolean>(readMotionReduced);
 
     useEffect(() => {
-        if (typeof window === 'undefined' || !window.matchMedia) {
+        if (typeof window === 'undefined') {
             return;
         }
-        const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-        const onChange = (event: MediaQueryListEvent) => setReduced(event.matches);
-        setReduced(mq.matches);
-        mq.addEventListener('change', onChange);
-        return () => mq.removeEventListener('change', onChange);
+        const sync = () => setReduced(readMotionReduced());
+        sync();
+
+        const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+        mq?.addEventListener('change', sync);
+
+        let observer: MutationObserver | null = null;
+        if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+            observer = new MutationObserver(sync);
+            observer.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-a11y-motion'],
+            });
+        }
+
+        window.addEventListener('nw-a11y-motion-change', sync);
+        return () => {
+            mq?.removeEventListener('change', sync);
+            observer?.disconnect();
+            window.removeEventListener('nw-a11y-motion-change', sync);
+        };
     }, []);
 
     return reduced;
@@ -163,7 +199,9 @@ export function useScrollScrub(
         let current = 0;
         let velocity = 0;
         let target = 0;
-        const maxSubStep = 1 / 120;
+        let lastEmitted = -1;
+        // 240Hz fixed substep keeps critically damped spring identical across 60/90/120/144/240Hz displays.
+        const maxSubStep = 1 / 240;
 
         const isActive = () => !reduced && window.innerWidth >= minDesktopWidth;
 
@@ -172,6 +210,7 @@ export function useScrollScrub(
                 rafId = null;
                 lastTime = 0;
                 velocity = 0;
+                lastEmitted = -1;
                 resetRef.current?.();
                 return;
             }
@@ -190,13 +229,20 @@ export function useScrollScrub(
             if (Math.abs(target - current) <= 0.0001 && Math.abs(velocity) <= 0.0004) {
                 current = target;
                 velocity = 0;
-                frameRef.current(current);
+                if (Math.abs(current - lastEmitted) > 0.00001) {
+                    lastEmitted = current;
+                    frameRef.current(current);
+                }
                 rafId = null;
                 lastTime = 0;
                 return;
             }
 
-            frameRef.current(clamp01(current));
+            const clamped = clamp01(current);
+            if (Math.abs(clamped - lastEmitted) > 0.00005) {
+                lastEmitted = clamped;
+                frameRef.current(clamped);
+            }
             rafId = window.requestAnimationFrame(tick);
         };
 

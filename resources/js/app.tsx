@@ -1,5 +1,15 @@
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
 import '../css/app.css';
+import './i18n';
 import { createInertiaApp, router } from '@inertiajs/react';
+import { createRoot } from 'react-dom/client';
+
+import { AccessibilityWidget } from './components/AccessibilityWidget';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { LiveErrorOverlay } from './components/LiveErrorOverlay';
+import { SplashScreen, shouldShowSplash } from './components/SplashScreen';
+import { installGlobalFormExaggeration } from './lib/formExaggerate';
 
 const PUBLIC_NAV_ORDER = ['/', '/features', '/about', '/blog', '/contact', '/login', '/register'] as const;
 
@@ -20,7 +30,13 @@ function getNavIndex(pathname: string): number {
 }
 
 function prefersReducedMotion(): boolean {
-    return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof window === 'undefined') {
+        return false;
+    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return true;
+    }
+    return typeof document !== 'undefined' && document.documentElement.getAttribute('data-a11y-motion') === 'paused';
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -147,7 +163,68 @@ void createInertiaApp({
     progress: {
         color: '#ACBD5E',
     },
+    setup({ el, App, props }) {
+        if (!el) return;
+        createRoot(el).render(
+            <AppErrorBoundary>
+                <App {...props} />
+            </AppErrorBoundary>,
+        );
+    },
 });
+
+if (typeof document !== 'undefined') {
+    installGlobalFormExaggeration();
+
+    const existingErrorRoot = document.getElementById('nw-error-root');
+    const errorContainer = existingErrorRoot ?? document.createElement('div');
+    if (!existingErrorRoot) {
+        errorContainer.id = 'nw-error-root';
+        errorContainer.setAttribute('data-nw-error-ui', 'true');
+        document.body.appendChild(errorContainer);
+    }
+    createRoot(errorContainer).render(<LiveErrorOverlay />);
+
+    const existingRoot = document.getElementById('nw-a11y-root');
+    const a11yContainer = existingRoot ?? document.createElement('div');
+    if (!existingRoot) {
+        a11yContainer.id = 'nw-a11y-root';
+        a11yContainer.setAttribute('data-nw-a11y-ui', 'true');
+        document.body.appendChild(a11yContainer);
+    }
+    createRoot(a11yContainer).render(<AccessibilityWidget />);
+
+    if (shouldShowSplash()) {
+        const splashContainer = document.createElement('div');
+        splashContainer.id = 'nw-splash-root';
+        splashContainer.setAttribute('data-nw-a11y-ui', 'true');
+        document.body.appendChild(splashContainer);
+
+        const splashRoot = createRoot(splashContainer);
+        let unmounted = false;
+        const handleSplashDone = () => {
+            if (unmounted) {
+                return;
+            }
+            unmounted = true;
+            splashRoot.unmount();
+            splashContainer.remove();
+        };
+        splashRoot.render(<SplashScreen onDone={handleSplashDone} />);
+    }
+
+    if (
+        typeof window !== 'undefined' &&
+        'serviceWorker' in navigator &&
+        (window.isSecureContext || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ) {
+        window.addEventListener('load', () => {
+            void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+                // Service worker is an optional offline/server-down enhancement.
+            });
+        });
+    }
+}
 
 if (import.meta.env.DEV && typeof document !== 'undefined') {
     document.addEventListener('laravel:restarted', (event) => {

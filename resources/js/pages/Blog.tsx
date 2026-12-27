@@ -1,5 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { CredixCtaBanner } from '../components/CredixCtaBanner';
 import { CredixFooter } from '../components/CredixFooter';
@@ -48,20 +49,20 @@ const FEATURED_ARTICLE: ArticleItem = {
     date: '18 Desember 2026',
     category: 'Regulasi Pajak',
     readTime: '6 menit baca',
-    title: 'Memahami PMK 37/2025: Cara UMKM Multi-Toko Mengawal Ambang Omzet Rp 500 Juta',
+    title: 'Cara UMKM Multi-Toko Memantau Batas Omzet Rp 500 Juta pada PMK 37/2025',
     excerpt:
-        'Aturan pemungutan PPh Pasal 22 oleh marketplace menuntut penjual memahami batas omzet gabungan, pemisahan voucher toko vs platform, serta arsip bukti potong untuk Coretax DJP.',
-    image: '/images/credix/umkm-ledger.jpg',
-    imageAlt: 'Buku besar dan meja rekonsiliasi keuangan UMKM untuk pemantauan kuota PMK 37/2025',
+        'Pemungutan PPh Pasal 22 sebesar 0,5% oleh marketplace menuntut penjual menghitung omzet gabungan lintas toko, memisahkan voucher toko dari subsidi platform, dan mencocokkan bukti potong Coretax DJP.',
+    image: '/images/credix/team-reconcile.jpg',
+    imageAlt: 'Dua pelaku usaha mencocokkan laporan pencairan dan catatan pajak di meja kerja',
     paragraphs: [
-        'Banyak pelaku UMKM mengira batas peredaran bruto tidak kena pajak Rp 500 juta per tahun berlaku terpisah untuk tiap akun toko di Shopee, TikTok Shop, dan Tokopedia. Padahal perhitungan ambang berlaku secara kumulatif pada satu Nomor Pokok Wajib Pajak (NPWP 16 digit) dalam satu tahun pajak.',
-        'Kesalahan kedua yang paling sering terjadi adalah memasukkan potongan voucher subsidi platform ke dalam pengurang Dasar Pengenaan Pajak (DPP), padahal secara fiskal hanya diskon yang ditanggung penjual sendiri yang mengurangi nilai peredaran bruto. Tanpa pemisahan otomatis di tingkat baris mutasi, angka omzet di pembukuan internal sering meleset dari catatan marketplace.',
-        'Melalui modul F3 Tax Guard di Nusawache, mesin Rust menggabungkan omzet bruto lintas kanal secara deterministik, memisahkan voucher toko dan platform, lalu memberi peringatan dini saat kuota melewati 80% serta menyiapkan CSV Coretax melalui Gerbang Persetujuan Gate C.',
+        'Banyak pelaku UMKM mengira batas peredaran bruto bebas PPh 22 sebesar Rp 500 juta per tahun dihitung terpisah untuk tiap akun toko di Shopee, TikTok Shop, dan Tokopedia. Padahal ambang tersebut berlaku secara gabungan pada satu NIK atau NPWP 16 digit dalam satu tahun pajak.',
+        'Kesalahan berikutnya yang sering muncul adalah mengurangkan voucher subsidi platform dari Dasar Pengenaan Pajak (DPP). Secara aturan, diskon yang ditanggung penjual sendiri mengurangi DPP, sedangkan subsidi promosi dari platform tetap masuk peredaran bruto.',
+        'Pada Nusawache, modul pemeriksaan pajak menjumlahkan omzet lintas toko di server Rust, memisahkan voucher toko dan subsidi platform, memberi peringatan saat kuota melewati 85%, lalu menyiapkan CSV Coretax untuk dikunci pemilik di Gerbang C.',
     ],
     takeaways: [
-        'Batas Rp 500 juta per tahun dihitung gabungan lintas seluruh toko dalam satu NPWP 16 digit.',
-        'Voucher toko mengurangi DPP, sedangkan subsidi marketplace tidak otomatis mengurangi dasar omzet.',
-        'Simpan berkas e-Bupot dan CSV rekonsiliasi tiap masa pajak agar pelaporan Coretax tetap rapi.',
+        'Batas Rp 500 juta per tahun dihitung gabungan dari seluruh toko dalam satu NIK atau NPWP 16 digit.',
+        'Voucher toko mengurangi dasar pajak, sedangkan voucher subsidi marketplace tidak mengurangi DPP.',
+        'Cocokkan rekap e-Bupot bulanan dengan mutasi pesanan sebelum melapor di portal Coretax DJP.',
     ],
 };
 
@@ -69,43 +70,43 @@ const ARTICLES: ArticleItem[] = [
     {
         slug: 'anatomi-selisih-pencairan-shopee-tiktok',
         date: '14 Desember 2026',
-        category: 'Forensik Payout',
+        category: 'Audit Pencairan',
         readTime: '5 menit baca',
-        title: 'Anatomi Selisih Pencairan Marketplace: 5 Jenis Potongan yang Sering Lolos Audit',
+        title: 'Lima Jenis Potongan Marketplace yang Sering Luput dari Pengecekan',
         excerpt:
-            'Dari biaya layanan kampanye yang bertumpuk hingga ongkir retur ganda, kenali pola anomali settlement yang paling sering menggerus kas harian toko.',
+            'Mulai dari biaya layanan program promo yang bertumpuk sampai ongkir retur COD ganda, kenali pola selisih pencairan yang sering menggerus kas toko.',
         image: '/images/credix/umkm-packing.jpg',
-        imageAlt: 'Aktivitas pengemasan paket dan pengecekan resi toko daring',
+        imageAlt: 'Staf toko daring memeriksa daftar kirim dan resi pada paket kardus',
         paragraphs: [
-            'Ketika puluhan hingga ratusan pesanan cair sekaligus, laporan ringkas di beranda seller center jarang memperlihatkan detail mengapa nilai bersih yang masuk rekening lebih kecil 2% hingga 5% dari perkiraan awal.',
-            'Audit baris demi baris biasanya menemukan lima pola utama: tarif kategori komisi berubah mendadak, biaya partisipasi kampanye ekstra ganda, selisih berat volumetrik ekspedisi, ongkir retur yang dibebankan dua kali, serta pesanan COD berstatus hilang di hub transit yang melewati batas SLA klaim.',
-            'Nusawache menandai setiap invoice yang menyimpang di atas ambang toleransi dan menampilkan hitungan mundur SLA banding sehingga pemilik toko cukup meninjau paket yang benar-benar mendesak.',
+            'Saat puluhan atau ratusan pesanan cair bersamaan, ringkasan saldo di halaman utama seller center jarang memperlihatkan alasan mengapa dana bersih yang masuk lebih kecil dari hitungan awal.',
+            'Pemeriksaan per nomor pesanan biasanya menemukan lima pola: kenaikan tarif komisi kategori, potongan program gratis ongkir ganda, selisih berat volumetrik kurir, ongkir retur COD yang terpotong dua kali, serta paket hilang di ekspedisi yang terlewat batas waktu klaimnya.',
+            'Nusawache mengurutkan pesanan bermasalah berdasarkan sisa jam batas pengajuan klaim dan besar nominalnya supaya pemilik toko bisa mendahulukan kasus yang paling mendesak.',
         ],
         takeaways: [
-            'Cocokkan nilai cair per nomor pesanan, bukan hanya total pencairan mingguan.',
-            'Prioritaskan sengketa berdasarkan sisa jam SLA agar hak klaim tidak hangus.',
-            'Lampirkan bukti foto timbang dan nomor resi dalam satu berkas PDF sebelum mengajukan banding.',
+            'Periksa nilai pencairan per nomor pesanan, jangan hanya melihat total saldo mingguan.',
+            'Dahulukan klaim yang sisa batas waktunya kurang dari 48 jam agar hak ganti rugi tidak hangus.',
+            'Satukan foto timbangan dan resi ke dalam satu berkas PDF sebelum mengirim sanggahan.',
         ],
     },
     {
         slug: 'membongkar-bleeding-sku-perang-voucher',
         date: '10 Desember 2026',
-        category: 'Profitabilitas',
+        category: 'Margin Produk',
         readTime: '5 menit baca',
-        title: 'Kenapa Produk Terlaris Bisa Rugi? Membongkar Bleeding SKU di Tengah Perang Voucher',
+        title: 'Mengapa Produk Terlaris Bisa Merugi Saat Promo dan Komisi Afiliasi Bertumpuk',
         excerpt:
-            'Volume pesanan tinggi tidak selalu berarti laba sehat. Pelajari cara menghitung margin riil setelah HPP, komisi afiliasi, biaya iklan, dan rasio retur COD.',
-        image: '/images/credix/hero-canopy.jpg',
-        imageAlt: 'Visual latar lanskap gelap sebagai ilustrasi analitik margin usaha',
+            'Jumlah pesanan ramai belum tentu menghasilkan kas sehat. Hitung margin bersih sesungguhnya sesudah HPP, komisi kreator afiliasi, iklan, dan retur COD.',
+        image: '/images/credix/calc-desk.jpg',
+        imageAlt: 'Tangan menggunakan kalkulator di meja kerja untuk menghitung margin bersih per produk',
         paragraphs: [
-            'Dalam penjualan daring modern, potongan biaya tidak berhenti pada komisi dasar marketplace. Ada biaya layanan gratis ongkir ekstra, potongan flash sale, komisi kreator afiliasi, biaya iklan per klik, serta biaya pengemasan ulang untuk paket COD yang kembali.',
-            'Ketika sebuah SKU dijual dengan margin kotor tipis lalu digabungkan dengan voucher toko dan komisi afiliasi 8%, setiap transaksi tambahan justru memperbesar kerugian tunai. Fenomena inilah yang disebut Bleeding SKU.',
-            'Detektor F4 dan Simulator What-If T2 pada Nusawache menghitung margin bersih per SKU langsung dari mutasi historis dan memungkinkan pemilik menguji kenaikan harga atau penyesuaian voucher sebelum menerbitkan keputusan di Gate B.',
+            'Biaya berjualan di marketplace kini mencakup banyak lapisan di luar biaya admin dasar: ada biaya program gratis ongkir, voucher kampanye tanggal kembar, komisi afiliasi kreator, biaya iklan, dan kerugian kemasan saat paket COD ditolak pembeli.',
+            'Apabila suatu produk dijual dengan selisih harga tipis lalu ditambah diskon toko dan komisi afiliasi 10%, setiap pesanan yang terjual justru mengurangi saldo kas.',
+            'Modul ekonomi unit dan simulator harga di Nusawache menghitung untung bersih per SKU dari data pencairan nyata, lalu membantu Anda menguji harga baru atau pembatasan COD sebelum menyetujuinya di Gerbang B.',
         ],
         takeaways: [
-            'Hitung margin bersih dengan memasukkan biaya iklan, afiliasi, dan cadangan retur COD.',
-            'Uji skenario perubahan harga secara kuantitatif sebelum mengubah katalog live.',
-            'Gunakan batas persetujuan Gate B agar admin tidak menaikkan diskon melebihi ambang laba.',
+            'Masukkan biaya iklan, afiliasi, dan cadangan retur COD saat menghitung laba bersih per produk.',
+            'Simulasikan perubahan harga dan promo terlebih dahulu sebelum memperbarui harga jual.',
+            'Gunakan batas izin Gerbang B agar kenaikan harga di atas 10% selalu diketahui pemilik toko.',
         ],
     },
     {
@@ -113,88 +114,89 @@ const ARTICLES: ArticleItem[] = [
         date: '6 Desember 2026',
         category: 'Operasional COD',
         readTime: '4 menit baca',
-        title: 'Mengelola Zona Merah COD Tanpa Mematikan Konversi Pembeli Baru',
+        title: 'Menekan Kerugian Retur COD Tanpa Mematikan Penjualan di Wilayah Aman',
         excerpt:
-            'Rasio gagal kirim COD berbeda jauh antar wilayah. Pemetaan retur per provinsi membantu UMKM menerapkan verifikasi selektif alih-alih mematikan COD sepenuhnya.',
-        image: '/images/credix/umkm-packing.jpg',
-        imageAlt: 'Meja gudang UMKM menyiapkan pengiriman paket lintas wilayah',
+            'Tingkat gagal kirim COD berbeda cukup jauh di tiap daerah. Pemetaan retur per wilayah membantu toko membatasi area berisiko tanpa menutup COD seluruhnya.',
+        image: '/images/credix/courier-van-cod.jpg',
+        imageAlt: 'Petugas ekspedisi memuat paket kardus ke mobil kurir sambil mengecek daftar pada tablet',
         paragraphs: [
-            'Mematikan metode Bayar di Tempat (COD) di seluruh Indonesia sering kali menurunkan volume pesanan hingga 30% di kategori fashion dan perlengkapan rumah tangga. Namun membiarkannya terbuka tanpa kendali di wilayah dengan tingkat gagal kirim tinggi membuat biaya pengemasan dan ongkir retur membengkak.',
-            'Pendekatan berbasis data jauh lebih efektif: kelompokkan tingkat retur gagal kirim per provinsi dan kabupaten, lalu terapkan kebijakan konfirmasi alamat otomatis atau batas maksimal nilai belanja COD khusus pada zona merah.',
-            'Heatmap COD Zona Merah (T1) di Nusawache memvisualisasikan provinsi berisiko tinggi lengkap dengan estimasi kerugian ongkir retur sehingga keputusan operasional tetap terukur.',
+            'Menutup pembayaran Bayar di Tempat (COD) secara menyeluruh sering memangkas jumlah pesanan pada kategori fesyen dan kebutuhan harian. Sebaliknya, membuka COD tanpa batas di wilayah dengan rasio penolakan tinggi membuat biaya ongkir balik dan kemasan rusak cepat membengkak.',
+            'Cara yang lebih seimbang adalah mengelompokkan rasio retur per provinsi dari riwayat pengiriman, lalu membatasi COD atau meminta konfirmasi pesan singkat khusus pada wilayah dengan rasio gagal kirim tinggi.',
+            'Peta wilayah retur COD di Nusawache merangkum jumlah paket kembali dan total kerugian ongkir beserta kemasan per provinsi sebagai dasar pertimbangan di Gerbang B.',
         ],
         takeaways: [
-            'Pisahkan wilayah aman dan zona merah berdasarkan rasio retur historis.',
-            'Terapkan batas nominal COD khusus pada wilayah berisiko tinggi.',
-            'Simpan dokumentasi foto paket sebelum pickup untuk klaim kerusakan saat retur.',
+            'Bedakan wilayah pengiriman sehat dan wilayah retur tinggi dari data transaksi toko sendiri.',
+            'Terapkan konfirmasi pesanan atau batas nilai belanja COD pada wilayah berisiko tinggi.',
+            'Simpan foto paket sebelum diserahkan ke kurir untuk bukti klaim bila barang kembali rusak.',
         ],
     },
     {
         slug: 'arsitektur-tiga-gerbang-hitl',
         date: '2 Desember 2026',
-        category: 'Arsitektur AI',
+        category: 'Tata Kelola Agen',
         readTime: '6 menit baca',
-        title: 'Arsitektur 3 Gerbang Human-in-the-Loop: Mengapa Agen AI Tidak Boleh Mutasi Sendiri',
+        title: 'Mengapa Agen AI Tidak Boleh Mengubah Harga dan Dokumen Pajak Tanpa Izin',
         excerpt:
-            'Otonomi agen AI seharusnya mempercepat analisis dan penyusunan bukti, bukan memotong otorisasi pemilik usaha pada keputusan finansial yang berisiko.',
+            'Tugas agen AI adalah mempercepat pengecekan data dan merapikan bukti, sementara keputusan uang dan pajak tetap dipegang pemilik usaha.',
         image: '/images/credix/umkm-ledger.jpg',
-        imageAlt: 'Ilustrasi tata kelola persetujuan finansial manusia dan agen AI',
+        imageAlt: 'Tangan menandatangani dan memeriksa dokumen persetujuan resmi dengan pena',
         paragraphs: [
-            'Dalam sistem keuangan UMKM, satu kesalahan perubahan harga katalog atau pengiriman dokumen pajak yang keliru dapat langsung berdampak pada arus kas dan kepatuhan hukum. Karena itu, otomasi penuh tanpa jeda verifikasi tidak cocok untuk aksi berisiko tinggi.',
-            'Nusawache membagi pekerjaan secara tegas: agen AI menjalankan 6 tool baca dan simulasi secara otonom untuk mengumpulkan anomali, menyusun draf banding, dan menghitung proyeksi margin, lalu selalu berhenti pada 3 gerbang HITL (Gate A Sengketa, Gate B Harga SKU, dan Gate C Ekspor Pajak).',
-            'Setiap gerbang dilindungi pengecekan peran RBAC (HTTP 403 bila peran tidak berwenang), token persetujuan bertanda tangan, serta kunci idempotensi (HTTP 409) agar eksekusi tidak pernah terjadi dua kali.',
+            'Pada operasional UMKM, salah menaikkan harga jual atau salah mengunci rekonsiliasi pajak bisa langsung mengganggu penjualan maupun pelaporan SPT. Karena itu, aksi yang berdampak permanen selalu membutuhkan pemeriksaan manusia.',
+            'Di Nusawache, agen menjalankan fungsi pembacaan dan perhitungan secara mandiri untuk merangkum selisih pencairan, draf banding, serta simulasi margin, lalu wajib berhenti pada Gerbang A, Gerbang B, dan Gerbang C.',
+            'Setiap gerbang dijaga di lapisan server dengan pengecekan peran (HTTP 403 bila peran tidak punya akses), token persetujuan bertanda tangan, serta kunci pencegah eksekusi ganda (HTTP 409).',
         ],
         takeaways: [
-            'Pisahkan fase analisis otonom dari fase eksekusi permanen melalui checkpoint manusia.',
-            'Lindungi endpoint persetujuan dengan RBAC dan idempotency key.',
-            'Sediakan jalur penolakan dengan catatan koreksi agar agen dapat menyusun ulang rencana.',
+            'Pisahkan tahap perhitungan otomatis dari tahap eksekusi dokumen lewat gerbang persetujuan.',
+            'Pastikan pembatasan peran tim ditegakkan langsung oleh server backend.',
+            'Sediakan kolom catatan saat menolak usulan supaya sistem bisa menghitung alternatif baru.',
         ],
     },
     {
         slug: 'mode-ganda-gemini-dan-fallback-deterministik',
         date: '28 November 2026',
-        category: 'Rekayasa Teknis',
+        category: 'Rekayasa Sistem',
         readTime: '5 menit baca',
-        title: 'Mode Ganda Gemini Live & Deterministic Fallback untuk Keandalan Skala Produksi',
+        title: 'Menggabungkan Google Gemini dan Mesin Hitung Rust agar Aplikasi Tetap Jalan Tanpa API Key',
         excerpt:
-            'Bagaimana Nusawache menggabungkan penalaran fleksibel Google Gemini dengan mesin orkestrasi cadangan deterministik di backend Laravel Rust.',
-        image: '/images/credix/hero-canopy.jpg',
-        imageAlt: 'Arsitektur rekayasa sistem dengan keandalan tinggi',
+            'Cara Nusawache memadukan perencana bahasa alami Google Gemini dengan alur cadangan deterministik di backend Laravel Rust.',
+        image: '/images/credix/warehouse-aisle.jpg',
+        imageAlt: 'Rak gudang penyimpanan stok paket e-commerce berskala besar',
         paragraphs: [
-            'Ketergantungan penuh pada satu API model bahasa eksternal membawa dua risiko nyata: gangguan jaringan atau batas kuota di saat kritis, serta potensi ketidaktepatan aritmetika bila model menghitung angka secara langsung di dalam teks.',
-            'Pada Nusawache, Google Gemini berperan sebagai perencana yang memilih urutan pemanggilan tool dan menyusun ringkasan bahasa Indonesia yang mudah dipahami. Seluruh angka Rupiah dihitung oleh fungsi Rust murni yang membaca MySQL.',
-            'Ketika variabel GEMINI_API_KEY tidak terpasang atau terjadi batas kuota, sistem otomatis beralih ke Deterministic Fallback Orchestrator yang tetap mengeksekusi 6 tool identik dan menerbitkan gerbang HITL yang sama persis.',
+            'Mengandalkan model bahasa eksternal untuk semua hal menyimpan dua risiko: gangguan jaringan atau habisnya kuota API, serta risiko salah hitung bila penjumlahan rupiah diserahkan ke teks prediksi model.',
+            'Di Nusawache, Google Gemini bertugas memecah perintah pengguna dan menyusun ringkasan temuan, sedangkan seluruh perhitungan rupiah dan persentase pajak dijalankan fungsi Rust di atas MySQL.',
+            'Saat GEMINI_API_KEY belum diisi atau sedang terkena batas kuota, sistem otomatis memakai mode simulasi deterministik yang memanggil fungsi Rust yang sama dan menerbitkan tiga gerbang persetujuan secara utuh.',
         ],
         takeaways: [
-            'Jangan pernah menyerahkan penjumlahan pajak dan Rupiah pada generasi teks LLM.',
-            'Rancang fallback deterministik dengan kontrak tool yang sama agar sistem tahan gangguan.',
-            'Tampilkan status mode mesin AI secara jujur di antarmuka pengguna.',
+            'Kerjakan perhitungan uang dan pajak di fungsi terprogram, jangan di generasi teks bebas.',
+            'Siapkan alur cadangan yang menjalankan kontrak fungsi identik saat jaringan luar terganggu.',
+            'Tampilkan status mode mesin saat ini secara jelas pada antarmuka ruang kerja.',
         ],
     },
     {
         slug: 'evidence-vault-sha256-banding-marketplace',
         date: '24 November 2026',
-        category: 'Keamanan Data',
+        category: 'Bukti Gudang',
         readTime: '4 menit baca',
-        title: 'Evidence Vault SHA-256: Menyusun Berkas Banding PDF yang Sulit Ditolak Marketplace',
+        title: 'Menyusun Berkas Banding PDF dengan Lampiran Foto Timbangan Ber-Hash SHA-256',
         excerpt:
-            'Keberhasilan klaim selisih ongkir dan paket hilang sangat bergantung pada kelengkapan bukti yang runtut, bertanda waktu, dan mudah diverifikasi tim resolusi.',
-        image: '/images/credix/umkm-packing.jpg',
-        imageAlt: 'Verifikasi dokumentasi bukti pengiriman untuk arsip sengketa',
+            'Pengajuan klaim selisih berat dan paket hilang lebih mudah diverifikasi tim marketplace ketika foto resi, waktu unggah, dan rincian selisih tersusun rapi.',
+        image: '/images/credix/seller-tablet-shelf.jpg',
+        imageAlt: 'Staf gudang mencatat dan memverifikasi paket di rak pengiriman menggunakan tablet',
         paragraphs: [
-            'Banyak pengajuan banding penjual ditolak bukan karena klaimnya salah, melainkan karena bukti resi, foto timbangan, dan rincian selisih nominal tercecer di obrolan terpisah atau terlambat dikirim melewati batas waktu.',
-            'Evidence Vault pada Nusawache menautkan langsung dokumen foto timbang dari Staf Gudang ke nomor invoice anomali dan mencatat sidik jari kriptografi SHA-256 saat berkas diunggah.',
-            'Begitu pemilik menekan Setujui pada Gate A, generator PDF 1.4 native Rust langsung merakit lembar ringkasan sengketa lengkap dengan tabel selisih dan referensi bukti yang siap diunggah ke pusat resolusi marketplace.',
+            'Banyak pengajuan klaim penjual kandas di tengah jalan karena foto timbangan, nomor resi, dan hitungan selisih tercecer di galeri ponsel staf gudang hingga melewati batas waktu pengajuan.',
+            'Brankas Bukti di Nusawache memberi ruang khusus bagi Admin Gudang untuk menyimpan foto timbangan berdasarkan kode pesanan tanpa melihat data omzet toko, lengkap dengan tanda integritas SHA-256.',
+            'Begitu pemilik menyetujui Gerbang A, server Rust langsung menyusun dokumen PDF banding berisi tabel selisih beserta daftar bukti SHA-256 yang tertaut ke pesanan tersebut.',
         ],
         takeaways: [
-            'Tautkan bukti foto gudang langsung ke nomor pesanan sejak hari pertama anomali terdeteksi.',
-            'Catat hash SHA-256 untuk menjaga integritas arsip audit internal.',
-            'Gunakan template PDF terstruktur agar tim resolusi marketplace dapat memverifikasi cepat.',
+            'Simpan foto timbangan sesuai nomor pesanan begitu paket siap diserahkan ke kurir.',
+            'Gunakan tanda hash SHA-256 untuk memastikan berkas bukti tidak berubah sejak diunggah.',
+            'Rangkum kronologi selisih dan referensi bukti dalam satu PDF yang mudah diperiksa.',
         ],
     },
 ];
 
 export default function Blog({ signedIn }: BlogProps) {
+    const { t } = useTranslation();
     const [entering, setEntering] = useState(false);
     const [openArticle, setOpenArticle] = useState<ArticleItem | null>(null);
 
@@ -218,24 +220,17 @@ export default function Blog({ signedIn }: BlogProps) {
 
     return (
         <div className="min-h-screen bg-[#FAF8F3] text-[#1F3D2B]">
-            <CredixNavbar
-                mode="solid"
-                activeRoute="blog"
-                signedIn={signedIn}
-                onEnterSandbox={enterSandbox}
-                enteringSandbox={entering}
-            />
+            <CredixNavbar mode="solid" activeRoute="blog" signedIn={signedIn} />
 
             <main>
                 {/* 1. Credix /blog Asymmetric 1.5fr 1fr Header */}
                 <section className="credix-container pt-[130px] sm:pt-[150px] pb-12 sm:pb-16">
                     <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-6 lg:gap-[90px] items-end">
                         <h1 className="kc-load-1 font-display text-[40px] sm:text-[52px] lg:text-[60px] font-medium leading-[1.12] tracking-[-0.025em]">
-                            Wawasan &amp; Panduan Operasional UMKM
+                            {t('blog.title')}
                         </h1>
                         <p className="kc-load-2 font-body text-[16px] leading-[1.6] text-[#1F3D2B]/78">
-                            Catatan domain dan arsitektur dari tim Nusawache seputar PMK 37/2025, forensik selisih
-                            pencairan marketplace, analisis margin SKU, dan tata kelola agen AI.
+                            {t('blog.subtitle')}
                         </p>
                     </div>
                 </section>
@@ -277,7 +272,7 @@ export default function Blog({ signedIn }: BlogProps) {
                                     onClick={() => setOpenArticle(FEATURED_ARTICLE)}
                                     className="credix-btn-solid"
                                 >
-                                    Baca Artikel Utama
+                                    {t('blog.readFeatured')}
                                 </button>
                             </div>
                         </div>
@@ -292,16 +287,16 @@ export default function Blog({ signedIn }: BlogProps) {
                                 <button
                                     type="button"
                                     onClick={() => setOpenArticle(article)}
-                                    className="group w-full h-full text-left rounded-[16px] p-[4px] bg-[#E8DCC4] border border-[#1F3D2B]/14 hover:-translate-y-[10px] hover:border-[#1F3D2B] transition-all duration-300 flex flex-col"
+                                    className="group w-full h-full text-left rounded-[16px] p-[4px] bg-[#E8DCC4] border border-[#1F3D2B]/14 hover:-translate-y-[10px] hover:border-[#1F3D2B] transition-[transform,border-color] duration-300 flex flex-col"
                                 >
                                     <div className="w-full aspect-[16/11] rounded-[12px] overflow-hidden bg-[#13261B]">
                                         <img
                                             src={article.image}
                                             alt={article.imageAlt}
-                                            width={800}
-                                            height={550}
+                                            width={1280}
+                                            height={853}
                                             loading="lazy"
-                                            className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                                            className="w-full h-full object-cover object-[50%_22%] group-hover:scale-[1.03] transition-transform duration-500"
                                         />
                                     </div>
 
@@ -320,7 +315,7 @@ export default function Blog({ signedIn }: BlogProps) {
                                         </div>
 
                                         <span className="inline-flex items-center gap-1.5 font-label text-[13.5px] font-semibold text-[#1F3D2B] group-hover:text-[#4A551F] transition-colors">
-                                            Baca panduan · {article.readTime}
+                                            {t('blog.readMore')} · {article.readTime}
                                         </span>
                                     </div>
                                 </button>
@@ -392,7 +387,7 @@ export default function Blog({ signedIn }: BlogProps) {
                             </div>
 
                             <div className="rounded-[18px] bg-[#E8DCC4] p-6">
-                                <h3 className="font-display text-[18px] font-semibold">Poin Praktis Utama</h3>
+                                <h3 className="font-display text-[18px] font-semibold">{t('blog.keyPoints')}</h3>
                                 <ul className="mt-3 flex flex-col gap-2.5">
                                     {openArticle.takeaways.map((point) => (
                                         <li key={point} className="flex items-start gap-2.5 font-body text-[15px]">

@@ -1,3 +1,3 @@
-pub mod kawalcair_agent;
+pub mod nusawache_agent;
 
-pub use kawalcair_agent::{AuditNarrativeOutput, KawalCairAgent};
+pub use nusawache_agent::{AuditNarrativeOutput, NusawacheAgent};

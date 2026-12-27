@@ -17,6 +17,12 @@ pub struct DisputePack {
     pub item_count: i32,
     #[default]
     pub webhook_status: String,
+    #[default]
+    pub claim_status: String,
+    pub marketplace_ticket_no: Option<String>,
+    #[default]
+    pub recovered_amount_idr: i64,
+    pub claim_note: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
