@@ -3,6 +3,7 @@ use laravel::prelude::*;
 
 const CSP_POLICY: &str = "default-src 'self'; \
     base-uri 'self'; \
+    form-action 'self'; \
     frame-ancestors 'self'; \
     object-src 'none'; \
     img-src 'self' data: blob: https://*.googleusercontent.com https://lh3.googleusercontent.com; \

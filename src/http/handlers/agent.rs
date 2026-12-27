@@ -11,6 +11,9 @@ use crate::config::services::NusawacheIntegrations;
 use crate::models::{AgentRun, AgentStep, CodReturnInspection, OperatingExpense, SettlementRow, User};
 use crate::services::crypto::{format_idr, short_hash};
 use crate::services::forensics;
+use crate::services::sanitize;
+
+const AGENT_RUN_MAX_PER_MIN: u32 = 10;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -190,6 +193,15 @@ pub async fn store(
         ));
     }
 
+    let rl_key = format!("nw_rl_agent_{}", user.owner_id());
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, AGENT_RUN_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak pemindaian dijalankan. Tunggu {wait_secs} detik."),
+        ));
+    }
+
+    let safe_goal = sanitize::clean_single_line(&input.goal, 1000);
     let platform_clean = input
         .platform
         .as_deref()
@@ -201,7 +213,7 @@ pub async fn store(
         .map(str::trim)
         .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("all"));
 
-    let run = agent_orchestrator::execute_audit_run_with_scope(&user, &input.goal, true, platform_clean, period_clean)
+    let run = agent_orchestrator::execute_audit_run_with_scope(&user, &safe_goal, true, platform_clean, period_clean)
         .await?;
     inertia::flash(
         "toast",

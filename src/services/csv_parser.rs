@@ -619,10 +619,25 @@ BP22-SHP-902,shopee,2026-12,#SHP-2612-9902,158000,0,790,Potongan PPh 22 pesanan 
 }
 
 fn csv_escape(value: &str) -> String {
-    if value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r') {
-        format!("\"{}\"", value.replace('"', "\"\""))
+    // Neutralize spreadsheet formula/script injection (=, +, -, @, tab, CR) on text fields.
+    let neutralized = if value
+        .chars()
+        .next()
+        .is_some_and(|ch| matches!(ch, '=' | '+' | '-' | '@' | '\t' | '\r'))
+    {
+        format!("'{value}")
     } else {
         value.to_string()
+    };
+
+    if neutralized.contains(',')
+        || neutralized.contains('"')
+        || neutralized.contains('\n')
+        || neutralized.contains('\r')
+    {
+        format!("\"{}\"", neutralized.replace('"', "\"\""))
+    } else {
+        neutralized
     }
 }
 

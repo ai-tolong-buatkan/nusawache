@@ -11,12 +11,43 @@ interface SkuProp {
     sku_code: string;
     sku_name: string;
     current_price_idr: number;
+    recommended_price_idr?: number;
     hpp_per_unit_idr: number;
     channel_fee_per_unit_idr: number;
     cod_reserve_per_unit_idr: number;
     net_profit_per_unit_idr: number;
     net_margin_pct: number;
     classification: string;
+}
+
+interface MarketListingProp {
+    title: string;
+    source: string;
+    price_idr: number;
+    link?: string | null;
+}
+
+interface MarketPriceSummaryProp {
+    count: number;
+    min_price_idr: number;
+    median_price_idr: number;
+    avg_price_idr: number;
+    max_price_idr: number;
+}
+
+interface MarketPriceReportProp {
+    configured: boolean;
+    mode: 'live' | 'empty' | 'error' | 'not_configured';
+    provider: string;
+    query: string;
+    sku_code?: string | null;
+    cache_hit: boolean;
+    cache_ttl_hours: number;
+    message: string;
+    summary?: MarketPriceSummaryProp | null;
+    current_position?: 'below_market' | 'competitive' | 'above_market' | null;
+    recommended_position?: 'below_market' | 'competitive' | 'above_market' | null;
+    listings: MarketListingProp[];
 }
 
 interface CodRegionProp {
@@ -114,6 +145,28 @@ interface AnalyticsProps {
     canManageFin?: boolean;
     canScreenCod?: boolean;
     canViewFinancials: boolean;
+    serpapiConfigured?: boolean;
+}
+
+function readXsrfCookie(): string {
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+}
+
+function marketPositionLabel(pos?: 'below_market' | 'competitive' | 'above_market' | null): {
+    text: string;
+    className: string;
+} | null {
+    if (pos === 'below_market') {
+        return { text: 'Di bawah median pasar', className: 'text-[#15473E]' };
+    }
+    if (pos === 'competitive') {
+        return { text: 'Sejajar pasar (kompetitif)', className: 'text-[#4A551F]' };
+    }
+    if (pos === 'above_market') {
+        return { text: 'Di atas median pasar', className: 'text-[#7A1F1A]' };
+    }
+    return null;
 }
 
 function formatRp(val: number): string {
@@ -167,6 +220,7 @@ export default function AnalyticsIndex({
     canManageFin = false,
     canScreenCod = false,
     canViewFinancials,
+    serpapiConfigured = false,
 }: AnalyticsProps) {
     const [selectedSkuCode, setSelectedSkuCode] = useState(skus[0]?.sku_code ?? '');
     const [promo, setPromo] = useState(5);
@@ -175,6 +229,13 @@ export default function AnalyticsIndex({
     const [codReturnPct, setCodReturnPct] = useState(6);
     const [ongkir, setOngkir] = useState(4000);
     const reducedMotion = usePrefersReducedMotion();
+
+    const marketPanelRef = useRef<HTMLElement | null>(null);
+    const [marketQuery, setMarketQuery] = useState(skus[0]?.sku_name ?? '');
+    const [marketSkuRef, setMarketSkuRef] = useState<SkuProp | null>(skus[0] ?? null);
+    const [marketLoading, setMarketLoading] = useState(false);
+    const [marketError, setMarketError] = useState<string | null>(null);
+    const [marketReport, setMarketReport] = useState<MarketPriceReportProp | null>(null);
 
     const receiptRef = useRef<HTMLInputElement | null>(null);
     const [receiptOcrStage, setReceiptOcrStage] = useState<string | null>(null);
@@ -248,6 +309,55 @@ export default function AnalyticsIndex({
         } finally {
             setReceiptOcrStage(null);
         }
+    };
+
+    const runMarketCheck = async (targetQuery: string, skuObj: SkuProp | null) => {
+        const clean = targetQuery.trim();
+        if (clean.length < 3) {
+            setMarketError('Masukkan kata kunci produk minimal 3 karakter.');
+            return;
+        }
+        setMarketLoading(true);
+        setMarketError(null);
+        try {
+            const resp = await fetch('/analytics/market-price', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': readXsrfCookie(),
+                },
+                body: JSON.stringify({
+                    query: clean,
+                    sku_code: skuObj?.sku_code ?? null,
+                    current_price_idr: skuObj?.current_price_idr ?? null,
+                    recommended_price_idr: skuObj?.recommended_price_idr ?? null,
+                }),
+            });
+            if (!resp.ok) {
+                const payload = (await resp.json().catch(() => ({}))) as { message?: string };
+                throw new Error(payload.message ?? `Permintaan gagal (HTTP ${resp.status}).`);
+            }
+            const data = (await resp.json()) as MarketPriceReportProp;
+            setMarketReport(data);
+        } catch (err) {
+            setMarketReport(null);
+            setMarketError(err instanceof Error ? err.message : 'Gagal memeriksa harga pasar.');
+        } finally {
+            setMarketLoading(false);
+        }
+    };
+
+    const handleQuickMarketCheck = (row: SkuProp) => {
+        setMarketSkuRef(row);
+        setMarketQuery(row.sku_name);
+        marketPanelRef.current?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
+        void runMarketCheck(row.sku_name, row);
+    };
+
+    const handleMarketFormSubmit = (e: FormEvent) => {
+        e.preventDefault();
+        void runMarketCheck(marketQuery, marketSkuRef);
     };
 
     const submitExpense = (event: FormEvent<HTMLFormElement>) => {
@@ -626,7 +736,8 @@ export default function AnalyticsIndex({
                                 <th className="py-2.5 pr-4 text-right">Potongan Kanal</th>
                                 <th className="py-2.5 pr-4 text-right">Cadangan Retur COD</th>
                                 <th className="py-2.5 pr-4 text-right">Laba Bersih / Unit</th>
-                                <th className="py-2.5 text-right">Kondisi</th>
+                                <th className="py-2.5 pr-4 text-right">Kondisi</th>
+                                <th className="py-2.5 text-right">Harga Pasar</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-[#1F3D2B]/10 font-mono text-[12.5px] tabular-nums">
@@ -658,9 +769,19 @@ export default function AnalyticsIndex({
                                             {row.net_margin_pct.toFixed(1).replace('.', ',')}%)
                                         </td>
                                         <td
-                                            className={`py-3 text-right font-body text-[12px] font-semibold ${zone.color}`}
+                                            className={`py-3 pr-4 text-right font-body text-[12px] font-semibold ${zone.color}`}
                                         >
                                             {zone.text}
+                                        </td>
+                                        <td className="py-3 text-right">
+                                            <button
+                                                type="button"
+                                                disabled={marketLoading}
+                                                onClick={() => handleQuickMarketCheck(row)}
+                                                className="credix-btn px-3 h-[34px] text-[11.5px] whitespace-nowrap disabled:opacity-60"
+                                            >
+                                                Cek Pasar
+                                            </button>
                                         </td>
                                     </tr>
                                 );
@@ -668,6 +789,185 @@ export default function AnalyticsIndex({
                         </tbody>
                     </table>
                 </div>
+            </section>
+
+            {/* Pembanding Harga Pasar Kompetitor (SerpApi Google Shopping, cache 24 jam) */}
+            <section
+                ref={marketPanelRef}
+                className="credix-card rounded-[24px] p-6 flex flex-col gap-4"
+                aria-labelledby="market-price-heading"
+            >
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
+                    <div>
+                        <h2
+                            id="market-price-heading"
+                            className="font-title text-headline-md font-semibold text-[#1F3D2B]"
+                        >
+                            Pembanding Harga Pasar (Google Shopping)
+                        </h2>
+                        <p className="font-body text-[13px] text-[#355240] mt-0.5">
+                            Bandingkan harga jual SKU Anda dan rekomendasi harga Gerbang B dengan listing produk serupa.
+                            Data disimpan di cache 24 jam untuk menghemat kredit SerpApi.
+                        </p>
+                    </div>
+                    <span className="font-label text-[11.5px] font-semibold px-3 py-1 rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/12 text-[#355240]">
+                        {serpapiConfigured ? 'SerpApi aktif' : 'Opsional · belum aktif'}
+                    </span>
+                </div>
+
+                {!serpapiConfigured && (
+                    <div className="rounded-[14px] bg-[#F7EEDB] border border-[#855718]/25 px-4 py-3 text-[13px] text-[#613E0E] font-body">
+                        Isi <code className="font-mono">SERPAPI_API_KEY</code> pada file{' '}
+                        <code className="font-mono">.env</code> untuk mengaktifkan pencarian harga pasar langsung.
+                        Kalkulasi margin dan seluruh fitur audit tetap berjalan normal tanpa kunci ini.
+                    </div>
+                )}
+
+                <form onSubmit={handleMarketFormSubmit} className="flex flex-col sm:flex-row gap-3 items-stretch">
+                    <div className="flex-1 flex flex-col gap-1">
+                        <label htmlFor="market-query-input" className="font-label text-[12px] text-[#355240]">
+                            Kata kunci produk pembanding
+                        </label>
+                        <input
+                            id="market-query-input"
+                            type="text"
+                            maxLength={120}
+                            value={marketQuery}
+                            onChange={(e) => {
+                                setMarketQuery(e.target.value);
+                                if (marketSkuRef && e.target.value.trim() !== marketSkuRef.sku_name) {
+                                    setMarketSkuRef(null);
+                                }
+                            }}
+                            placeholder="Contoh: Kamis Batik Modern Lengan Panjang"
+                            className="h-[44px] rounded-[12px] border border-[#1F3D2B]/20 bg-white px-3.5 text-[13.5px] text-[#1F3D2B] focus:border-[#4A551F]"
+                        />
+                    </div>
+                    <div className="flex items-end">
+                        <button
+                            type="submit"
+                            disabled={marketLoading}
+                            className="credix-btn-solid h-[44px] px-5 text-[13px] w-full sm:w-auto disabled:opacity-60"
+                        >
+                            {marketLoading ? 'Mencari harga pasar...' : 'Cari Harga Pasar'}
+                        </button>
+                    </div>
+                </form>
+
+                {marketError && (
+                    <div
+                        role="alert"
+                        className="rounded-[14px] bg-[#F7E4E2] border border-[#9B2C26]/25 px-4 py-3 text-[13px] text-[#7A1F1A] font-body"
+                    >
+                        {marketError}
+                    </div>
+                )}
+
+                {marketReport && (
+                    <div className="flex flex-col gap-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] font-body text-[#355240]">
+                            <span>{marketReport.message}</span>
+                            {marketReport.cache_hit && (
+                                <span className="font-label text-[11.5px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EDF1DC] text-[#4A551F]">
+                                    Cache 24 jam
+                                </span>
+                            )}
+                        </div>
+
+                        {marketReport.summary && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                <div className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-3.5">
+                                    <p className="font-label text-[11.5px] text-[#355240]">Harga Terendah</p>
+                                    <p className="font-mono text-[18px] font-bold text-[#1F3D2B] tabular-nums mt-0.5">
+                                        {formatRp(marketReport.summary.min_price_idr)}
+                                    </p>
+                                </div>
+                                <div className="rounded-[14px] bg-[#1F3D2B] text-[#FAF8F3] p-3.5">
+                                    <p className="font-label text-[11.5px] text-[#ACBD5E]">Median Pasar</p>
+                                    <p className="font-mono text-[18px] font-bold text-white tabular-nums mt-0.5">
+                                        {formatRp(marketReport.summary.median_price_idr)}
+                                    </p>
+                                </div>
+                                <div className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-3.5">
+                                    <p className="font-label text-[11.5px] text-[#355240]">Harga Tertinggi</p>
+                                    <p className="font-mono text-[18px] font-bold text-[#1F3D2B] tabular-nums mt-0.5">
+                                        {formatRp(marketReport.summary.max_price_idr)}
+                                    </p>
+                                </div>
+                                <div className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-3.5">
+                                    <p className="font-label text-[11.5px] text-[#355240]">
+                                        Posisi {marketReport.sku_code ? marketReport.sku_code : 'SKU'}
+                                    </p>
+                                    {(() => {
+                                        const curPos = marketPositionLabel(marketReport.current_position);
+                                        const recPos = marketPositionLabel(marketReport.recommended_position);
+                                        return (
+                                            <div className="mt-1 flex flex-col gap-0.5 text-[12px] font-body">
+                                                {curPos ? (
+                                                    <span className={`font-semibold ${curPos.className}`}>
+                                                        Saat ini: {curPos.text}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[#355240]">
+                                                        Rata-rata: {formatRp(marketReport.summary.avg_price_idr)}
+                                                    </span>
+                                                )}
+                                                {recPos && (
+                                                    <span className={recPos.className}>Rekomendasi: {recPos.text}</span>
+                                                )}
+                                            </div>
+                                        );
+                                    })()}
+                                </div>
+                            </div>
+                        )}
+
+                        {marketReport.listings.length > 0 && (
+                            <div
+                                tabIndex={0}
+                                role="region"
+                                aria-label="Daftar harga produk pembanding"
+                                className="overflow-x-auto"
+                            >
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
+                                            <th className="py-2 pr-4">Produk</th>
+                                            <th className="py-2 pr-4">Toko / Sumber</th>
+                                            <th className="py-2 pr-4 text-right">Harga</th>
+                                            <th className="py-2 text-right">Tautan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#1F3D2B]/10 text-[12.5px]">
+                                        {marketReport.listings.map((item, idx) => (
+                                            <tr key={`${item.source}-${idx}`}>
+                                                <td className="py-2.5 pr-4 font-body text-[#1F3D2B]">{item.title}</td>
+                                                <td className="py-2.5 pr-4 font-body text-[#355240]">{item.source}</td>
+                                                <td className="py-2.5 pr-4 text-right font-mono font-semibold text-[#1F3D2B] tabular-nums">
+                                                    {formatRp(item.price_idr)}
+                                                </td>
+                                                <td className="py-2.5 text-right font-label">
+                                                    {item.link && item.link.startsWith('https://') ? (
+                                                        <a
+                                                            href={item.link}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F]"
+                                                        >
+                                                            Lihat
+                                                        </a>
+                                                    ) : (
+                                                        <span className="text-[#355240]/60">Tidak ada</span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
             </section>
 
             {/* T6 Tariff Drift Watcher */}
@@ -1238,9 +1538,9 @@ export default function AnalyticsIndex({
                                                 >
                                                     {copiedReviewId === item.id ? 'Pesan Tersalin' : 'Salin Pesan WA'}
                                                 </button>
-                                                {item.buyerPhone && (
+                                                {item.buyerPhone && item.buyerPhone.replace(/\D/g, '').length >= 8 && (
                                                     <a
-                                                        href={`https://wa.me/${item.buyerPhone}?text=${encodeURIComponent(item.whatsappDraft)}`}
+                                                        href={`https://wa.me/${item.buyerPhone.replace(/\D/g, '')}?text=${encodeURIComponent(item.whatsappDraft)}`}
                                                         target="_blank"
                                                         rel="noreferrer"
                                                         className="credix-btn-solid px-3.5 h-[38px] text-[12px]"

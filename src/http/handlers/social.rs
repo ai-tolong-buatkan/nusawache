@@ -7,6 +7,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{auth as auth_handler, dashboard, security};
 use crate::models::{ROLE_OWNER, User};
+use crate::services::sanitize;
 
 pub async fn redirect(Params(provider): Params<Provider>, request: Request) -> laravel::Result<Redirect> {
     if provider != Provider::GOOGLE {
@@ -112,12 +113,18 @@ fn allowed_redirect_for_host(host: &str, app_url: &str) -> Option<String> {
 }
 
 async fn find_or_create_user(profile: &social::User) -> laravel::Result<Option<User>> {
+    let safe_avatar = profile
+        .avatar
+        .as_deref()
+        .filter(|url| sanitize::is_safe_https_url(url))
+        .map(str::to_string);
+
     if let Some(mut linked) =
         User::first_where(User::provider.eq(&profile.provider) & User::provider_id.eq(&profile.id)).await?
     {
-        if profile.avatar.is_some() && linked.avatar_url != profile.avatar {
+        if safe_avatar.is_some() && linked.avatar_url != safe_avatar {
             update!(linked {
-                avatar_url: profile.avatar.clone(),
+                avatar_url: safe_avatar.clone(),
             })
             .await?;
         }
@@ -141,7 +148,7 @@ async fn find_or_create_user(profile: &social::User) -> laravel::Result<Option<U
             update!(user {
                 provider: &profile.provider,
                 provider_id: &profile.id,
-                avatar_url: profile.avatar.clone(),
+                avatar_url: safe_avatar.clone(),
             })
             .await?;
         }
@@ -152,9 +159,9 @@ async fn find_or_create_user(profile: &social::User) -> laravel::Result<Option<U
     let display_name = profile
         .name
         .as_deref()
-        .map(str::trim)
+        .map(|name| sanitize::clean_single_line(name, 120))
         .filter(|name| !name.is_empty())
-        .unwrap_or(&email);
+        .unwrap_or_else(|| email.clone());
 
     let entity_name = format!("Toko {display_name}").chars().take(150).collect::<String>();
 
@@ -164,7 +171,7 @@ async fn find_or_create_user(profile: &social::User) -> laravel::Result<Option<U
         email_verified_at: laravel::now(),
         provider: &profile.provider,
         provider_id: &profile.id,
-        avatar_url: profile.avatar.clone(),
+        avatar_url: safe_avatar,
         role: ROLE_OWNER,
         entity_name,
         npwp16: "",

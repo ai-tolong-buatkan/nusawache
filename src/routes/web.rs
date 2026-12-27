@@ -3,8 +3,8 @@ use laravel::head::{Head, ImageType, OgImage, OgType, TwitterCard};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    agent, analytics, approvals, audit, auth, dashboard, ingest, landing, operations, sandbox, sandbox_api, security,
-    social,
+    agent, analytics, approvals, audit, auth, dashboard, ingest, landing, market, operations, sandbox, sandbox_api,
+    security, social,
 };
 
 fn page_head(title: &str, description: &str, og_slug: &str, og_alt: &str, og_type: OgType) -> Head {
@@ -185,6 +185,7 @@ pub fn routes(route: &mut Router) {
         route.post("/analytics/promos", operations::store_promo_proposal);
         route.post("/analytics/cod-reviews", operations::store_cod_risk_review);
         route.post("/analytics/cod-reviews/{id}/decide", operations::decide_cod_risk_review);
+        route.post("/analytics/market-price", market::check);
 
         route.get("/audit", audit::index).with_head(page_head(
             "Audit Trail & Arsip · Nusawache",

@@ -19,6 +19,7 @@ use crate::services::csv_parser::{
     build_sample_bupot_csv, build_sample_settlement_csv, parse_bupot_csv, parse_settlement_csv_with_overrides,
 };
 use crate::services::forensics::expected_pph22_idr;
+use crate::services::sanitize;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -638,15 +639,14 @@ pub async fn download_sample(
     Authenticated(_user): Authenticated<User>,
     Params(kind): Params<String>,
 ) -> laravel::Result<File> {
-    let dir = PathBuf::from("storage/app/nusawache/samples");
-    let _ = tokio::fs::create_dir_all(&dir).await;
-
-    let (file_name, content) = if kind == "bupot" {
-        ("Contoh_Rekap_eBupot_PMK37_Nusawache.csv", build_sample_bupot_csv())
-    } else {
-        ("Contoh_Mutasi_Settlement_Nusawache.csv", build_sample_settlement_csv())
+    let (file_name, content) = match kind.trim().to_ascii_lowercase().as_str() {
+        "bupot" => ("Contoh_Rekap_eBupot_PMK37_Nusawache.csv", build_sample_bupot_csv()),
+        "settlement" => ("Contoh_Mutasi_Settlement_Nusawache.csv", build_sample_settlement_csv()),
+        _ => return Err(laravel::abort_with(422, "Jenis contoh CSV tidak dikenal.")),
     };
 
+    let dir = PathBuf::from("storage/app/nusawache/samples");
+    let _ = tokio::fs::create_dir_all(&dir).await;
     let rel_path = format!("storage/app/nusawache/samples/{file_name}");
     tokio::fs::write(&rel_path, content.as_bytes()).await?;
 
@@ -666,13 +666,20 @@ pub async fn store_evidence(
 
     let owner_id = user.owner_id();
     let bytes = input.image.bytes().await?;
+    let Some((ext, mime)) = sanitize::detect_safe_image_upload(&bytes) else {
+        return Err(laravel::abort_with(
+            422,
+            "Format berkas bukti harus berupa gambar asli PNG, JPG, GIF, atau WebP.",
+        ));
+    };
+
     let digest = sha256_hex(&bytes);
-    let ext = input.image.extension().unwrap_or("bin").to_string();
-    let mime = input
-        .image
-        .content_type()
-        .unwrap_or("application/octet-stream")
-        .to_string();
+    let safe_order_code = sanitize::clean_single_line(&input.order_code, 80);
+    let safe_platform = sanitize::normalize_platform(&input.platform);
+    let safe_description = sanitize::clean_single_line(&input.description, 200);
+    if safe_order_code.is_empty() || safe_description.is_empty() {
+        return Err(laravel::abort_with(422, "Nomor pesanan dan keterangan bukti wajib diisi."));
+    }
 
     let dir = PathBuf::from("storage/app/nusawache/evidence");
     let _ = tokio::fs::create_dir_all(&dir).await;
@@ -682,10 +689,10 @@ pub async fn store_evidence(
 
     let ev = create!(EvidenceItem {
         user_id: owner_id,
-        order_code: input.order_code.trim(),
-        platform: input.platform.trim().to_lowercase(),
+        order_code: &safe_order_code,
+        platform: safe_platform,
         weight_grams: input.weight_grams.max(0),
-        description: input.description.trim(),
+        description: &safe_description,
         file_path: rel_path,
         mime_type: mime,
         sha256_hash: digest.clone(),
@@ -732,5 +739,17 @@ pub async fn show_evidence_file(
         item.file_path.clone()
     };
 
-    Ok(File::new(path).content_type(&item.mime_type))
+    if !sanitize::is_safe_storage_path(&path, &["storage/app/nusawache/evidence/", "public/images/evidence/"]) {
+        return Err(laravel::abort_with(403, "Jalur berkas bukti tidak valid."));
+    }
+
+    // Never serve user-uploaded SVGs/unknown types inline on the app origin (prevents Stored XSS).
+    let is_static_seeded = path.starts_with("public/images/evidence/");
+    let safe_mime = match item.mime_type.as_str() {
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp" => item.mime_type.as_str(),
+        "image/svg+xml" if is_static_seeded => "image/svg+xml",
+        _ => return Ok(File::download(&path).name("bukti-packing.bin")),
+    };
+
+    Ok(File::new(path).content_type(safe_mime))
 }

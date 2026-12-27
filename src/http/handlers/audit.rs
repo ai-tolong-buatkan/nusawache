@@ -9,7 +9,10 @@ use crate::models::{ApprovalGate, AuditLog, DisputePack, User};
 use crate::services::audit;
 use crate::services::crypto::{format_idr, short_hash};
 use crate::services::forensics;
+use crate::services::sanitize;
 use crate::services::webhook;
+
+const ALERT_DISPATCH_MAX_PER_MIN: u32 = 5;
 
 const ALLOWED_CLAIM_STATUSES: &[&str] = &["draft", "submitted", "in_review", "recovered", "rejected"];
 
@@ -284,6 +287,10 @@ pub async fn download_pack(Authenticated(user): Authenticated<User>, Params(id):
         ));
     }
 
+    if !sanitize::is_safe_storage_path(&pack.file_path, &["storage/app/nusawache/packs/"]) {
+        return Err(laravel::abort_with(403, "Jalur berkas arsip tidak valid."));
+    }
+
     Ok(File::download(&pack.file_path).name(&pack.file_name))
 }
 
@@ -296,6 +303,13 @@ pub async fn dispatch_alerts(Authenticated(user): Authenticated<User>) -> larave
     }
 
     let owner_id = user.owner_id();
+    let rl_key = format!("nw_rl_alerts_{owner_id}");
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, ALERT_DISPATCH_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak notifikasi dikirim. Tunggu {wait_secs} detik."),
+        ));
+    }
     let tax_report = forensics::audit_pmk37_tax(&user).await?;
     let pending_a = ApprovalGate::query()
         .filter(

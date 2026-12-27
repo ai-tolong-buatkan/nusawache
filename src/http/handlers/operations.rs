@@ -17,6 +17,9 @@ use crate::services::audit;
 use crate::services::crypto::{format_idr, sha256_hex};
 use crate::services::forensics;
 use crate::services::ocr::{self, OcrExtractionResult};
+use crate::services::sanitize;
+
+const OCR_SCAN_MAX_PER_MIN: u32 = 20;
 
 const ALLOWED_RETURN_CONDITIONS: &[&str] = &["good_restock", "damaged_or_swapped", "lost_in_transit"];
 const ALLOWED_EXPENSE_CATEGORIES: &[&str] = &["packaging", "payroll", "external_ads", "utilities", "other"];
@@ -172,6 +175,14 @@ pub async fn scan_ocr(
         ));
     }
 
+    let rl_key = format!("nw_rl_ocr_{}", user.owner_id());
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, OCR_SCAN_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak pemindaian OCR dalam satu menit. Tunggu {wait_secs} detik."),
+        ));
+    }
+
     let bytes = input.image.bytes().await?;
     let mime = input
         .image
@@ -262,9 +273,13 @@ pub async fn store_return_inspection(
     if let Some(file) = input.image {
         let bytes = file.bytes().await?;
         if !bytes.is_empty() {
+            let Some((ext, mime)) = sanitize::detect_safe_image_upload(&bytes) else {
+                return Err(laravel::abort_with(
+                    422,
+                    "Foto bukti retur harus berupa gambar asli PNG, JPG, GIF, atau WebP.",
+                ));
+            };
             let digest = sha256_hex(&bytes);
-            let ext = file.extension().unwrap_or("jpg").to_string();
-            let mime = file.content_type().unwrap_or("image/jpeg").to_string();
             let dir = PathBuf::from("storage/app/nusawache/evidence");
             let _ = tokio::fs::create_dir_all(&dir).await;
             let file_name = format!("ret-{}.{}", str::uuid7(), ext);
@@ -273,10 +288,10 @@ pub async fn store_return_inspection(
 
             let ev = create!(EvidenceItem {
                 user_id: owner_id,
-                order_code: &order_code,
-                platform: &platform,
+                order_code: sanitize::clean_single_line(&order_code, 80),
+                platform: sanitize::normalize_platform(&platform),
                 weight_grams: input.weight_grams.max(0),
-                description: format!("Bukti cek fisik retur COD: {}", input.notes.trim()),
+                description: sanitize::clean_single_line(&format!("Bukti cek fisik retur COD: {}", input.notes.trim()), 200),
                 file_path: rel_path,
                 mime_type: mime,
                 sha256_hash: digest,
@@ -441,8 +456,13 @@ pub async fn store_operating_expense(
     if let Some(file) = input.receipt {
         let bytes = file.bytes().await?;
         if !bytes.is_empty() {
+            let Some((ext, _mime)) = sanitize::detect_safe_receipt_upload(&bytes) else {
+                return Err(laravel::abort_with(
+                    422,
+                    "Lampiran nota harus berupa gambar asli (PNG, JPG, GIF, WebP) atau berkas PDF.",
+                ));
+            };
             let digest = sha256_hex(&bytes);
-            let ext = file.extension().unwrap_or("jpg").to_string();
             let dir = PathBuf::from("storage/app/nusawache/receipts");
             let _ = tokio::fs::create_dir_all(&dir).await;
             let rel = format!("storage/app/nusawache/receipts/{}.{}", str::uuid7(), ext);
@@ -902,16 +922,16 @@ pub async fn store_cod_risk_review(
 
     let created = create!(CodRiskReview {
         user_id: owner_id,
-        order_code: input.order_code.trim(),
-        platform: input.platform.trim().to_ascii_lowercase(),
-        buyer_name: input.buyer_name.trim(),
+        order_code: sanitize::clean_single_line(&input.order_code, 80),
+        platform: sanitize::normalize_platform(&input.platform),
+        buyer_name: sanitize::clean_single_line(&input.buyer_name, 120),
         buyer_phone: input
             .buyer_phone
             .as_deref()
-            .map(|p| p.chars().filter(char::is_ascii_digit).collect::<String>())
+            .map(|p| sanitize::digits_only(p, 20))
             .filter(|s| !s.is_empty()),
-        shipping_region: region_trimmed,
-        sku_code: input.sku_code.trim(),
+        shipping_region: sanitize::clean_single_line(region_trimmed, 80),
+        sku_code: sanitize::clean_single_line(&input.sku_code, 80),
         quantity: input.quantity.clamp(1, 100),
         cod_total_idr: total,
         region_rts_bps: rts_bps,
