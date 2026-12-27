@@ -12,14 +12,14 @@ const SPEECH_LANG_TAGS: Record<SupportedLocale, string> = {
 };
 
 export const VOICE_SAMPLE_TEXT: Record<SupportedLocale, string> = {
-    id: 'Kawal dana, jaga Nusantara.',
-    en: 'Guard funds, protect Nusantara.',
-    zh: '守护资金，护航努桑塔拉。',
-    hi: 'धन की रक्षा, नुसंतारा का संरक्षण।',
-    es: 'Protege los fondos, cuida Nusantara.',
-    fr: 'Protégez les fonds, préservez Nusantara.',
-    ar: 'حماية الأموال، صون نوسانتارا.',
-    pt: 'Proteja os fundos, cuide de Nusantara.',
+    id: 'Kawal dana, oleh Nusantara.',
+    en: 'Guard funds, by Nusantara.',
+    zh: '守护资金，源自努桑塔拉。',
+    hi: 'धन की रक्षा, नुसंतारा द्वारा।',
+    es: 'Protege los fondos, por Nusantara.',
+    fr: 'Protégez les fonds, par Nusantara.',
+    ar: 'حماية الأموال، من نوسانتارا.',
+    pt: 'Proteja os fundos, por Nusantara.',
 };
 
 export function getSpeechLangTag(locale: SupportedLocale): string {

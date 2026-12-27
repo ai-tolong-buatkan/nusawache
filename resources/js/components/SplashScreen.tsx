@@ -15,14 +15,14 @@ const WORDMARK_LETTERS = [
 ] as const;
 
 const SPLASH_COPY: Record<SupportedLocale, { tagline: string; skip: string }> = {
-    id: { tagline: 'Kawal Dana, Jaga Nusantara', skip: 'Ketuk atau tekan Esc untuk lewati' },
-    en: { tagline: 'Guard Funds, Protect Nusantara', skip: 'Click or press Esc to skip' },
-    zh: { tagline: '守护资金，护航努桑塔拉', skip: '点击或按 Esc 跳过' },
-    hi: { tagline: 'धन की रक्षा, नुसंतारा का संरक्षण', skip: 'छोड़ने के लिए क्लिक करें या Esc दबाएँ' },
-    es: { tagline: 'Protege los fondos, cuida Nusantara', skip: 'Clic o Esc para omitir' },
-    fr: { tagline: 'Protégez les fonds, préservez Nusantara', skip: 'Cliquer ou Échap pour passer' },
-    ar: { tagline: 'حماية الأموال، صون نوسانتارا', skip: 'انقر أو اضغط Esc للتخطي' },
-    pt: { tagline: 'Proteja os fundos, cuide de Nusantara', skip: 'Clique ou Esc para pular' },
+    id: { tagline: 'Kawal Dana, Oleh Nusantara', skip: 'Ketuk atau tekan Esc untuk lewati' },
+    en: { tagline: 'Guard Funds, By Nusantara', skip: 'Click or press Esc to skip' },
+    zh: { tagline: '守护资金，源自努桑塔拉', skip: '点击或按 Esc 跳过' },
+    hi: { tagline: 'धन की रक्षा, नुसंतारा द्वारा', skip: 'छोड़ने के लिए क्लिक करें या Esc दबाएँ' },
+    es: { tagline: 'Protege los fondos, por Nusantara', skip: 'Clic o Esc para omitir' },
+    fr: { tagline: 'Protégez les fonds, par Nusantara', skip: 'Cliquer ou Échap pour passer' },
+    ar: { tagline: 'حماية الأموال، من نوسانتارا', skip: 'انقر أو اضغط Esc للتخطي' },
+    pt: { tagline: 'Proteja os fundos, por Nusantara', skip: 'Clique ou Esc para pular' },
 };
 
 const SESSION_KEY = 'nusawache-splash-seen';

@@ -15,8 +15,9 @@ impl inertia::Middleware for HandleInertiaRequests {
         let integrations = app_cfg.section::<NusawacheIntegrations>();
 
         let (pending_count, pending_preview, store_count) = if let Some(ref u) = user {
+            let owner_id = u.owner_id();
             let gates = ApprovalGate::query()
-                .filter(ApprovalGate::user_id.eq(u.id) & ApprovalGate::status.eq("pending"))
+                .filter(ApprovalGate::user_id.eq(owner_id) & ApprovalGate::status.eq("pending"))
                 .order_by(ApprovalGate::gate_code.asc())
                 .get()
                 .await?;
@@ -46,7 +47,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 })
                 .collect();
             let stores = Store::query()
-                .filter(Store::user_id.eq(u.id) & Store::active.eq(true))
+                .filter(Store::user_id.eq(owner_id) & Store::active.eq(true))
                 .count()
                 .await?;
             (count, preview, stores)

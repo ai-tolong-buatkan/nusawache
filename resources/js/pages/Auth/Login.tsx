@@ -296,12 +296,20 @@ export default function Login({ googleAuthEnabled = false }: LoginProps) {
                                 </div>
 
                                 <div className="flex flex-col gap-2">
-                                    <label
-                                        htmlFor="password-input"
-                                        className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
-                                    >
-                                        {t('auth.password')}
-                                    </label>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <label
+                                            htmlFor="password-input"
+                                            className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
+                                        >
+                                            {t('auth.password')}
+                                        </label>
+                                        <Link
+                                            href="/forgot-password"
+                                            className="font-label text-[12.5px] font-medium text-[#E8DCC4] underline underline-offset-4 decoration-[#ACBD5E]/80 hover:text-[#FAF8F3]"
+                                        >
+                                            Lupa kata sandi?
+                                        </Link>
+                                    </div>
                                     <div className="relative">
                                         <input
                                             id="password-input"

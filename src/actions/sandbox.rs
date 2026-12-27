@@ -4,7 +4,8 @@ use serde_json::json;
 
 use crate::actions::agent_orchestrator;
 use crate::models::{
-    AgentRun, ApprovalGate, AuditLog, DisputePack, EvidenceItem, SettlementRow, SkuCost, Store, TaxBupotRow, User,
+    AgentRun, ApprovalGate, AuditLog, CodReturnInspection, CodRiskReview, DisputePack, EvidenceItem,
+    OperatingExpense, PromoProposal, SettlementRow, SkuCost, Store, StoreRule, TaxBupotRow, User,
 };
 use crate::services::audit;
 use crate::services::crypto::sha256_hex;
@@ -402,6 +403,75 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
         .await?;
     }
 
+    // 5. Seed Tier 1-2 HITL operational examples for Sandbox walkthrough
+    create!(CodReturnInspection {
+        user_id: user.id,
+        order_code: "#TIK-2612-3092",
+        platform: "tiktok",
+        sku_code: "Tunik-Linen-Cream",
+        awb_number: Some("JX9088120312".to_string()),
+        physical_condition: "damaged_or_swapped",
+        weight_grams: 410,
+        claim_amount_idr: 233_000,
+        notes: "Segel plastik terbuka dan berat paket susut dari 850g ke 410g saat diterima gudang",
+        inspected_by: "Admin Gudang · Sandbox",
+        review_status: "pending_owner",
+    })
+    .await?;
+
+    create!(OperatingExpense {
+        user_id: user.id,
+        period_month: "2026-12",
+        category: "packaging",
+        title: "Polymailer, Lakban, & Kertas Thermal Desember",
+        vendor_name: Some("Toko Kemasan Bandung".to_string()),
+        amount_idr: 1_450_000,
+        status: "approved",
+        submitted_by: "Admin Keuangan · Sandbox",
+        reviewed_by: Some("Pemilik Toko · Sandbox".to_string()),
+    })
+    .await?;
+
+    create!(OperatingExpense {
+        user_id: user.id,
+        period_month: "2026-12",
+        category: "external_ads",
+        title: "Meta Ads Kampanye 12.12 (Luar Marketplace)",
+        vendor_name: Some("Meta Platforms".to_string()),
+        amount_idr: 2_200_000,
+        status: "pending",
+        submitted_by: "Admin Keuangan · Sandbox",
+    })
+    .await?;
+
+    create!(StoreRule {
+        user_id: user.id,
+        rule_type: "min_claim_amount_idr",
+        target_key: "ALL",
+        value_text: "500",
+        reason: "Tandai seluruh selisih pencairan dan ongkir di atas Rp 500 untuk ditinjau di Gerbang A.",
+        active: true,
+        created_by: "Pemilik Toko · Sandbox",
+    })
+    .await?;
+
+    create!(CodRiskReview {
+        user_id: user.id,
+        order_code: "#SHP-COD-9921",
+        platform: "shopee",
+        buyer_name: "Pembeli Sandbox Medan",
+        buyer_phone: Some("6281200001122".to_string()),
+        shipping_region: "Sumatera Utara",
+        sku_code: "Kamis-Batik-M",
+        quantity: 3,
+        cod_total_idr: 387_000,
+        region_rts_bps: 1140,
+        risk_level: "high",
+        risk_reason: "Pesanan COD di atas Rp 250.000 menuju zona retur tinggi Sumatera Utara.",
+        status: "pending",
+    })
+    .await?;
+
     audit::record(
         user.id,
         "SYSTEM",
@@ -426,6 +496,26 @@ pub async fn seed_sandbox_for_user(user: &User, reset: bool) -> laravel::Result<
 }
 
 async fn clear_user_data(user_id: u64) -> laravel::Result<()> {
+    CodReturnInspection::query()
+        .filter(CodReturnInspection::user_id.eq(user_id))
+        .delete()
+        .await?;
+    OperatingExpense::query()
+        .filter(OperatingExpense::user_id.eq(user_id))
+        .delete()
+        .await?;
+    StoreRule::query()
+        .filter(StoreRule::user_id.eq(user_id))
+        .delete()
+        .await?;
+    PromoProposal::query()
+        .filter(PromoProposal::user_id.eq(user_id))
+        .delete()
+        .await?;
+    CodRiskReview::query()
+        .filter(CodRiskReview::user_id.eq(user_id))
+        .delete()
+        .await?;
     DisputePack::query()
         .filter(DisputePack::user_id.eq(user_id))
         .delete()

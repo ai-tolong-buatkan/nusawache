@@ -91,7 +91,7 @@ export const id = {
         groupCompliance: 'Kepatuhan',
         tabDashboard: 'Dashboard',
         tabIngest: 'Impor & Vault',
-        tabAgent: 'Agent Command',
+        tabAgent: 'Cek Toko Otomatis',
         tabApprovals: 'Approval Inbox',
         tabAnalytics: 'Margin & COD Lab',
         tabAudit: 'Audit & Arsip',
@@ -124,8 +124,8 @@ export const id = {
         chTokopediaRule: 'Mendukung rekap e-Bupot bulanan dan kertas kerja Coretax',
         ingestTitle: 'Impor Data & Brankas Bukti',
         ingestSub: 'Unggah CSV mutasi, rekap e-Bupot, modal HPP SKU, dan foto timbangan.',
-        agentTitle: 'Pusat Perintah Agen Audit',
-        agentSub: 'Menjalankan 6 alat hitung Rust dari satu perintah bahasa alami.',
+        agentTitle: 'Cek Toko Otomatis',
+        agentSub: 'Periksa selisih pencairan, pajak PMK 37/2025, dan produk rugi dalam satu klik.',
         approvalsTitle: 'Antrean 3 Gerbang Persetujuan',
         approvalsSub: 'Setiap keputusan uang, harga, dan pajak selalu menunggu izin manusia.',
         analyticsTitle: 'Margin SKU & Peta Retur COD',
@@ -370,13 +370,21 @@ export const id = {
         subtitle:
             'Sampaikan pertanyaan seputar rekonsiliasi pencairan toko, format CSV marketplace, atau pengujian fitur langsung kepada tim kami.',
         firstName: 'Nama Depan',
+        firstNamePlaceholder: 'Nama depan Anda',
         lastName: 'Nama Belakang',
+        lastNamePlaceholder: 'Nama belakang Anda',
         email: 'Alamat Email',
         message: 'Pesan',
+        messagePlaceholder:
+            'Tuliskan pertanyaan mengenai pencairan toko, pajak PMK 37/2025, atau cara memakai Sandbox...',
         agreeLabel: 'Saya setuju tim Nusawache menghubungi saya melalui email di atas.',
         sendMessage: 'Kirim Pesan',
         sending: 'Mengirim...',
+        sentConfirm:
+            'Terima kasih, {{name}}! Pesan Anda sudah kami terima dan akan segera ditindaklanjuti oleh tim Nusawache.',
+        faqEyebrow: 'FAQ',
         faqTitle: 'Pertanyaan yang Sering Diajukan',
+        faqPageAria: 'Halaman FAQ {{page}}',
         showingRange: 'Menampilkan {{from}} sampai {{to}} dari {{total}} pertanyaan (halaman {{page}} dari {{pages}}).',
     },
     app: {
@@ -388,6 +396,7 @@ export const id = {
         allGatesDone: 'Semua gerbang persetujuan sudah selesai.',
         googleConnected: 'Google Terhubung',
         activeStores: '{{count}} toko aktif',
+        securityTab: 'Keamanan & 2FA',
         logoutAria: 'Keluar dari akun',
     },
     a11y: {
@@ -441,7 +450,7 @@ export const id = {
         voiceEngineFallback: 'Kuota suara studio penuh, memakai suara perangkat.',
     },
     splash: {
-        tagline: 'Kawal Dana, Jaga Nusantara',
+        tagline: 'Kawal Dana, Oleh Nusantara',
     },
 } as const;
 

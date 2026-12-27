@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use laravel::auth::Authenticated;
 use laravel::http::Streamed;
 use laravel::inertia::{self, Page, props};
@@ -6,8 +8,9 @@ use serde_json::json;
 
 use crate::actions::agent_orchestrator;
 use crate::config::services::NusawacheIntegrations;
-use crate::models::{AgentRun, AgentStep, User};
-use crate::services::crypto::short_hash;
+use crate::models::{AgentRun, AgentStep, CodReturnInspection, OperatingExpense, SettlementRow, User};
+use crate::services::crypto::{format_idr, short_hash};
+use crate::services::forensics;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -16,6 +19,8 @@ pub struct RunAgentInput {
     pub goal: String,
     #[serde(default = "default_true")]
     pub lock_ledger_only: bool,
+    pub platform: Option<String>,
+    pub period_month: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -23,6 +28,7 @@ fn default_true() -> bool {
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let owner_id = user.owner_id();
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
     let can_view_fin = user.can_view_financials();
@@ -33,6 +39,8 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             props! {
                 latestRun => Option::<serde_json::Value>::None,
                 steps => Vec::<serde_json::Value>::new(),
+                findingsCards => Vec::<serde_json::Value>::new(),
+                availablePeriods => Vec::<String>::new(),
                 aiEngineMode => cfg.engine_mode(),
                 canRunAgent => false,
                 canViewFinancials => false,
@@ -40,8 +48,81 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         ));
     }
 
+    let rows = SettlementRow::query()
+        .filter(SettlementRow::user_id.eq(owner_id))
+        .get()
+        .await?;
+    let mut period_set = BTreeSet::new();
+    for row in &rows {
+        if !row.period_month.trim().is_empty() {
+            period_set.insert(row.period_month.clone());
+        }
+    }
+    let available_periods: Vec<String> = period_set.into_iter().rev().collect();
+
+    let payout = forensics::run_payout_forensics(&user, false).await?;
+    let tax = forensics::audit_pmk37_tax(&user).await?;
+    let skus = forensics::detect_bleeding_skus(&user).await?;
+    let pending_returns = CodReturnInspection::query()
+        .filter(CodReturnInspection::user_id.eq(owner_id) & CodReturnInspection::review_status.eq("pending_owner"))
+        .count()
+        .await?;
+    let pending_expenses = OperatingExpense::query()
+        .filter(OperatingExpense::user_id.eq(owner_id) & OperatingExpense::status.eq("pending"))
+        .count()
+        .await?;
+
+    let findings_cards = vec![
+        json!({
+            "id": "finding-payout",
+            "badge": if payout.urgent_count > 0 { "Prioritas Klaim" } else { "Terkendali" },
+            "tone": if payout.anomaly_count > 0 { "urgent" } else { "healthy" },
+            "title": format!("{} pesanan selisih dana cair", payout.anomaly_count),
+            "metric": format_idr(payout.total_claim_idr),
+            "summary": format!(
+                "{} pesanan memiliki bukti foto timbangan atau cek retur, {} di antaranya sisa waktu komplain di bawah 48 jam.",
+                payout.evidence_linked_count, payout.urgent_count
+            ),
+            "ctaLabel": "Tinjau Berkas Klaim",
+            "href": "/approvals",
+        }),
+        json!({
+            "id": "finding-sku",
+            "badge": if skus.bleeding_count > 0 { "Margin Bocor" } else { "Margin Sehat" },
+            "tone": if skus.bleeding_count > 0 { "warning" } else { "healthy" },
+            "title": format!("{} SKU rugi · {} SKU margin tipis", skus.bleeding_count, skus.thin_count),
+            "metric": format!("{}/bln", format_idr(skus.potential_monthly_recovery_idr)),
+            "summary": "Potensi pemulihan margin bulanan bila harga jual disesuaikan dengan biaya admin kanal terbaru dan cadangan retur COD.",
+            "ctaLabel": "Simulasi Harga & Promo",
+            "href": "/analytics",
+        }),
+        json!({
+            "id": "finding-tax",
+            "badge": format!("Kuota {:.1}%", tax.utilization_pct).replace('.', ","),
+            "tone": if tax.over_deducted_diff_idr > 0 { "warning" } else { "healthy" },
+            "title": format!("{} bukti potong PPh 22 perlu koreksi", tax.affected_orders),
+            "metric": format_idr(tax.over_deducted_diff_idr),
+            "summary": format!(
+                "Sisa kuota omzet bebas pajak Rp 500 juta sebesar {}. Ditemukan potongan pajak atas voucher toko dan retur COD.",
+                format_idr(tax.remaining_quota_idr)
+            ),
+            "ctaLabel": "Tinjau Kertas Kerja Pajak",
+            "href": "/approvals",
+        }),
+        json!({
+            "id": "finding-ops",
+            "badge": "Operasional Tim",
+            "tone": if pending_returns + pending_expenses > 0 { "info" } else { "healthy" },
+            "title": format!("{pending_returns} retur fisik · {pending_expenses} biaya luar"),
+            "metric": format!("{} antrean", pending_returns + pending_expenses),
+            "summary": "Temuan cek fisik paket retur dari gudang dan pencatatan nota biaya operasional luar marketplace yang menunggu keputusan.",
+            "ctaLabel": "Buka Data & Bukti",
+            "href": "/ingest",
+        }),
+    ];
+
     let latest_run = AgentRun::query()
-        .filter(AgentRun::user_id.eq(user.id))
+        .filter(AgentRun::user_id.eq(owner_id))
         .order_by(AgentRun::id.desc())
         .first()
         .await?;
@@ -89,6 +170,8 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         props! {
             latestRun => run_prop,
             steps => steps_prop,
+            findingsCards => findings_cards,
+            availablePeriods => available_periods,
             aiEngineMode => cfg.engine_mode(),
             canRunAgent => user.can_run_agent(),
             canViewFinancials => true,
@@ -103,15 +186,27 @@ pub async fn store(
     if !user.can_run_agent() {
         return Err(laravel::abort_with(
             403,
-            "Hanya Pemilik Toko atau Admin Keuangan yang dapat menjalankan audit agen.",
+            "Hanya Pemilik Toko atau Admin Keuangan yang dapat menjalankan pemeriksaan toko otomatis.",
         ));
     }
 
-    let run = agent_orchestrator::execute_audit_run(&user, &input.goal, true).await?;
+    let platform_clean = input
+        .platform
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("all"));
+    let period_clean = input
+        .period_month
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("all"));
+
+    let run = agent_orchestrator::execute_audit_run_with_scope(&user, &input.goal, true, platform_clean, period_clean)
+        .await?;
     inertia::flash(
         "toast",
         format!(
-            "Audit {} selesai memeriksa {} pesanan. Menunggu persetujuan Anda di 3 gerbang.",
+            "Pemeriksaan {} selesai memindai {} pesanan. Usulan siap ditinjau di Kotak Persetujuan.",
             run.run_code, run.orders_audited
         ),
     )?;
@@ -126,8 +221,9 @@ pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params
         ));
     }
 
+    let owner_id = user.owner_id();
     let run = AgentRun::query()
-        .filter(AgentRun::id.eq(id) & AgentRun::user_id.eq(user.id))
+        .filter(AgentRun::id.eq(id) & AgentRun::user_id.eq(owner_id))
         .first_or_fail()
         .await?;
     let steps = AgentStep::query()

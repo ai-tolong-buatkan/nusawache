@@ -20,6 +20,16 @@ interface HitlQueueItem {
     sla: string;
 }
 
+interface ActionCenterItem {
+    id: string;
+    priority: 'urgent' | 'warning' | 'info';
+    badge: string;
+    title: string;
+    detail: string;
+    ctaLabel: string;
+    href: string;
+}
+
 interface StoreTaxProgressItem {
     storeName: string;
     platform: string;
@@ -43,6 +53,7 @@ interface DashboardProps {
     kpis: KpiItem[];
     chartPaths: Record<ChannelFilter, string>;
     hitlQueue: HitlQueueItem[];
+    actionCenter?: ActionCenterItem[];
     taxProgress: TaxProgressProp | null;
     totalOrders: number;
     decemberOrders: number;
@@ -74,6 +85,7 @@ export default function Dashboard({
     kpis,
     chartPaths,
     hitlQueue,
+    actionCenter = [],
     taxProgress,
     totalOrders,
     decemberOrders,
@@ -94,14 +106,36 @@ export default function Dashboard({
                         Data Omzet, HPP, Margin, dan Pajak Disembunyikan
                     </h1>
                     <p className="font-body text-[15.5px] leading-[1.6] text-[#1F3D2B]/82">
-                        Sesuai pembagian wewenang toko, akun Admin Gudang difokuskan untuk mengunggah dan mengecek foto
-                        timbangan serta label resi di Brankas Bukti Packing ({evidenceCount} berkas bukti saat ini).
-                        Gunakan pemilih peran di kanan atas bila Anda ingin menguji tampilan Pemilik Toko atau Admin
-                        Keuangan.
+                        Sesuai pembagian wewenang toko, akun Admin Gudang difokuskan untuk mengunggah foto timbangan,
+                        memindai resi, dan mencatat kondisi paket retur COD di Brankas Bukti Packing ({evidenceCount}{' '}
+                        berkas bukti saat ini).
                     </p>
+                    {actionCenter.length > 0 && (
+                        <div className="pt-2 flex flex-col gap-2.5">
+                            {actionCenter.map((task) => (
+                                <div
+                                    key={task.id}
+                                    className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                >
+                                    <div className="flex flex-col gap-0.5">
+                                        <span className="font-mono text-[11px] font-bold uppercase text-[#7A1F1A]">
+                                            {task.badge}
+                                        </span>
+                                        <p className="font-title text-[15px] font-semibold text-[#1F3D2B]">
+                                            {task.title}
+                                        </p>
+                                        <p className="font-body text-[13px] text-[#355240]">{task.detail}</p>
+                                    </div>
+                                    <Link href={task.href} className="credix-btn-solid shrink-0 w-fit">
+                                        {task.ctaLabel}
+                                    </Link>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     <div className="pt-2 flex flex-wrap items-center gap-3">
                         <Link href="/ingest" className="credix-btn-solid">
-                            Buka Brankas Bukti Packing
+                            Buka Brankas Bukti &amp; Cek Retur
                         </Link>
                     </div>
                 </section>
@@ -210,6 +244,89 @@ export default function Dashboard({
                         <p className="font-body text-[12.5px] text-[#1F3D2B]/78 leading-snug">{kpi.subtitle}</p>
                     </div>
                 ))}
+            </section>
+
+            {/* Priority Daily Action Center (Daftar Tugas Prioritas Hari Ini) */}
+            <section
+                aria-label="Daftar Tugas Prioritas Hari Ini"
+                className="credix-card rounded-[24px] p-6 flex flex-col gap-4"
+            >
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                    <div>
+                        <span className="font-label text-[12px] font-semibold uppercase tracking-[0.06em] text-[#4A551F]">
+                            Prioritas Harian Toko
+                        </span>
+                        <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B] mt-0.5">
+                            Daftar Tugas yang Perlu Ditindak Hari Ini
+                        </h2>
+                    </div>
+                    <span className="font-mono text-[12.5px] font-semibold text-[#355240] tabular-nums">
+                        {actionCenter.length} tugas prioritas
+                    </span>
+                </div>
+
+                {actionCenter.length === 0 ? (
+                    <div className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <p className="font-title text-[15px] font-semibold text-[#15473E]">
+                                Tidak ada tugas mendesak saat ini
+                            </p>
+                            <p className="font-body text-[13.5px] text-[#355240] mt-0.5">
+                                Seluruh klaim pencairan, cek fisik retur COD, dan kuota pajak sudah tertangani. Unggah
+                                CSV baru bila ada laporan pencairan berikutnya.
+                            </p>
+                        </div>
+                        <Link href="/ingest" className="credix-btn shrink-0 w-fit">
+                            Unggah Data Baru
+                        </Link>
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        {actionCenter.map((task) => {
+                            const isUrgent = task.priority === 'urgent';
+                            return (
+                                <article
+                                    key={task.id}
+                                    className={
+                                        isUrgent
+                                            ? 'rounded-[18px] bg-[#F7E4E2]/55 border border-[#9B2C26]/22 p-4 flex flex-col justify-between gap-3'
+                                            : 'rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 flex flex-col justify-between gap-3'
+                                    }
+                                >
+                                    <div className="flex flex-col gap-1">
+                                        <span
+                                            className={
+                                                isUrgent
+                                                    ? 'font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-[#7A1F1A]'
+                                                    : 'font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-[#4A551F]'
+                                            }
+                                        >
+                                            {task.badge}
+                                        </span>
+                                        <h3 className="font-title text-[15px] font-semibold text-[#1F3D2B]">
+                                            {task.title}
+                                        </h3>
+                                        <p className="font-body text-[13px] text-[#355240] leading-snug">
+                                            {task.detail}
+                                        </p>
+                                    </div>
+                                    <div className="pt-1">
+                                        <Link
+                                            href={task.href}
+                                            className={
+                                                isUrgent
+                                                    ? 'credix-btn-solid px-4 h-[44px] text-[13px] w-fit'
+                                                    : 'credix-btn px-4 h-[44px] text-[13px] w-fit'
+                                            }
+                                        >
+                                            {task.ctaLabel}
+                                        </Link>
+                                    </div>
+                                </article>
+                            );
+                        })}
+                    </div>
+                )}
             </section>
 
             {/* 8/12 + 4/12 Asymmetric Middle Grid */}

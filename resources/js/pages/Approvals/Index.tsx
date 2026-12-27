@@ -1,9 +1,10 @@
-import { Link, router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { useState, type FormEvent } from 'react';
 
 import { AppShell } from '../../layouts/AppShell';
 
 type GateCode = 'GATE_A' | 'GATE_B' | 'GATE_C';
+type OpsSubTab = 'returns' | 'expenses' | 'promos' | 'rules';
 
 interface DisputeItemProp {
     row_id: number;
@@ -80,11 +81,79 @@ interface TaxSummaryProp {
     overDeductedDiffIdr: number;
 }
 
+interface ReturnReviewProp {
+    id: number;
+    orderCode: string;
+    platform: string;
+    skuCode: string;
+    awbNumber?: string | null;
+    physicalCondition: string;
+    weightGrams: number;
+    claimAmountIdr: number;
+    claimAmountFormatted: string;
+    notes: string;
+    inspectedBy: string;
+    reviewStatus: string;
+    reviewedBy?: string | null;
+    reviewNote?: string | null;
+    evidenceUrl?: string | null;
+}
+
+interface ExpenseApprovalProp {
+    id: number;
+    periodMonth: string;
+    category: string;
+    title: string;
+    vendorName?: string | null;
+    amountIdr: number;
+    amountFormatted: string;
+    status: string;
+    submittedBy: string;
+    reviewedBy?: string | null;
+    reviewNote?: string | null;
+    hasReceipt: boolean;
+}
+
+interface PromoApprovalProp {
+    id: number;
+    bundleName: string;
+    platform: string;
+    items: { sku_code: string; sku_name: string; qty: number }[];
+    normalPriceIdr: number;
+    bundlePriceIdr: number;
+    campaignSubsidyIdr: number;
+    estimatedFeeIdr: number;
+    cogsIdr: number;
+    netProfitIdr: number;
+    netMarginPct: number;
+    requiresOwnerOnly: boolean;
+    status: string;
+    createdBy: string;
+    reviewedBy?: string | null;
+    reviewNote?: string | null;
+}
+
+interface StoreRuleProp {
+    id: number;
+    ruleType: string;
+    targetKey: string;
+    valueText: string;
+    reason: string;
+    active: boolean;
+    createdBy: string;
+}
+
 interface ApprovalsProps {
     gates: GateProp[];
     packs: PackProp[];
+    returnReviews?: ReturnReviewProp[];
+    pendingExpenses?: ExpenseApprovalProp[];
+    promoProposals?: PromoApprovalProp[];
+    storeRules?: StoreRuleProp[];
     taxSummary: TaxSummaryProp | null;
     userRole: string;
+    isOwner?: boolean;
+    canDecideReturns?: boolean;
     canViewFinancials: boolean;
 }
 
@@ -94,13 +163,57 @@ function formatRp(val: number): string {
     return neg ? `-Rp ${formatted}` : `Rp ${formatted}`;
 }
 
-export default function ApprovalsIndex({ gates, packs, taxSummary, userRole, canViewFinancials }: ApprovalsProps) {
+function conditionLabel(cond: string): string {
+    if (cond === 'damaged_or_swapped') {
+        return 'Rusak / Isi Ditukar';
+    }
+    if (cond === 'lost_in_transit') {
+        return 'Hilang di Ekspedisi';
+    }
+    return 'Utuh (Masuk Stok)';
+}
+
+function ruleTypeLabel(ruleType: string): string {
+    if (ruleType === 'max_price_increase_pct') {
+        return 'Batas Kenaikan Harga (%)';
+    }
+    if (ruleType === 'sku_price_lock') {
+        return 'Kunci Harga Maksimum SKU (Rp)';
+    }
+    if (ruleType === 'min_claim_amount_idr') {
+        return 'Minimum Nilai Klaim (Rp)';
+    }
+    return 'Catatan Kebijakan Toko';
+}
+
+export default function ApprovalsIndex({
+    gates,
+    packs,
+    returnReviews = [],
+    pendingExpenses = [],
+    promoProposals = [],
+    storeRules = [],
+    taxSummary,
+    userRole,
+    isOwner = false,
+    canDecideReturns = false,
+    canViewFinancials,
+}: ApprovalsProps) {
     const [activeCode, setActiveCode] = useState<GateCode>('GATE_A');
+    const [opsTab, setOpsTab] = useState<OpsSubTab>('returns');
     const [replanNote, setReplanNote] = useState('Naikkan harga maksimal 6% saja selama masa kampanye toko.');
     const [submitting, setSubmitting] = useState(false);
+    const [busyItemKey, setBusyItemKey] = useState<string | null>(null);
     const [editedPrices, setEditedPrices] = useState<Record<string, number>>({});
     const [excludedOrders, setExcludedOrders] = useState<Record<string, boolean>>({});
     const [pauseHighRiskCod, setPauseHighRiskCod] = useState(true);
+
+    const ruleForm = useForm({
+        rule_type: 'max_price_increase_pct',
+        target_key: 'ALL',
+        value_text: '6',
+        reason: 'Batasi kenaikan harga selama periode kampanye toko agar konversi terjaga.',
+    });
 
     if (!canViewFinancials) {
         return (
@@ -126,8 +239,37 @@ export default function ApprovalsIndex({ gates, packs, taxSummary, userRole, can
         );
     }
 
-    const pendingCount = gates.filter((g) => g.status === 'pending').length;
+    const pendingReturnCount = returnReviews.filter((r) => r.reviewStatus === 'pending_owner').length;
+    const pendingExpenseCount = pendingExpenses.filter((e) => e.status === 'pending').length;
+    const pendingPromoCount = promoProposals.filter((p) => p.status === 'pending').length;
+    const pendingGateCount = gates.filter((g) => g.status === 'pending').length;
+    const pendingCount = pendingGateCount + pendingReturnCount + pendingExpenseCount + pendingPromoCount;
     const activeGate = gates.find((g) => g.gate_code === activeCode) ?? gates[0] ?? null;
+
+    const decideOpsItem = (url: string, action: string, key: string) => {
+        setBusyItemKey(key);
+        router.post(url, { action }, { preserveScroll: true, onFinish: () => setBusyItemKey(null) });
+    };
+
+    const handleAddRule = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!isOwner) {
+            return;
+        }
+        ruleForm.post('/approvals/rules', { preserveScroll: true });
+    };
+
+    const handleToggleRule = (ruleId: number) => {
+        if (!isOwner) {
+            return;
+        }
+        setBusyItemKey(`rule-${ruleId}`);
+        router.post(
+            `/approvals/rules/${ruleId}/toggle`,
+            {},
+            { preserveScroll: true, onFinish: () => setBusyItemKey(null) },
+        );
+    };
 
     const gatePacks = activeGate ? packs.filter((p) => p.approval_gate_id === activeGate.id) : [];
 
@@ -682,6 +824,509 @@ export default function ApprovalsIndex({ gates, packs, taxSummary, userRole, can
                     </section>
                 </>
             )}
+
+            {/* Operational HITL Approvals + Persistent Store Rules */}
+            <section className="credix-card rounded-[24px] p-6 flex flex-col gap-5">
+                <div className="flex flex-col gap-3 border-b border-[#1F3D2B]/12 pb-3">
+                    <div>
+                        <span className="font-label text-[12px] font-semibold uppercase tracking-[0.06em] text-[#4A551F]">
+                            Persetujuan Lintas Tim &amp; Kebijakan Toko
+                        </span>
+                        <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B] mt-0.5">
+                            Tinjauan Retur Gudang, Biaya Luar, Paket Promo, dan Aturan Toko
+                        </h2>
+                    </div>
+
+                    <div
+                        className="flex flex-wrap items-center gap-5"
+                        role="tablist"
+                        aria-label="Kategori tinjauan tim dan aturan toko"
+                    >
+                        {(
+                            [
+                                { key: 'returns', label: `Retur COD (${pendingReturnCount} menunggu)` },
+                                { key: 'expenses', label: `Biaya Operasional (${pendingExpenseCount} menunggu)` },
+                                { key: 'promos', label: `Paket Promo (${pendingPromoCount} menunggu)` },
+                                { key: 'rules', label: `Aturan Toko (${storeRules.length})` },
+                            ] as { key: OpsSubTab; label: string }[]
+                        ).map((tab) => {
+                            const selected = opsTab === tab.key;
+                            return (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={selected}
+                                    onClick={() => setOpsTab(tab.key)}
+                                    className={
+                                        selected
+                                            ? 'py-2 border-b-[3px] border-[#4A551F] font-label text-[13px] font-semibold text-[#1F3D2B]'
+                                            : 'py-2 border-b-[3px] border-transparent font-label text-[13px] text-[#355240] hover:text-[#1F3D2B]'
+                                    }
+                                >
+                                    {tab.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {opsTab === 'returns' && (
+                    <div className="flex flex-col gap-3">
+                        {returnReviews.length === 0 ? (
+                            <p className="font-body text-[13.5px] text-[#355240]">
+                                Belum ada laporan cek fisik retur COD dari tim gudang. Admin Gudang dapat memindai foto
+                                resi retur dengan OCR di menu Impor &amp; Brankas Bukti.
+                            </p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
+                                            <th className="py-2 pr-3">Pesanan</th>
+                                            <th className="py-2 pr-3">Kondisi Fisik</th>
+                                            <th className="py-2 pr-3">Catatan Gudang</th>
+                                            <th className="py-2 pr-3 text-right">Nilai Klaim</th>
+                                            <th className="py-2 text-right">Keputusan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#1F3D2B]/10 font-body text-[13px]">
+                                        {returnReviews.map((item) => (
+                                            <tr key={item.id}>
+                                                <td className="py-3 pr-3">
+                                                    <p className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">
+                                                        {item.orderCode}
+                                                    </p>
+                                                    <p className="font-mono text-[11px] uppercase text-[#4A551F]">
+                                                        {item.platform} · {item.skuCode}
+                                                    </p>
+                                                </td>
+                                                <td className="py-3 pr-3">
+                                                    <span
+                                                        className={
+                                                            item.physicalCondition === 'good_restock'
+                                                                ? 'font-semibold text-[#15473E]'
+                                                                : 'font-semibold text-[#7A1F1A]'
+                                                        }
+                                                    >
+                                                        {conditionLabel(item.physicalCondition)}
+                                                    </span>
+                                                    <p className="text-[11.5px] text-[#355240]">{item.inspectedBy}</p>
+                                                </td>
+                                                <td className="py-3 pr-3 text-[#1F3D2B]">
+                                                    <p>{item.notes}</p>
+                                                    {item.evidenceUrl && (
+                                                        <a
+                                                            href={item.evidenceUrl}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="font-label text-[11.5px] font-semibold text-[#4A551F] underline underline-offset-2"
+                                                        >
+                                                            Lihat Foto Bukti
+                                                        </a>
+                                                    )}
+                                                </td>
+                                                <td className="py-3 pr-3 text-right font-mono text-[12.5px] font-semibold tabular-nums">
+                                                    {item.claimAmountFormatted}
+                                                </td>
+                                                <td className="py-3 text-right">
+                                                    {item.reviewStatus === 'pending_owner' ? (
+                                                        canDecideReturns ? (
+                                                            <div className="inline-flex flex-wrap justify-end gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={busyItemKey === `ret-${item.id}`}
+                                                                    onClick={() =>
+                                                                        decideOpsItem(
+                                                                            `/approvals/returns/${item.id}/decide`,
+                                                                            'approve',
+                                                                            `ret-${item.id}`,
+                                                                        )
+                                                                    }
+                                                                    className="credix-btn-solid px-3.5 h-[38px] text-[12px]"
+                                                                >
+                                                                    Setujui Klaim
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={busyItemKey === `ret-${item.id}`}
+                                                                    onClick={() =>
+                                                                        decideOpsItem(
+                                                                            `/approvals/returns/${item.id}/decide`,
+                                                                            'dismiss',
+                                                                            `ret-${item.id}`,
+                                                                        )
+                                                                    }
+                                                                    className="credix-btn px-3 h-[38px] text-[12px]"
+                                                                >
+                                                                    Tutup
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[12px] text-[#613E0E]">
+                                                                Khusus Pemilik/Keuangan
+                                                            </span>
+                                                        )
+                                                    ) : (
+                                                        <span className="font-label text-[12px] font-semibold text-[#15473E]">
+                                                            {item.reviewStatus === 'approved_claim'
+                                                                ? 'Masuk Berkas Klaim'
+                                                                : item.reviewStatus === 'restocked'
+                                                                  ? 'Masuk Stok'
+                                                                  : 'Ditutup'}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {opsTab === 'expenses' && (
+                    <div className="flex flex-col gap-3">
+                        {pendingExpenses.length === 0 ? (
+                            <p className="font-body text-[13.5px] text-[#355240]">
+                                Belum ada catatan biaya operasional luar marketplace. Pindai nota struk di halaman
+                                Simulasi Margin &amp; COD.
+                            </p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
+                                            <th className="py-2 pr-3">Pengeluaran</th>
+                                            <th className="py-2 pr-3">Periode &amp; Kategori</th>
+                                            <th className="py-2 pr-3">Pengaju</th>
+                                            <th className="py-2 pr-3 text-right">Nominal</th>
+                                            <th className="py-2 text-right">Status / Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#1F3D2B]/10 font-body text-[13px]">
+                                        {pendingExpenses.map((exp) => (
+                                            <tr key={exp.id}>
+                                                <td className="py-3 pr-3">
+                                                    <p className="font-semibold text-[#1F3D2B]">{exp.title}</p>
+                                                    {exp.vendorName && (
+                                                        <p className="text-[11.5px] text-[#355240]">{exp.vendorName}</p>
+                                                    )}
+                                                </td>
+                                                <td className="py-3 pr-3 font-mono text-[12px] text-[#355240]">
+                                                    {exp.periodMonth} · {exp.category}
+                                                </td>
+                                                <td className="py-3 pr-3 text-[12.5px] text-[#355240]">
+                                                    {exp.submittedBy}
+                                                </td>
+                                                <td className="py-3 pr-3 text-right font-mono text-[12.5px] font-semibold tabular-nums">
+                                                    {exp.amountFormatted}
+                                                </td>
+                                                <td className="py-3 text-right">
+                                                    {exp.status === 'pending' ? (
+                                                        isOwner ? (
+                                                            <div className="inline-flex flex-wrap justify-end gap-2">
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={busyItemKey === `exp-${exp.id}`}
+                                                                    onClick={() =>
+                                                                        decideOpsItem(
+                                                                            `/approvals/expenses/${exp.id}/decide`,
+                                                                            'approve',
+                                                                            `exp-${exp.id}`,
+                                                                        )
+                                                                    }
+                                                                    className="credix-btn-solid px-3.5 h-[38px] text-[12px]"
+                                                                >
+                                                                    Setujui
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={busyItemKey === `exp-${exp.id}`}
+                                                                    onClick={() =>
+                                                                        decideOpsItem(
+                                                                            `/approvals/expenses/${exp.id}/decide`,
+                                                                            'reject',
+                                                                            `exp-${exp.id}`,
+                                                                        )
+                                                                    }
+                                                                    className="credix-btn px-3 h-[38px] text-[12px]"
+                                                                >
+                                                                    Tolak
+                                                                </button>
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[12px] text-[#613E0E]">
+                                                                Menunggu Pemilik Toko
+                                                            </span>
+                                                        )
+                                                    ) : (
+                                                        <span
+                                                            className={
+                                                                exp.status === 'approved'
+                                                                    ? 'font-label text-[12px] font-semibold text-[#15473E]'
+                                                                    : 'font-label text-[12px] font-semibold text-[#7A1F1A]'
+                                                            }
+                                                        >
+                                                            {exp.status === 'approved' ? 'Disetujui' : 'Ditolak'}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {opsTab === 'promos' && (
+                    <div className="flex flex-col gap-3">
+                        {promoProposals.length === 0 ? (
+                            <p className="font-body text-[13.5px] text-[#355240]">
+                                Belum ada simulasi paket promo bundling yang diajukan. Buat simulasi di halaman Margin
+                                &amp; COD Lab.
+                            </p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
+                                            <th className="py-2 pr-3">Nama Paket Promo</th>
+                                            <th className="py-2 pr-3 text-right">Harga Paket</th>
+                                            <th className="py-2 pr-3 text-right">Laba Bersih</th>
+                                            <th className="py-2 pr-3 text-right">Margin</th>
+                                            <th className="py-2 text-right">Keputusan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#1F3D2B]/10 font-body text-[13px]">
+                                        {promoProposals.map((promo) => {
+                                            const canApproveThis =
+                                                isOwner || (userRole === 'finance_admin' && !promo.requiresOwnerOnly);
+                                            return (
+                                                <tr key={promo.id}>
+                                                    <td className="py-3 pr-3">
+                                                        <p className="font-semibold text-[#1F3D2B]">
+                                                            {promo.bundleName}
+                                                        </p>
+                                                        <p className="font-mono text-[11px] uppercase text-[#4A551F]">
+                                                            {promo.platform} · Normal {formatRp(promo.normalPriceIdr)}
+                                                        </p>
+                                                        {promo.requiresOwnerOnly && (
+                                                            <span className="font-label text-[11px] font-semibold text-[#7A1F1A]">
+                                                                Margin &lt;5% · Wajib Izin Pemilik Toko
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-3 pr-3 text-right font-mono text-[12.5px] tabular-nums">
+                                                        {formatRp(promo.bundlePriceIdr)}
+                                                    </td>
+                                                    <td
+                                                        className={`py-3 pr-3 text-right font-mono text-[12.5px] font-semibold tabular-nums ${
+                                                            promo.netProfitIdr >= 0
+                                                                ? 'text-[#15473E]'
+                                                                : 'text-[#7A1F1A]'
+                                                        }`}
+                                                    >
+                                                        {formatRp(promo.netProfitIdr)}
+                                                    </td>
+                                                    <td className="py-3 pr-3 text-right font-mono text-[12.5px] tabular-nums">
+                                                        {promo.netMarginPct.toFixed(1).replace('.', ',')}%
+                                                    </td>
+                                                    <td className="py-3 text-right">
+                                                        {promo.status === 'pending' ? (
+                                                            canApproveThis ? (
+                                                                <div className="inline-flex flex-wrap justify-end gap-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={busyItemKey === `prm-${promo.id}`}
+                                                                        onClick={() =>
+                                                                            decideOpsItem(
+                                                                                `/approvals/promos/${promo.id}/decide`,
+                                                                                'approve',
+                                                                                `prm-${promo.id}`,
+                                                                            )
+                                                                        }
+                                                                        className="credix-btn-solid px-3.5 h-[38px] text-[12px]"
+                                                                    >
+                                                                        Setujui Tayang
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={busyItemKey === `prm-${promo.id}`}
+                                                                        onClick={() =>
+                                                                            decideOpsItem(
+                                                                                `/approvals/promos/${promo.id}/decide`,
+                                                                                'reject',
+                                                                                `prm-${promo.id}`,
+                                                                            )
+                                                                        }
+                                                                        className="credix-btn px-3 h-[38px] text-[12px]"
+                                                                    >
+                                                                        Tolak
+                                                                    </button>
+                                                                </div>
+                                                            ) : (
+                                                                <span className="text-[12px] text-[#613E0E]">
+                                                                    Khusus Pemilik Toko
+                                                                </span>
+                                                            )
+                                                        ) : (
+                                                            <span
+                                                                className={
+                                                                    promo.status === 'approved'
+                                                                        ? 'font-label text-[12px] font-semibold text-[#15473E]'
+                                                                        : 'font-label text-[12px] font-semibold text-[#7A1F1A]'
+                                                                }
+                                                            >
+                                                                {promo.status === 'approved'
+                                                                    ? 'Disetujui Tayang'
+                                                                    : 'Ditolak'}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {opsTab === 'rules' && (
+                    <div className="flex flex-col gap-4">
+                        <p className="font-body text-[13px] text-[#355240]">
+                            Setiap catatan penolakan pada Gerbang A dan Gerbang B disimpan di sini agar perhitungan
+                            otomatis berikutnya langsung mematuhi kebijakan toko Anda.
+                        </p>
+
+                        {isOwner && (
+                            <form
+                                onSubmit={handleAddRule}
+                                className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
+                            >
+                                <div className="lg:col-span-3 flex flex-col gap-1">
+                                    <label htmlFor="rule-type" className="font-label text-[12px] text-[#355240]">
+                                        Jenis Aturan
+                                    </label>
+                                    <select
+                                        id="rule-type"
+                                        value={ruleForm.data.rule_type}
+                                        onChange={(e) => ruleForm.setData('rule_type', e.target.value)}
+                                        className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[44px] font-label text-[12.5px] text-[#1F3D2B]"
+                                    >
+                                        <option value="max_price_increase_pct">Batas Kenaikan Harga (%)</option>
+                                        <option value="sku_price_lock">Kunci Harga Maksimum SKU (Rp)</option>
+                                        <option value="min_claim_amount_idr">Minimum Nilai Klaim (Rp)</option>
+                                        <option value="owner_replan_note">Catatan Kebijakan Toko</option>
+                                    </select>
+                                </div>
+                                <div className="lg:col-span-2 flex flex-col gap-1">
+                                    <label htmlFor="rule-target" className="font-label text-[12px] text-[#355240]">
+                                        Target (ALL / SKU)
+                                    </label>
+                                    <input
+                                        id="rule-target"
+                                        type="text"
+                                        value={ruleForm.data.target_key}
+                                        onChange={(e) => ruleForm.setData('target_key', e.target.value)}
+                                        className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[44px] font-mono text-[12.5px]"
+                                    />
+                                </div>
+                                <div className="lg:col-span-2 flex flex-col gap-1">
+                                    <label htmlFor="rule-val" className="font-label text-[12px] text-[#355240]">
+                                        Nilai Batas
+                                    </label>
+                                    <input
+                                        id="rule-val"
+                                        type="text"
+                                        required
+                                        value={ruleForm.data.value_text}
+                                        onChange={(e) => ruleForm.setData('value_text', e.target.value)}
+                                        className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[44px] font-mono text-[12.5px]"
+                                    />
+                                </div>
+                                <div className="lg:col-span-3 flex flex-col gap-1">
+                                    <label htmlFor="rule-reason" className="font-label text-[12px] text-[#355240]">
+                                        Alasan Kebijakan
+                                    </label>
+                                    <input
+                                        id="rule-reason"
+                                        type="text"
+                                        required
+                                        value={ruleForm.data.reason}
+                                        onChange={(e) => ruleForm.setData('reason', e.target.value)}
+                                        className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[44px] font-body text-[12.5px]"
+                                    />
+                                </div>
+                                <div className="lg:col-span-2">
+                                    <button
+                                        type="submit"
+                                        disabled={ruleForm.processing}
+                                        className="credix-btn-purple w-full h-[44px] px-4 text-[13px]"
+                                    >
+                                        Simpan Aturan
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+
+                        {storeRules.length === 0 ? (
+                            <p className="font-body text-[13.5px] text-[#355240]">
+                                Belum ada aturan batasan toko yang tersimpan.
+                            </p>
+                        ) : (
+                            <div className="flex flex-col divide-y divide-[#1F3D2B]/10">
+                                {storeRules.map((rule) => (
+                                    <div
+                                        key={rule.id}
+                                        className="py-3 flex flex-wrap items-center justify-between gap-3"
+                                    >
+                                        <div className="flex flex-col gap-0.5">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-title text-[14px] font-semibold text-[#1F3D2B]">
+                                                    {ruleTypeLabel(rule.ruleType)}
+                                                </span>
+                                                <span className="font-mono text-[12px] font-bold text-[#4A551F]">
+                                                    [{rule.targetKey}: {rule.valueText}]
+                                                </span>
+                                            </div>
+                                            <p className="font-body text-[12.5px] text-[#355240]">
+                                                {rule.reason} ({rule.createdBy})
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            <span
+                                                className={
+                                                    rule.active
+                                                        ? 'font-label text-[12px] font-semibold text-[#15473E]'
+                                                        : 'font-label text-[12px] font-semibold text-[#355240]'
+                                                }
+                                            >
+                                                {rule.active ? 'Aktif' : 'Nonaktif'}
+                                            </span>
+                                            {isOwner && (
+                                                <button
+                                                    type="button"
+                                                    disabled={busyItemKey === `rule-${rule.id}`}
+                                                    onClick={() => handleToggleRule(rule.id)}
+                                                    className="font-label text-[12px] font-semibold text-[#4A551F] underline underline-offset-2 hover:text-[#1F3D2B] py-1"
+                                                >
+                                                    {rule.active ? 'Nonaktifkan' : 'Aktifkan'}
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+            </section>
         </AppShell>
     );
 }

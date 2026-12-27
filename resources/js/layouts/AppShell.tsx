@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { NusawacheLogo } from '../components/NusawacheLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 
-export type NavKey = 'dashboard' | 'ingest' | 'agent' | 'approvals' | 'analytics' | 'audit';
+export type NavKey = 'dashboard' | 'ingest' | 'agent' | 'approvals' | 'analytics' | 'audit' | 'security';
 
 interface SharedUser {
     id: number;
@@ -17,6 +17,7 @@ interface SharedUser {
     entity_name: string;
     npwp16: string;
     tax_status: string;
+    email_verified_at?: string | null;
     is_sandbox: boolean;
 }
 
@@ -64,7 +65,7 @@ const NAV_GROUPS: {
         items: [
             { key: 'dashboard', href: '/dashboard', icon: 'space_dashboard', labelKey: 'preview.tabDashboard' },
             { key: 'ingest', href: '/ingest', icon: 'inventory_2', labelKey: 'preview.tabIngest' },
-            { key: 'agent', href: '/agent', icon: 'terminal', labelKey: 'preview.tabAgent' },
+            { key: 'agent', href: '/agent', icon: 'fact_check', labelKey: 'preview.tabAgent' },
             { key: 'approvals', href: '/approvals', icon: 'verified_user', labelKey: 'preview.tabApprovals' },
         ],
     },
@@ -73,6 +74,7 @@ const NAV_GROUPS: {
         items: [
             { key: 'analytics', href: '/analytics', icon: 'analytics', labelKey: 'preview.tabAnalytics' },
             { key: 'audit', href: '/audit', icon: 'history_edu', labelKey: 'preview.tabAudit' },
+            { key: 'security', href: '/security', icon: 'security', labelKey: 'app.securityTab' },
         ],
     },
 ];
@@ -279,7 +281,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                 )}
 
                 {/* Rounded Alabaster Inner Workspace Stage */}
-                <div className="flex-1 min-w-0 flex flex-col gap-5 bg-[#FAF8F3] lg:my-3 lg:mr-3 lg:rounded-[28px] lg:border lg:border-[#1F3D2B]/12 p-4 sm:p-6 lg:p-7 pb-20 lg:pb-20">
+                <div className="flex-1 min-w-0 overflow-x-clip flex flex-col gap-5 bg-[#FAF8F3] lg:my-3 lg:mr-3 lg:rounded-[28px] lg:border lg:border-[#1F3D2B]/12 p-4 sm:p-6 lg:p-7 pb-20 lg:pb-20">
                     {/* Top Workspace Bar */}
                     <header className="min-h-14 sticky top-3 z-30 rounded-full bg-white border border-[#1F3D2B]/12 px-4 sm:px-5 py-2 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(31,61,43,0.04)]">
                         <div className="flex items-center gap-2 font-label text-[13px] text-[#355240] min-w-0">
@@ -390,6 +392,24 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             )}
                         </div>
                     </header>
+
+                    {user && !user.is_sandbox && !user.email_verified_at && activeNav !== 'security' && (
+                        <div
+                            role="status"
+                            className="rounded-[16px] bg-[#F7EEDB] border border-[#855718]/28 px-5 py-3 flex flex-wrap items-center justify-between gap-3 font-body text-[13.5px] text-[#613E0E]"
+                        >
+                            <span>
+                                Alamat email <strong>{user.email}</strong> belum diverifikasi. Konfirmasi agar pemulihan
+                                akun dan peringatan penting tetap aman.
+                            </span>
+                            <Link
+                                href="/security"
+                                className="inline-flex min-h-[36px] items-center rounded-full bg-[#1F3D2B] px-4 font-label text-[12.5px] font-semibold text-[#FAF8F3] hover:bg-[#13261B] shrink-0"
+                            >
+                                Verifikasi di Keamanan
+                            </Link>
+                        </div>
+                    )}
 
                     {activeToast && (
                         <div

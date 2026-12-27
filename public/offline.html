@@ -1,0 +1,1205 @@
+<!doctype html>
+<html lang="id" dir="ltr">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex, nofollow" />
+        <meta name="color-scheme" content="light" />
+        <title>Koneksi Terputus · Nusawache</title>
+        <style>
+            :root {
+                color-scheme: light;
+                --nw-alabaster: #faf8f3;
+                --nw-forest: #1f3d2b;
+                --nw-pine: #13261b;
+                --nw-muted: #355240;
+                --nw-sand: #e8dcc4;
+                --nw-sand-soft: #f3ecde;
+                --nw-accent: #acbd5e;
+                --nw-accent-text: #4a551f;
+                --nw-outline: rgba(31, 61, 43, 0.16);
+                --nw-urgent: #9b2c26;
+                --nw-urgent-soft: #f7e4e2;
+                --nw-warn: #855718;
+                --nw-warn-soft: #f7eedb;
+                --nw-ok: #1e5c50;
+                --nw-ok-soft: #e1f0ed;
+            }
+            *,
+            *::before,
+            *::after {
+                box-sizing: border-box;
+            }
+            html,
+            body {
+                margin: 0;
+                min-height: 100%;
+                background: var(--nw-alabaster);
+                color: var(--nw-forest);
+                font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                -webkit-font-smoothing: antialiased;
+            }
+            a,
+            button {
+                cursor: pointer;
+                font: inherit;
+            }
+            :is(a, button, summary):focus-visible {
+                outline: 2px solid var(--nw-accent-text);
+                outline-offset: 2px;
+            }
+            .wrap {
+                max-width: 1080px;
+                margin: 0 auto;
+                padding: 92px 20px 48px;
+                min-height: 100dvh;
+                display: flex;
+                flex-direction: column;
+            }
+            header.nw-nav {
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                height: 70px;
+                z-index: 50;
+                background: var(--nw-alabaster);
+                border-bottom: 1px solid rgba(31, 61, 43, 0.25);
+            }
+            .nw-nav-inner {
+                width: 100%;
+                max-width: 1270px;
+                height: 100%;
+                margin: 0 auto;
+                padding: 0 28px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 16px;
+            }
+            @media (max-width: 479px) {
+                .nw-nav-inner {
+                    padding: 0 16px;
+                }
+            }
+            .brand {
+                display: inline-flex;
+                align-items: center;
+                gap: 10px;
+                color: var(--nw-forest);
+                text-decoration: none;
+                flex-shrink: 0;
+            }
+            .brand img {
+                width: 36px;
+                height: 36px;
+                border-radius: 10px;
+                object-fit: contain;
+                display: block;
+                flex-shrink: 0;
+            }
+            .brand-text {
+                display: flex;
+                flex-direction: column;
+                gap: 3px;
+                min-width: 0;
+            }
+            .brand-word {
+                font-size: 18px;
+                font-weight: 800;
+                letter-spacing: 0.04em;
+                text-transform: uppercase;
+                line-height: 1;
+                color: var(--nw-forest);
+            }
+            .brand-word span {
+                color: var(--nw-accent-text);
+            }
+            .brand-tag {
+                font-size: 10px;
+                font-weight: 500;
+                letter-spacing: 0.04em;
+                color: var(--nw-muted);
+                line-height: 1;
+                white-space: nowrap;
+            }
+            .nw-nav-links {
+                display: none;
+                align-items: center;
+                gap: 8px;
+            }
+            .nw-nav-links a {
+                padding: 8px 14px;
+                font-size: 15px;
+                line-height: 1.2;
+                letter-spacing: 0.02em;
+                font-weight: 400;
+                color: rgba(31, 61, 43, 0.78);
+                text-decoration: none;
+                white-space: nowrap;
+            }
+            .nw-nav-links a:hover {
+                color: var(--nw-forest);
+            }
+            .nw-nav-right {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                flex-shrink: 0;
+            }
+            .nw-login {
+                display: none;
+                padding: 6px 12px;
+                font-size: 14.5px;
+                font-weight: 500;
+                color: rgba(31, 61, 43, 0.85);
+                text-decoration: none;
+                white-space: nowrap;
+            }
+            .nw-menu-btn {
+                width: 44px;
+                height: 44px;
+                border-radius: 8px;
+                border: 2px solid transparent;
+                background: transparent;
+                color: var(--nw-forest);
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .nw-mobile-drawer {
+                display: none;
+                position: fixed;
+                top: 70px;
+                left: 0;
+                right: 0;
+                background: var(--nw-alabaster);
+                border-bottom: 1px solid rgba(31, 61, 43, 0.2);
+                padding: 24px 20px;
+                flex-direction: column;
+                align-items: center;
+                gap: 18px;
+                box-shadow: 0 12px 28px rgba(19, 38, 27, 0.12);
+                z-index: 49;
+            }
+            .nw-mobile-drawer.open {
+                display: flex;
+            }
+            .nw-mobile-drawer a {
+                font-size: 16px;
+                color: rgba(31, 61, 43, 0.88);
+                text-decoration: none;
+            }
+            @media (min-width: 640px) {
+                .nw-login {
+                    display: inline-flex;
+                }
+            }
+            @media (min-width: 1024px) {
+                .nw-nav-links {
+                    display: flex;
+                }
+                .nw-menu-btn,
+                .nw-mobile-drawer.open {
+                    display: none;
+                }
+            }
+            main {
+                flex: 1;
+                display: grid;
+                grid-template-columns: 1fr;
+                gap: 24px;
+                align-items: center;
+                padding: 36px 0 24px;
+            }
+            @media (min-width: 900px) {
+                main {
+                    grid-template-columns: 1.15fr 0.85fr;
+                    gap: 44px;
+                    padding: 48px 0 36px;
+                }
+            }
+            .code {
+                font-size: clamp(46px, 8vw, 76px);
+                line-height: 1;
+                font-weight: 800;
+                letter-spacing: -0.04em;
+                margin-bottom: 14px;
+                color: var(--nw-forest);
+            }
+            h1 {
+                margin: 0 0 12px;
+                font-size: clamp(24px, 3.6vw, 34px);
+                line-height: 1.2;
+                letter-spacing: -0.02em;
+            }
+            p.lead {
+                margin: 0 0 24px;
+                font-size: 16px;
+                line-height: 1.6;
+                color: var(--nw-muted);
+                max-width: 52ch;
+            }
+            .actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 12px;
+            }
+            .btn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                min-height: 46px;
+                padding: 0 22px;
+                border-radius: 999px;
+                font-size: 15px;
+                font-weight: 600;
+                border: 1px solid transparent;
+                text-decoration: none;
+            }
+            .hero-head {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+                margin-bottom: 18px;
+            }
+            .hero-emblem {
+                width: 68px;
+                height: 68px;
+                border-radius: 18px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+                background: var(--nw-urgent-soft);
+                color: var(--nw-urgent);
+                border: 1px solid rgba(155, 44, 38, 0.28);
+            }
+            .hero-emblem.offline {
+                background: var(--nw-warn-soft);
+                color: var(--nw-warn);
+                border-color: rgba(133, 87, 24, 0.28);
+            }
+            .hero-emblem.recovered {
+                background: var(--nw-ok-soft);
+                color: var(--nw-ok);
+                border-color: rgba(30, 92, 80, 0.3);
+            }
+            .panel-head {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-bottom: 12px;
+            }
+            .panel-head h2 {
+                margin: 0;
+            }
+            .ico-chip {
+                width: 32px;
+                height: 32px;
+                border-radius: 9px;
+                background: #fff;
+                border: 1px solid rgba(31, 61, 43, 0.12);
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                color: var(--nw-forest);
+                flex-shrink: 0;
+            }
+            .row-key-wrap {
+                display: inline-flex;
+                align-items: center;
+                gap: 10px;
+                min-width: 0;
+            }
+            .btn-primary {
+                background: var(--nw-forest);
+                color: var(--nw-alabaster);
+            }
+            .btn-primary:hover:not(:disabled) {
+                background: var(--nw-pine);
+            }
+            .btn-secondary {
+                background: var(--nw-sand);
+                color: var(--nw-forest);
+                border-color: rgba(31, 61, 43, 0.22);
+            }
+            .btn:disabled {
+                opacity: 0.65;
+                cursor: not-allowed;
+            }
+            .panel {
+                background: var(--nw-sand-soft);
+                border: 1px solid var(--nw-outline);
+                border-radius: 20px;
+                padding: 22px;
+            }
+            .panel h2 {
+                margin: 0 0 14px;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            .row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 11px 0;
+                border-bottom: 1px solid var(--nw-outline);
+                font-size: 14px;
+            }
+            .row:last-of-type {
+                border-bottom: none;
+            }
+            .row-key {
+                color: var(--nw-muted);
+            }
+            .row-val {
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+                text-align: end;
+            }
+            .val-ok {
+                color: var(--nw-ok);
+            }
+            .val-err {
+                color: var(--nw-urgent);
+            }
+            .val-warn {
+                color: var(--nw-warn);
+            }
+            .countdown {
+                margin-top: 12px;
+                font-size: 13px;
+                color: var(--nw-muted);
+                font-variant-numeric: tabular-nums;
+            }
+            .probe-btn {
+                margin-top: 14px;
+                width: 100%;
+                min-height: 44px;
+                border-radius: 12px;
+                background: #fff;
+                color: var(--nw-forest);
+                border: 1px solid rgba(31, 61, 43, 0.24);
+                font-size: 14px;
+                font-weight: 600;
+            }
+            .toggle-auto {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                margin-top: 12px;
+                font-size: 13px;
+                color: var(--nw-muted);
+            }
+            .toggle-auto input {
+                width: 16px;
+                height: 16px;
+                accent-color: var(--nw-accent-text);
+            }
+            details {
+                margin-top: 14px;
+                font-size: 13px;
+                color: var(--nw-muted);
+            }
+            summary {
+                min-height: 36px;
+                display: inline-flex;
+                align-items: center;
+                font-weight: 600;
+                color: var(--nw-forest);
+            }
+            .meta {
+                margin-top: 8px;
+                padding: 10px 12px;
+                border-radius: 10px;
+                background: #fff;
+                border: 1px solid var(--nw-outline);
+                word-break: break-word;
+                line-height: 1.5;
+            }
+        </style>
+    </head>
+    <body>
+        <header class="nw-nav">
+            <div class="nw-nav-inner">
+                <a class="brand" href="/">
+                    <img src="/images/brand/nusawache-icon-256.png" alt="" width="36" height="36" aria-hidden="true" />
+                    <span class="brand-text">
+                        <strong class="brand-word" dir="ltr">Nusa<span>wache</span></strong>
+                        <span class="brand-tag" id="hdr-tag">Kawal Dana, Oleh Nusantara</span>
+                    </span>
+                </a>
+                <nav class="nw-nav-links" aria-label="Navigasi Utama">
+                    <a href="/" id="nav-home">Beranda</a>
+                    <a href="/features" id="nav-features">Fitur</a>
+                    <a href="/about" id="nav-about">Tentang</a>
+                    <a href="/blog" id="nav-blog">Wawasan</a>
+                    <a href="/contact" id="nav-contact">Kontak</a>
+                </nav>
+                <div class="nw-nav-right">
+                    <a class="nw-login" href="/login" id="hdr-login">Masuk</a>
+                    <button
+                        type="button"
+                        class="nw-menu-btn"
+                        id="nw-menu-toggle"
+                        aria-label="Menu"
+                        aria-expanded="false"
+                    >
+                        <svg width="22" height="22" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">
+                            <path
+                                d="M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128ZM40,72H216a8,8,0,0,0,0-16H40a8,8,0,0,0,0,16ZM216,184H40a8,8,0,0,0,0,16H216a8,8,0,0,0,0-16Z"
+                            />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+        <nav class="nw-mobile-drawer" id="nw-mobile-drawer" aria-label="Navigasi Seluler">
+            <a href="/" id="mnav-home">Beranda</a>
+            <a href="/features" id="mnav-features">Fitur</a>
+            <a href="/about" id="mnav-about">Tentang</a>
+            <a href="/blog" id="mnav-blog">Wawasan</a>
+            <a href="/contact" id="mnav-contact">Kontak</a>
+            <a href="/login" id="mnav-login">Masuk</a>
+        </nav>
+        <div class="wrap">
+            <main>
+                <section aria-labelledby="err-title">
+                    <div class="hero-head">
+                        <div class="hero-emblem" id="hero-emblem" aria-hidden="true">
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="34"
+                                height="34"
+                                fill="currentColor"
+                                viewBox="0 0 256 256"
+                            >
+                                <path
+                                    d="M240,128a80,80,0,0,1-80,80H72A56,56,0,1,1,85.92,97.74l0,.1A80,80,0,0,1,240,128Z"
+                                    opacity="0.2"
+                                ></path>
+                                <path
+                                    d="M53.92,34.62A8,8,0,1,0,42.08,45.38L81.32,88.55l-.06.12A65,65,0,0,0,72,88a64,64,0,0,0,0,128h88a87.34,87.34,0,0,0,31.8-5.93l10.28,11.31a8,8,0,1,0,11.84-10.76ZM160,200H72a48,48,0,0,1,0-96c1.1,0,2.2,0,3.3.12A88.4,88.4,0,0,0,72,128a8,8,0,0,0,16,0,72.25,72.25,0,0,1,5.06-26.54l87,95.7A71.66,71.66,0,0,1,160,200Zm88-72a87.89,87.89,0,0,1-22.35,58.61A8,8,0,0,1,213.71,176,72,72,0,0,0,117.37,70a8,8,0,0,1-9.48-12.89A88,88,0,0,1,248,128Z"
+                                ></path>
+                            </svg>
+                        </div>
+                        <div>
+                            <div class="code" id="err-code" style="margin-bottom: 0">DOWN</div>
+                        </div>
+                    </div>
+                    <h1 id="err-title">Server Nusawache tidak merespons</h1>
+                    <p class="lead" id="err-body">
+                        Koneksi perangkat Anda aktif, tetapi server aplikasi sedang mati atau belum siap menerima
+                        permintaan. Halaman ini memantau status secara langsung dan akan memuat ulang begitu layanan
+                        kembali aktif.
+                    </p>
+                    <div class="actions">
+                        <button type="button" class="btn btn-primary" id="btn-retry">
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="18"
+                                height="18"
+                                fill="currentColor"
+                                viewBox="0 0 256 256"
+                                aria-hidden="true"
+                            >
+                                <path d="M216,128a88,88,0,1,1-88-88A88,88,0,0,1,216,128Z" opacity="0.2"></path>
+                                <path
+                                    d="M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z"
+                                ></path></svg
+                            ><span id="btn-retry-txt">Coba Hubungkan Ulang</span>
+                        </button>
+                        <a class="btn btn-secondary" href="/" id="btn-home"
+                            ><svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="18"
+                                height="18"
+                                fill="currentColor"
+                                viewBox="0 0 256 256"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    d="M216,120v96H152V152H104v64H40V120a8,8,0,0,1,2.34-5.66l80-80a8,8,0,0,1,11.32,0l80,80A8,8,0,0,1,216,120Z"
+                                    opacity="0.2"
+                                ></path>
+                                <path
+                                    d="M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z"
+                                ></path></svg
+                            ><span id="btn-home-txt">Buka Beranda</span></a
+                        >
+                    </div>
+                </section>
+
+                <aside class="panel" aria-labelledby="diag-title" aria-live="polite">
+                    <div class="panel-head">
+                        <span class="ico-chip" aria-hidden="true"
+                            ><svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="18"
+                                height="18"
+                                fill="currentColor"
+                                viewBox="0 0 256 256"
+                            >
+                                <path
+                                    d="M232,102c0,66-104,122-104,122S24,168,24,102A54,54,0,0,1,78,48c22.59,0,41.94,12.31,50,32,8.06-19.69,27.41-32,50-32A54,54,0,0,1,232,102Z"
+                                    opacity="0.2"
+                                ></path>
+                                <path
+                                    d="M72,144H32a8,8,0,0,1,0-16H67.72l13.62-20.44a8,8,0,0,1,13.32,0l25.34,38,9.34-14A8,8,0,0,1,136,128h24a8,8,0,0,1,0,16H140.28l-13.62,20.44a8,8,0,0,1-13.32,0L88,126.42l-9.34,14A8,8,0,0,1,72,144ZM178,40c-20.65,0-38.73,8.88-50,23.89C116.73,48.88,98.65,40,78,40a62.07,62.07,0,0,0-62,62c0,.75,0,1.5,0,2.25a8,8,0,1,0,16-.5c0-.58,0-1.17,0-1.75A46.06,46.06,0,0,1,78,56c19.45,0,35.78,10.36,42.6,27a8,8,0,0,0,14.8,0c6.82-16.67,23.15-27,42.6-27a46.06,46.06,0,0,1,46,46c0,53.61-77.76,102.15-96,112.8-10.83-6.31-42.63-26-66.68-52.21a8,8,0,1,0-11.8,10.82c31.17,34,72.93,56.68,74.69,57.63a8,8,0,0,0,7.58,0C136.21,228.66,240,172,240,102A62.07,62.07,0,0,0,178,40Z"
+                                ></path></svg
+                        ></span>
+                        <h2 id="diag-title">Status Sistem Langsung</h2>
+                    </div>
+                    <div class="row">
+                        <span class="row-key-wrap"
+                            ><span class="ico-chip" aria-hidden="true"
+                                ><svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="17"
+                                    height="17"
+                                    fill="currentColor"
+                                    viewBox="0 0 256 256"
+                                >
+                                    <path
+                                        d="M238.2,87.69l-104,125.43a8,8,0,0,1-12.3,0L17.8,87.69a7.79,7.79,0,0,1,1.31-11.21,180.75,180.75,0,0,1,217.78,0A7.79,7.79,0,0,1,238.2,87.69Z"
+                                        opacity="0.2"
+                                    ></path>
+                                    <path
+                                        d="M247.89,80.91a15.93,15.93,0,0,0-6.17-10.81A186.67,186.67,0,0,0,128,32,186.67,186.67,0,0,0,14.28,70.1,15.93,15.93,0,0,0,8.11,80.91,15.65,15.65,0,0,0,11.65,92.8l104,125.43A15.93,15.93,0,0,0,128,224h0a15.93,15.93,0,0,0,12.31-5.77l104-125.43A15.65,15.65,0,0,0,247.89,80.91ZM128,208,24.09,82.74A170.76,170.76,0,0,1,128,48,170.76,170.76,0,0,1,231.91,82.74Z"
+                                    ></path></svg></span
+                            ><span class="row-key" id="lbl-net">Koneksi perangkat</span></span
+                        >
+                        <span class="row-val" id="val-net">Memeriksa...</span>
+                    </div>
+                    <div class="row">
+                        <span class="row-key-wrap"
+                            ><span class="ico-chip" aria-hidden="true"
+                                ><svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="17"
+                                    height="17"
+                                    fill="currentColor"
+                                    viewBox="0 0 256 256"
+                                >
+                                    <path
+                                        d="M216,152v48a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V152a8,8,0,0,1,8-8H208A8,8,0,0,1,216,152ZM208,48H48a8,8,0,0,0-8,8v48a8,8,0,0,0,8,8H208a8,8,0,0,0,8-8V56A8,8,0,0,0,208,48Z"
+                                        opacity="0.2"
+                                    ></path>
+                                    <path
+                                        d="M208,136H48a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V152A16,16,0,0,0,208,136Zm0,64H48V152H208v48Zm0-160H48A16,16,0,0,0,32,56v48a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V56A16,16,0,0,0,208,40Zm0,64H48V56H208v48ZM192,80a12,12,0,1,1-12-12A12,12,0,0,1,192,80Zm0,96a12,12,0,1,1-12-12A12,12,0,0,1,192,176Z"
+                                    ></path></svg></span
+                            ><span class="row-key" id="lbl-srv">Server Nusawache</span></span
+                        >
+                        <span class="row-val" id="val-srv">Memeriksa...</span>
+                    </div>
+                    <div class="row">
+                        <span class="row-key-wrap"
+                            ><span class="ico-chip" aria-hidden="true"
+                                ><svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="17"
+                                    height="17"
+                                    fill="currentColor"
+                                    viewBox="0 0 256 256"
+                                >
+                                    <path
+                                        d="M216,80c0,26.51-39.4,48-88,48S40,106.51,40,80s39.4-48,88-48S216,53.49,216,80Z"
+                                        opacity="0.2"
+                                    ></path>
+                                    <path
+                                        d="M128,24C74.17,24,32,48.6,32,80v96c0,31.4,42.17,56,96,56s96-24.6,96-56V80C224,48.6,181.83,24,128,24Zm80,104c0,9.62-7.88,19.43-21.61,26.92C170.93,163.35,150.19,168,128,168s-42.93-4.65-58.39-13.08C55.88,147.43,48,137.62,48,128V111.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64ZM69.61,53.08C85.07,44.65,105.81,40,128,40s42.93,4.65,58.39,13.08C200.12,60.57,208,70.38,208,80s-7.88,19.43-21.61,26.92C170.93,115.35,150.19,120,128,120s-42.93-4.65-58.39-13.08C55.88,99.43,48,89.62,48,80S55.88,60.57,69.61,53.08ZM186.39,202.92C170.93,211.35,150.19,216,128,216s-42.93-4.65-58.39-13.08C55.88,195.43,48,185.62,48,176V159.36c17.06,15,46.23,24.64,80,24.64s62.94-9.68,80-24.64V176C208,185.62,200.12,195.43,186.39,202.92Z"
+                                    ></path></svg></span
+                            ><span class="row-key" id="lbl-db">Database MySQL</span></span
+                        >
+                        <span class="row-val" id="val-db">Belum diketahui</span>
+                    </div>
+                    <div class="row">
+                        <span class="row-key-wrap"
+                            ><span class="ico-chip" aria-hidden="true"
+                                ><svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="17"
+                                    height="17"
+                                    fill="currentColor"
+                                    viewBox="0 0 256 256"
+                                >
+                                    <path d="M224,128a96,96,0,1,1-96-96A96,96,0,0,1,224,128Z" opacity="0.2"></path>
+                                    <path
+                                        d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z"
+                                    ></path></svg></span
+                            ><span class="row-key" id="lbl-time">Pemeriksaan terakhir</span></span
+                        >
+                        <span class="row-val" id="val-time">-</span>
+                    </div>
+                    <div class="countdown" id="countdown">Memulai pemeriksaan otomatis...</div>
+                    <button
+                        type="button"
+                        class="probe-btn"
+                        id="btn-probe"
+                        style="display: inline-flex; align-items: center; justify-content: center; gap: 8px"
+                    >
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="17"
+                            height="17"
+                            fill="currentColor"
+                            viewBox="0 0 256 256"
+                            aria-hidden="true"
+                        >
+                            <path d="M216,128a88,88,0,1,1-88-88A88,88,0,0,1,216,128Z" opacity="0.2"></path>
+                            <path
+                                d="M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z"
+                            ></path></svg
+                        ><span id="btn-probe-txt">Periksa Status Sekarang</span>
+                    </button>
+                    <label class="toggle-auto">
+                        <input type="checkbox" id="chk-auto" checked />
+                        <span id="lbl-auto">Muat ulang otomatis saat server kembali aktif</span>
+                    </label>
+                    <details>
+                        <summary id="lbl-details" style="gap: 8px">
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                width="16"
+                                height="16"
+                                fill="currentColor"
+                                viewBox="0 0 256 256"
+                                aria-hidden="true"
+                            >
+                                <path
+                                    d="M224,56V200a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V56a8,8,0,0,1,8-8H216A8,8,0,0,1,224,56Z"
+                                    opacity="0.2"
+                                ></path>
+                                <path
+                                    d="M128,128a8,8,0,0,1-3,6.25l-40,32a8,8,0,1,1-10-12.5L107.19,128,75,102.25a8,8,0,1,1,10-12.5l40,32A8,8,0,0,1,128,128Zm48,24H136a8,8,0,0,0,0,16h40a8,8,0,0,0,0-16Zm56-96V200a16,16,0,0,1-16,16H40a16,16,0,0,1-16-16V56A16,16,0,0,1,40,40H216A16,16,0,0,1,232,56ZM216,200V56H40V200H216Z"
+                                ></path></svg
+                            ><span id="lbl-details-txt">Rincian koneksi</span>
+                        </summary>
+                        <div class="meta" id="err-meta"></div>
+                    </details>
+                </aside>
+            </main>
+        </div>
+        <script>
+            (function () {
+                const I18N = {
+                    id: {
+                        downBadge: 'Server tidak merespons',
+                        downCode: 'DOWN',
+                        downTitle: 'Server Nusawache tidak merespons',
+                        downBody:
+                            'Koneksi perangkat Anda aktif, tetapi server aplikasi sedang mati atau belum siap menerima permintaan. Halaman ini memantau status secara langsung.',
+                        offBadge: 'Perangkat offline',
+                        offCode: 'OFFLINE',
+                        offTitle: 'Koneksi internet terputus',
+                        offBody:
+                            'Perangkat Anda sedang tidak terhubung ke jaringan. Sambungkan kembali Wi-Fi atau data seluler untuk melanjutkan.',
+                        recBadge: 'Layanan kembali aktif',
+                        recTitle: 'Koneksi sudah pulih',
+                        recBody:
+                            'Server dan database sudah merespons normal. Mengarahkan kembali ke halaman yang Anda tuju.',
+                        retry: 'Coba Hubungkan Ulang',
+                        home: 'Buka Beranda',
+                        diag: 'Status Sistem Langsung',
+                        net: 'Koneksi perangkat',
+                        srv: 'Server Nusawache',
+                        db: 'Database MySQL',
+                        time: 'Pemeriksaan terakhir',
+                        probe: 'Periksa Status Sekarang',
+                        auto: 'Muat ulang otomatis saat server kembali aktif',
+                        details: 'Rincian koneksi',
+                        connected: 'Terhubung',
+                        disconnected: 'Terputus',
+                        unreachable: 'Tidak merespons',
+                        active: 'Aktif',
+                        unknown: 'Belum diketahui',
+                        checking: 'Memeriksa...',
+                        recheck: (s) => 'Memeriksa ulang otomatis dalam ' + s + ' dtk...',
+                        reloading: 'Memuat ulang halaman...',
+                    },
+                    en: {
+                        downBadge: 'Server unreachable',
+                        downCode: 'DOWN',
+                        downTitle: 'Nusawache server is not responding',
+                        downBody:
+                            'Your device is online, but the application server appears stopped or unreachable. This page checks availability live.',
+                        offBadge: 'Device offline',
+                        offCode: 'OFFLINE',
+                        offTitle: 'Internet connection lost',
+                        offBody:
+                            'Your device is not connected to a network. Reconnect Wi-Fi or mobile data to continue.',
+                        recBadge: 'Service recovered',
+                        recTitle: 'Connection restored',
+                        recBody: 'The server and database are responding normally. Returning to your page now.',
+                        retry: 'Reconnect Now',
+                        home: 'Open Home',
+                        diag: 'Live System Status',
+                        net: 'Device connection',
+                        srv: 'Nusawache server',
+                        db: 'MySQL database',
+                        time: 'Last checked',
+                        probe: 'Check Status Now',
+                        auto: 'Reload automatically when the server recovers',
+                        details: 'Connection details',
+                        connected: 'Connected',
+                        disconnected: 'Disconnected',
+                        unreachable: 'Unreachable',
+                        active: 'Active',
+                        unknown: 'Unknown',
+                        checking: 'Checking...',
+                        recheck: (s) => 'Rechecking automatically in ' + s + 's...',
+                        reloading: 'Reloading page...',
+                    },
+                    ar: {
+                        downBadge: 'الخادم لا يستجيب',
+                        downCode: 'DOWN',
+                        downTitle: 'خادم Nusawache لا يستجيب',
+                        downBody:
+                            'اتصال جهازك نشط، لكن خادم التطبيق متوقف أو غير متاح حالياً. تتحقق هذه الصفحة من الحالة مباشرة.',
+                        offBadge: 'الجهاز غير متصل',
+                        offCode: 'OFFLINE',
+                        offTitle: 'انقطع الاتصال بالإنترنت',
+                        offBody: 'جهازك غير متصل بالشبكة. أعد توصيل Wi-Fi أو بيانات الجوال للمتابعة.',
+                        recBadge: 'عادت الخدمة للعمل',
+                        recTitle: 'تمت استعادة الاتصال',
+                        recBody: 'الخادم وقاعدة البيانات يعملان بشكل طبيعي. سيتم إعادة تحميل الصفحة الآن.',
+                        retry: 'إعادة الاتصال الآن',
+                        home: 'فتح الرئيسية',
+                        diag: 'حالة النظام المباشرة',
+                        net: 'اتصال الجهاز',
+                        srv: 'خادم Nusawache',
+                        db: 'قاعدة بيانات MySQL',
+                        time: 'آخر فحص',
+                        probe: 'إعادة الفحص الآن',
+                        auto: 'إعادة التحميل تلقائياً عند عودة الخادم',
+                        details: 'تفاصيل الاتصال',
+                        connected: 'متصل',
+                        disconnected: 'غير متصل',
+                        unreachable: 'لا يستجيب',
+                        active: 'نشط',
+                        unknown: 'غير معروف',
+                        checking: 'جارٍ الفحص...',
+                        recheck: (s) => 'إعادة الفحص تلقائياً خلال ' + s + ' ثانية...',
+                        reloading: 'جارٍ إعادة تحميل الصفحة...',
+                    },
+                    zh: {
+                        downBadge: '服务器无响应',
+                        downCode: 'DOWN',
+                        downTitle: 'Nusawache 服务器无响应',
+                        downBody: '您的设备已联网，但应用服务器可能已停止或暂不可用。本页面正在实时监测恢复状态。',
+                        offBadge: '设备离线',
+                        offCode: 'OFFLINE',
+                        offTitle: '网络连接已断开',
+                        offBody: '您的设备当前未连接到网络。请重新连接 Wi-Fi 或移动数据后重试。',
+                        recBadge: '服务已恢复',
+                        recTitle: '连接已恢复',
+                        recBody: '服务器与数据库已恢复响应，正在返回您的页面。',
+                        retry: '立即重连',
+                        home: '打开首页',
+                        diag: '实时系统状态',
+                        net: '设备网络',
+                        srv: 'Nusawache 服务器',
+                        db: 'MySQL 数据库',
+                        time: '上次检测',
+                        probe: '立即检测状态',
+                        auto: '服务器恢复后自动刷新',
+                        details: '连接详情',
+                        connected: '已连接',
+                        disconnected: '已断开',
+                        unreachable: '无响应',
+                        active: '运行中',
+                        unknown: '未知',
+                        checking: '检测中...',
+                        recheck: (s) => s + ' 秒后自动重新检测...',
+                        reloading: '正在重新加载...',
+                    },
+                    hi: {
+                        downBadge: 'सर्वर से जवाब नहीं',
+                        downCode: 'DOWN',
+                        downTitle: 'Nusawache सर्वर अभी जवाब नहीं दे रहा है',
+                        downBody: 'आपका डिवाइस ऑनलाइन है, लेकिन एप्लिकेशन सर्वर बंद या अनुपलब्ध है। यह पेज लाइव स्थिति जांच रहा है।',
+                        offBadge: 'डिवाइस ऑफ़लाइन',
+                        offCode: 'OFFLINE',
+                        offTitle: 'इंटरनेट कनेक्शन टूट गया',
+                        offBody: 'आपका डिवाइस नेटवर्क से जुड़ा नहीं है। आगे बढ़ने के लिए Wi-Fi या मोबाइल डेटा फिर जोड़ें।',
+                        recBadge: 'सेवा बहाल',
+                        recTitle: 'कनेक्शन फिर जुड़ गया',
+                        recBody: 'सर्वर और डेटाबेस सामान्य रूप से जवाब दे रहे हैं। पेज फिर से लोड हो रहा है।',
+                        retry: 'फिर से कनेक्ट करें',
+                        home: 'होम खोलें',
+                        diag: 'लाइव सिस्टम स्थिति',
+                        net: 'डिवाइस कनेक्शन',
+                        srv: 'Nusawache सर्वर',
+                        db: 'MySQL डेटाबेस',
+                        time: 'अंतिम जांच',
+                        probe: 'अभी स्थिति जांचें',
+                        auto: 'सर्वर ठीक होते ही अपने आप रीलोड करें',
+                        details: 'कनेक्शन विवरण',
+                        connected: 'जुड़ा है',
+                        disconnected: 'टूटा है',
+                        unreachable: 'जवाब नहीं',
+                        active: 'सक्रिय',
+                        unknown: 'अज्ञात',
+                        checking: 'जांच हो रही है...',
+                        recheck: (s) => s + ' सेकंड में अपने आप फिर जांच होगी...',
+                        reloading: 'पेज रीलोड हो रहा है...',
+                    },
+                    es: {
+                        downBadge: 'Servidor sin respuesta',
+                        downCode: 'DOWN',
+                        downTitle: 'El servidor de Nusawache no responde',
+                        downBody:
+                            'Tu dispositivo tiene conexión, pero el servidor de la aplicación parece detenido o inaccesible. Esta página comprueba el estado en vivo.',
+                        offBadge: 'Sin conexión',
+                        offCode: 'OFFLINE',
+                        offTitle: 'Se perdió la conexión a internet',
+                        offBody:
+                            'Tu dispositivo no está conectado a ninguna red. Vuelve a conectar el Wi-Fi o los datos móviles para continuar.',
+                        recBadge: 'Servicio recuperado',
+                        recTitle: 'Conexión restablecida',
+                        recBody: 'El servidor y la base de datos vuelven a responder. Recargando tu página.',
+                        retry: 'Reconectar ahora',
+                        home: 'Ir al inicio',
+                        diag: 'Estado del sistema en vivo',
+                        net: 'Conexión del dispositivo',
+                        srv: 'Servidor Nusawache',
+                        db: 'Base de datos MySQL',
+                        time: 'Última comprobación',
+                        probe: 'Comprobar estado ahora',
+                        auto: 'Recargar automáticamente cuando vuelva el servidor',
+                        details: 'Detalles de conexión',
+                        connected: 'Conectado',
+                        disconnected: 'Desconectado',
+                        unreachable: 'Sin respuesta',
+                        active: 'Activo',
+                        unknown: 'Desconocido',
+                        checking: 'Comprobando...',
+                        recheck: (s) => 'Comprobando de nuevo en ' + s + ' s...',
+                        reloading: 'Recargando página...',
+                    },
+                    fr: {
+                        downBadge: 'Serveur inaccessible',
+                        downCode: 'DOWN',
+                        downTitle: 'Le serveur Nusawache ne répond pas',
+                        downBody:
+                            'Votre appareil est en ligne, mais le serveur semble arrêté ou inaccessible. Cette page vérifie sa disponibilité en direct.',
+                        offBadge: 'Appareil hors ligne',
+                        offCode: 'OFFLINE',
+                        offTitle: 'Connexion internet interrompue',
+                        offBody:
+                            'Votre appareil n’est plus connecté au réseau. Reconnectez le Wi-Fi ou les données mobiles pour continuer.',
+                        recBadge: 'Service rétabli',
+                        recTitle: 'Connexion retrouvée',
+                        recBody: 'Le serveur et la base de données répondent à nouveau. Rechargement de votre page.',
+                        retry: 'Reconnecter',
+                        home: 'Ouvrir l’accueil',
+                        diag: 'État du système en direct',
+                        net: 'Connexion de l’appareil',
+                        srv: 'Serveur Nusawache',
+                        db: 'Base de données MySQL',
+                        time: 'Dernière vérification',
+                        probe: 'Vérifier maintenant',
+                        auto: 'Recharger automatiquement dès le retour du serveur',
+                        details: 'Détails de connexion',
+                        connected: 'Connecté',
+                        disconnected: 'Déconnecté',
+                        unreachable: 'Inaccessible',
+                        active: 'Actif',
+                        unknown: 'Inconnu',
+                        checking: 'Vérification...',
+                        recheck: (s) => 'Nouvelle vérification dans ' + s + ' s...',
+                        reloading: 'Rechargement en cours...',
+                    },
+                    pt: {
+                        downBadge: 'Servidor sem resposta',
+                        downCode: 'DOWN',
+                        downTitle: 'O servidor do Nusawache não responde',
+                        downBody:
+                            'Seu dispositivo está conectado, mas o servidor parece parado ou inacessível. Esta página verifica a disponibilidade ao vivo.',
+                        offBadge: 'Dispositivo offline',
+                        offCode: 'OFFLINE',
+                        offTitle: 'Conexão com a internet perdida',
+                        offBody:
+                            'Seu dispositivo não está conectado a nenhuma rede. Reconecte o Wi-Fi ou os dados móveis para continuar.',
+                        recBadge: 'Serviço recuperado',
+                        recTitle: 'Conexão restabelecida',
+                        recBody: 'O servidor e o banco de dados voltaram a responder. Recarregando sua página.',
+                        retry: 'Reconectar agora',
+                        home: 'Abrir início',
+                        diag: 'Status do sistema ao vivo',
+                        net: 'Conexão do dispositivo',
+                        srv: 'Servidor Nusawache',
+                        db: 'Banco de dados MySQL',
+                        time: 'Última verificação',
+                        probe: 'Verificar agora',
+                        auto: 'Recarregar automaticamente quando o servidor voltar',
+                        details: 'Detalhes da conexão',
+                        connected: 'Conectado',
+                        disconnected: 'Desconectado',
+                        unreachable: 'Sem resposta',
+                        active: 'Ativo',
+                        unknown: 'Desconhecido',
+                        checking: 'Verificando...',
+                        recheck: (s) => 'Verificando novamente em ' + s + ' s...',
+                        reloading: 'Recarregando página...',
+                    },
+                };
+
+                let lang = 'id';
+                try {
+                    const saved = localStorage.getItem('nusawache_lang');
+                    if (saved) lang = saved.split(/[-_]/)[0].toLowerCase();
+                } catch (_) {}
+                if (!I18N[lang]) lang = 'id';
+                const t = I18N[lang];
+                document.documentElement.lang = lang;
+                document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+
+                const codeEl = document.getElementById('err-code');
+                const emblemEl = document.getElementById('hero-emblem');
+                const ICON_DOWN =
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" fill="currentColor" viewBox="0 0 256 256"><path d="M240,128a80,80,0,0,1-80,80H72A56,56,0,1,1,85.92,97.74l0,.1A80,80,0,0,1,240,128Z" opacity="0.2"></path><path d="M53.92,34.62A8,8,0,1,0,42.08,45.38L81.32,88.55l-.06.12A65,65,0,0,0,72,88a64,64,0,0,0,0,128h88a87.34,87.34,0,0,0,31.8-5.93l10.28,11.31a8,8,0,1,0,11.84-10.76ZM160,200H72a48,48,0,0,1,0-96c1.1,0,2.2,0,3.3.12A88.4,88.4,0,0,0,72,128a8,8,0,0,0,16,0,72.25,72.25,0,0,1,5.06-26.54l87,95.7A71.66,71.66,0,0,1,160,200Zm88-72a87.89,87.89,0,0,1-22.35,58.61A8,8,0,0,1,213.71,176,72,72,0,0,0,117.37,70a8,8,0,0,1-9.48-12.89A88,88,0,0,1,248,128Z"></path></svg>';
+                const ICON_OK =
+                    '<svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" fill="currentColor" viewBox="0 0 256 256"><path d="M224,128a96,96,0,1,1-96-96A96,96,0,0,1,224,128Z" opacity="0.2"></path><path d="M173.66,98.34a8,8,0,0,1,0,11.32l-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35A8,8,0,0,1,173.66,98.34ZM232,128A104,104,0,1,1,128,24,104.11,104.11,0,0,1,232,128Zm-16,0a88,88,0,1,0-88,88A88.1,88.1,0,0,0,216,128Z"></path></svg>';
+                const titleEl = document.getElementById('err-title');
+                const bodyEl = document.getElementById('err-body');
+                const retryBtn = document.getElementById('btn-retry');
+                const homeBtn = document.getElementById('btn-home');
+                const valNet = document.getElementById('val-net');
+                const valSrv = document.getElementById('val-srv');
+                const valDb = document.getElementById('val-db');
+                const valTime = document.getElementById('val-time');
+                const countdownEl = document.getElementById('countdown');
+                const probeBtn = document.getElementById('btn-probe');
+                const autoChk = document.getElementById('chk-auto');
+                const metaEl = document.getElementById('err-meta');
+
+                const NAV_I18N = {
+                    id: ['Beranda', 'Fitur', 'Tentang', 'Wawasan', 'Kontak', 'Masuk', 'Kawal Dana, Oleh Nusantara'],
+                    en: ['Home', 'Features', 'About', 'Insights', 'Contact', 'Sign in', 'Guarding Funds, By Nusantara'],
+                    ar: ['الرئيسية', 'الميزات', 'حول', 'مقالات', 'تواصل', 'تسجيل الدخول', 'حماية الأموال، من نوسانتارا'],
+                    zh: ['首页', '功能', '关于', '洞察', '联系', '登录', '守护资金，源自群岛'],
+                    hi: ['होम', 'फ़ीचर', 'परिचय', 'लेख', 'संपर्क', 'लॉग इन', 'धन की सुरक्षा, नुसंतारा द्वारा'],
+                    es: [
+                        'Inicio',
+                        'Funciones',
+                        'Acerca de',
+                        'Ideas',
+                        'Contacto',
+                        'Entrar',
+                        'Cuidando Fondos, Por Nusantara',
+                    ],
+                    fr: [
+                        'Accueil',
+                        'Fonctions',
+                        'À propos',
+                        'Analyses',
+                        'Contact',
+                        'Connexion',
+                        'Veille des fonds, par Nusantara',
+                    ],
+                    pt: [
+                        'Início',
+                        'Recursos',
+                        'Sobre',
+                        'Análises',
+                        'Contato',
+                        'Entrar',
+                        'Protegendo Fundos, Por Nusantara',
+                    ],
+                };
+                const nl = NAV_I18N[lang] || NAV_I18N.id;
+                ['home', 'features', 'about', 'blog', 'contact'].forEach((k, i) => {
+                    document.getElementById('nav-' + k).textContent = nl[i];
+                    document.getElementById('mnav-' + k).textContent = nl[i];
+                });
+                document.getElementById('hdr-login').textContent = nl[5];
+                document.getElementById('mnav-login').textContent = nl[5];
+                document.getElementById('hdr-tag').textContent = nl[6];
+
+                const menuToggle = document.getElementById('nw-menu-toggle');
+                const mobileDrawer = document.getElementById('nw-mobile-drawer');
+                menuToggle.addEventListener('click', function () {
+                    const next = !mobileDrawer.classList.contains('open');
+                    mobileDrawer.classList.toggle('open', next);
+                    menuToggle.setAttribute('aria-expanded', String(next));
+                });
+
+                document.getElementById('btn-retry-txt').textContent = t.retry;
+                document.getElementById('btn-home-txt').textContent = t.home;
+                document.getElementById('diag-title').textContent = t.diag;
+                document.getElementById('lbl-net').textContent = t.net;
+                document.getElementById('lbl-srv').textContent = t.srv;
+                document.getElementById('lbl-db').textContent = t.db;
+                document.getElementById('lbl-time').textContent = t.time;
+                document.getElementById('btn-probe-txt').textContent = t.probe;
+                document.getElementById('lbl-auto').textContent = t.auto;
+                document.getElementById('lbl-details-txt').textContent = t.details;
+
+                function paintMode(mode) {
+                    if (mode === 'recovered') {
+                        codeEl.textContent = '200';
+                        codeEl.style.color = 'var(--nw-ok)';
+                        emblemEl.className = 'hero-emblem recovered';
+                        emblemEl.innerHTML = ICON_OK;
+                        titleEl.textContent = t.recTitle;
+                        bodyEl.textContent = t.recBody;
+                    } else if (mode === 'offline') {
+                        codeEl.textContent = t.offCode;
+                        codeEl.style.color = 'var(--nw-forest)';
+                        emblemEl.className = 'hero-emblem offline';
+                        emblemEl.innerHTML = ICON_DOWN;
+                        titleEl.textContent = t.offTitle;
+                        bodyEl.textContent = t.offBody;
+                    } else {
+                        codeEl.textContent = t.downCode;
+                        codeEl.style.color = 'var(--nw-forest)';
+                        emblemEl.className = 'hero-emblem';
+                        emblemEl.innerHTML = ICON_DOWN;
+                        titleEl.textContent = t.downTitle;
+                        bodyEl.textContent = t.downBody;
+                    }
+                    document.title = titleEl.textContent + ' · Nusawache';
+                }
+
+                metaEl.textContent = 'URL: ' + window.location.pathname + ' · Origin: ' + window.location.origin;
+
+                const delays = [3, 5, 8, 15, 30];
+                let attempt = 0;
+                let left = 0;
+                let timer = null;
+                let checking = false;
+
+                function scheduleNext() {
+                    if (timer) clearInterval(timer);
+                    left = delays[Math.min(attempt, delays.length - 1)];
+                    attempt += 1;
+                    countdownEl.textContent = t.recheck(left);
+                    timer = setInterval(function () {
+                        left -= 1;
+                        if (left <= 0) {
+                            clearInterval(timer);
+                            runProbe();
+                        } else {
+                            countdownEl.textContent = t.recheck(left);
+                        }
+                    }, 1000);
+                }
+
+                async function runProbe() {
+                    if (checking) return;
+                    checking = true;
+                    probeBtn.disabled = true;
+                    retryBtn.disabled = true;
+
+                    const online = navigator.onLine;
+                    valNet.textContent = online ? t.connected : t.disconnected;
+                    valNet.className = 'row-val ' + (online ? 'val-ok' : 'val-err');
+                    valSrv.textContent = t.checking;
+                    valSrv.className = 'row-val val-warn';
+
+                    if (!online) {
+                        paintMode('offline');
+                        valSrv.textContent = t.unreachable;
+                        valSrv.className = 'row-val val-err';
+                        valDb.textContent = t.unknown;
+                        valDb.className = 'row-val val-warn';
+                        valTime.textContent = new Date().toLocaleTimeString();
+                        probeBtn.disabled = false;
+                        retryBtn.disabled = false;
+                        checking = false;
+                        scheduleNext();
+                        return;
+                    }
+
+                    let recovered = false;
+                    let dbState = 'unknown';
+                    const t0 = performance.now();
+                    try {
+                        const ctrl = new AbortController();
+                        const ab = setTimeout(() => ctrl.abort(), 3500);
+                        const res = await fetch('/api/system-status', { cache: 'no-store', signal: ctrl.signal });
+                        clearTimeout(ab);
+                        const ms = Math.round(performance.now() - t0);
+                        const data = await res.json().catch(() => null);
+                        valSrv.textContent = t.active + ' · ' + ms + ' ms';
+                        valSrv.className = 'row-val val-ok';
+                        if (data && data.database === 'ok') {
+                            dbState = 'ok';
+                            recovered = res.ok;
+                        } else if (data && data.database === 'error') {
+                            dbState = 'error';
+                        } else if (res.ok) {
+                            recovered = true;
+                        }
+                    } catch (_) {
+                        // Fallback check to /up
+                        try {
+                            const ctrl2 = new AbortController();
+                            const ab2 = setTimeout(() => ctrl2.abort(), 2500);
+                            const up = await fetch('/up', { cache: 'no-store', signal: ctrl2.signal });
+                            clearTimeout(ab2);
+                            const ms2 = Math.round(performance.now() - t0);
+                            if (up.ok) {
+                                valSrv.textContent = t.active + ' · ' + ms2 + ' ms';
+                                valSrv.className = 'row-val val-ok';
+                                recovered = true;
+                            } else {
+                                valSrv.textContent = 'HTTP ' + up.status;
+                                valSrv.className = 'row-val val-err';
+                            }
+                        } catch (_) {
+                            valSrv.textContent = t.unreachable;
+                            valSrv.className = 'row-val val-err';
+                        }
+                    }
+
+                    if (dbState === 'ok') {
+                        valDb.textContent = t.connected;
+                        valDb.className = 'row-val val-ok';
+                    } else if (dbState === 'error') {
+                        valDb.textContent = t.disconnected;
+                        valDb.className = 'row-val val-err';
+                    } else {
+                        valDb.textContent = t.unknown;
+                        valDb.className = 'row-val val-warn';
+                    }
+
+                    valTime.textContent = new Date().toLocaleTimeString();
+                    probeBtn.disabled = false;
+                    retryBtn.disabled = false;
+                    checking = false;
+
+                    if (recovered) {
+                        if (timer) clearInterval(timer);
+                        paintMode('recovered');
+                        countdownEl.textContent = t.reloading;
+                        if (autoChk.checked) {
+                            setTimeout(function () {
+                                window.location.reload();
+                            }, 900);
+                        }
+                    } else {
+                        paintMode('down');
+                        scheduleNext();
+                    }
+                }
+
+                retryBtn.addEventListener('click', function () {
+                    attempt = 0;
+                    runProbe();
+                });
+                probeBtn.addEventListener('click', runProbe);
+                window.addEventListener('online', function () {
+                    attempt = 0;
+                    runProbe();
+                });
+                window.addEventListener('offline', runProbe);
+                runProbe();
+            })();
+        </script>
+    </body>
+</html>

@@ -5,7 +5,7 @@ use laravel::inertia;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth as auth_handler, dashboard};
+use crate::http::handlers::{auth as auth_handler, dashboard, security};
 use crate::models::{ROLE_OWNER, User};
 
 pub async fn redirect(Params(provider): Params<Provider>, request: Request) -> laravel::Result<Redirect> {
@@ -52,7 +52,13 @@ pub async fn callback(
         ));
     };
 
+    if user.has_two_factor() {
+        security::begin_pending_two_factor_challenge(&request, user.id, true)?;
+        return Ok(Redirect::to("/two-factor-challenge"));
+    }
+
     auth.login(&user).remember(true).await?;
+    security::notify_new_login(&user, "Google OAuth", &request).await;
     inertia::flash("toast", format!("Selamat datang di Nusawache, {}!", user.name))?;
 
     Ok(Redirect::intended(dashboard::show, ()))

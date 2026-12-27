@@ -37,11 +37,26 @@ pub struct User {
     pub has_exemption_letter: bool,
     #[default]
     pub is_sandbox: bool,
+    pub team_owner_id: Option<u64>,
+    #[serde(skip)]
+    pub two_factor_secret: Option<String>,
+    #[serde(skip)]
+    pub two_factor_recovery_codes: Option<String>,
+    pub two_factor_confirmed_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub two_factor_last_step: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
 
 impl User {
+    pub fn has_two_factor(&self) -> bool {
+        self.two_factor_confirmed_at.is_some() && self.two_factor_secret.is_some()
+    }
+
+    pub fn has_password(&self) -> bool {
+        self.password.is_some()
+    }
     pub fn role_label(&self) -> &'static str {
         match self.role.as_str() {
             ROLE_OWNER => "Pemilik Toko",
@@ -54,6 +69,15 @@ impl User {
 
     pub fn is_owner(&self) -> bool {
         self.role == ROLE_OWNER
+    }
+
+    /// Returns the workspace owner's user ID (self for owners, `team_owner_id` for invited staff).
+    pub fn owner_id(&self) -> u64 {
+        self.team_owner_id.unwrap_or(self.id)
+    }
+
+    pub fn can_manage_team(&self) -> bool {
+        self.role == ROLE_OWNER && self.team_owner_id.is_none()
     }
 
     pub fn can_view_financials(&self) -> bool {

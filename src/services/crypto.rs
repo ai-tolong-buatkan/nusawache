@@ -6,6 +6,51 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(hasher.finalize())
 }
 
+/// Pure-Rust RFC 2104 HMAC-SHA256 hex digest using the existing `sha2` crate.
+pub fn hmac_sha256_hex(key: &[u8], message: &[u8]) -> String {
+    const BLOCK_SIZE: usize = 64;
+    let mut key_block = [0u8; BLOCK_SIZE];
+    if key.len() > BLOCK_SIZE {
+        let mut h = Sha256::new();
+        h.update(key);
+        let hashed = h.finalize();
+        key_block[..hashed.len()].copy_from_slice(&hashed);
+    } else {
+        key_block[..key.len()].copy_from_slice(key);
+    }
+
+    let mut ipad = [0x36u8; BLOCK_SIZE];
+    let mut opad = [0x5cu8; BLOCK_SIZE];
+    for idx in 0..BLOCK_SIZE {
+        ipad[idx] ^= key_block[idx];
+        opad[idx] ^= key_block[idx];
+    }
+
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(message);
+    let inner_digest = inner.finalize();
+
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_digest);
+    hex::encode(outer.finalize())
+}
+
+/// Constant-time comparison for lowercase/uppercase hex HMAC signatures.
+pub fn verify_hmac_sha256_hex(key: &[u8], message: &[u8], candidate_hex: &str) -> bool {
+    let expected = hmac_sha256_hex(key, message);
+    let actual = candidate_hex.trim().to_ascii_lowercase();
+    if actual.len() != expected.len() {
+        return false;
+    }
+    actual
+        .bytes()
+        .zip(expected.bytes())
+        .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+        == 0
+}
+
 pub fn short_hash(full: &str) -> String {
     if full.len() <= 10 {
         return full.to_string();

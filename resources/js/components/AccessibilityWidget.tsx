@@ -259,7 +259,15 @@ function ToggleTile({
     );
 }
 
-const APP_WORKSPACE_PREFIXES = ['/dashboard', '/ingest', '/agent', '/approvals', '/analytics', '/audit'] as const;
+const APP_WORKSPACE_PREFIXES = [
+    '/dashboard',
+    '/ingest',
+    '/agent',
+    '/approvals',
+    '/analytics',
+    '/audit',
+    '/security',
+] as const;
 
 function isAuthenticatedAppPath(pathname: string): boolean {
     const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname || '/';

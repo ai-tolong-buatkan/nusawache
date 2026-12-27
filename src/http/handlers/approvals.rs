@@ -4,7 +4,10 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::actions::agent_orchestrator::{self, GateDecisionInput};
-use crate::models::{ApprovalGate, DisputePack, User};
+use crate::models::{
+    ApprovalGate, CodReturnInspection, DisputePack, OperatingExpense, PromoProposal, StoreRule, User,
+};
+use crate::services::crypto::format_idr;
 use crate::services::forensics;
 
 #[laravel::input]
@@ -18,14 +21,24 @@ pub struct DecideGateInput {
 }
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let owner_id = user.owner_id();
+    let is_owner = user.is_owner();
+    let can_decide_returns = user.can_ingest_csv();
+
     if !user.can_view_financials() {
         return Ok(inertia::render(
             "Approvals/Index",
             props! {
                 gates => Vec::<Value>::new(),
                 packs => Vec::<Value>::new(),
+                returnReviews => Vec::<Value>::new(),
+                pendingExpenses => Vec::<Value>::new(),
+                promoProposals => Vec::<Value>::new(),
+                storeRules => Vec::<Value>::new(),
                 taxSummary => Value::Null,
                 userRole => user.role,
+                isOwner => false,
+                canDecideReturns => false,
                 canViewFinancials => false,
             },
         ));
@@ -34,7 +47,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     let mut gates = Vec::new();
     for code in ["GATE_A", "GATE_B", "GATE_C"] {
         if let Some(g) = ApprovalGate::query()
-            .filter(ApprovalGate::user_id.eq(user.id) & ApprovalGate::gate_code.eq(code))
+            .filter(ApprovalGate::user_id.eq(owner_id) & ApprovalGate::gate_code.eq(code))
             .order_by(ApprovalGate::id.desc())
             .first()
             .await?
@@ -73,7 +86,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .collect();
 
     let packs = DisputePack::query()
-        .filter(DisputePack::user_id.eq(user.id))
+        .filter(DisputePack::user_id.eq(owner_id))
         .order_by(DisputePack::id.desc())
         .limit(10)
         .get()
@@ -90,6 +103,112 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                 "file_name": p.file_name,
                 "webhook_status": p.webhook_status,
                 "download_url": format!("/audit/packs/{}/download", p.id),
+            })
+        })
+        .collect();
+
+    let return_rows = CodReturnInspection::query()
+        .filter(CodReturnInspection::user_id.eq(owner_id))
+        .order_by(CodReturnInspection::id.desc())
+        .limit(30)
+        .get()
+        .await?;
+    let return_reviews: Vec<Value> = return_rows
+        .into_iter()
+        .map(|r| {
+            json!({
+                "id": r.id,
+                "orderCode": r.order_code,
+                "platform": r.platform,
+                "skuCode": r.sku_code,
+                "awbNumber": r.awb_number,
+                "physicalCondition": r.physical_condition,
+                "weightGrams": r.weight_grams,
+                "claimAmountIdr": r.claim_amount_idr,
+                "claimAmountFormatted": format_idr(r.claim_amount_idr),
+                "notes": r.notes,
+                "inspectedBy": r.inspected_by,
+                "reviewStatus": r.review_status,
+                "reviewedBy": r.reviewed_by,
+                "reviewNote": r.review_note,
+                "evidenceUrl": r.evidence_item_id.map(|eid| format!("/ingest/evidence/{eid}/file")),
+            })
+        })
+        .collect();
+
+    let expense_rows = OperatingExpense::query()
+        .filter(OperatingExpense::user_id.eq(owner_id))
+        .order_by(OperatingExpense::id.desc())
+        .limit(30)
+        .get()
+        .await?;
+    let pending_expenses: Vec<Value> = expense_rows
+        .into_iter()
+        .map(|e| {
+            json!({
+                "id": e.id,
+                "periodMonth": e.period_month,
+                "category": e.category,
+                "title": e.title,
+                "vendorName": e.vendor_name,
+                "amountIdr": e.amount_idr,
+                "amountFormatted": format_idr(e.amount_idr),
+                "status": e.status,
+                "submittedBy": e.submitted_by,
+                "reviewedBy": e.reviewed_by,
+                "reviewNote": e.review_note,
+                "hasReceipt": e.receipt_path.is_some(),
+            })
+        })
+        .collect();
+
+    let promo_rows = PromoProposal::query()
+        .filter(PromoProposal::user_id.eq(owner_id))
+        .order_by(PromoProposal::id.desc())
+        .limit(30)
+        .get()
+        .await?;
+    let promo_proposals: Vec<Value> = promo_rows
+        .into_iter()
+        .map(|p| {
+            let items: Value = serde_json::from_str(&p.items_json).unwrap_or_else(|_| json!([]));
+            json!({
+                "id": p.id,
+                "bundleName": p.bundle_name,
+                "platform": p.platform,
+                "items": items,
+                "normalPriceIdr": p.normal_price_idr,
+                "bundlePriceIdr": p.bundle_price_idr,
+                "campaignSubsidyIdr": p.campaign_subsidy_idr,
+                "estimatedFeeIdr": p.estimated_fee_idr,
+                "cogsIdr": p.cogs_idr,
+                "netProfitIdr": p.net_profit_idr,
+                "netMarginPct": f64::from(p.net_margin_bps) / 100.0,
+                "requiresOwnerOnly": p.net_margin_bps < 500,
+                "status": p.status,
+                "createdBy": p.created_by,
+                "reviewedBy": p.reviewed_by,
+                "reviewNote": p.review_note,
+            })
+        })
+        .collect();
+
+    let rule_rows = StoreRule::query()
+        .filter(StoreRule::user_id.eq(owner_id))
+        .order_by(StoreRule::id.desc())
+        .get()
+        .await?;
+    let store_rules: Vec<Value> = rule_rows
+        .into_iter()
+        .map(|r| {
+            json!({
+                "id": r.id,
+                "ruleType": r.rule_type,
+                "targetKey": r.target_key,
+                "valueText": r.value_text,
+                "reason": r.reason,
+                "active": r.active,
+                "createdBy": r.created_by,
             })
         })
         .collect();
@@ -113,8 +232,14 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         props! {
             gates => gate_props,
             packs => pack_props,
+            returnReviews => return_reviews,
+            pendingExpenses => pending_expenses,
+            promoProposals => promo_proposals,
+            storeRules => store_rules,
             taxSummary => tax_summary,
             userRole => user.role,
+            isOwner => is_owner,
+            canDecideReturns => can_decide_returns,
             canViewFinancials => true,
         },
     ))
@@ -125,8 +250,9 @@ pub async fn decide(
     Params(id): Params<u64>,
     Valid(input): Valid<DecideGateInput>,
 ) -> laravel::Result<Redirect> {
+    let owner_id = user.owner_id();
     let gate = ApprovalGate::query()
-        .filter(ApprovalGate::id.eq(id) & ApprovalGate::user_id.eq(user.id))
+        .filter(ApprovalGate::id.eq(id) & ApprovalGate::user_id.eq(owner_id))
         .first_or_fail()
         .await?;
 
@@ -147,7 +273,7 @@ pub async fn decide(
         inertia::flash(
             "toast",
             format!(
-                "Usulan {} ditolak dan dihitung ulang sesuai catatan Anda.",
+                "Usulan {} ditolak dan aturan batasan toko telah disimpan untuk perhitungan ulang.",
                 updated.gate_code
             ),
         )?;

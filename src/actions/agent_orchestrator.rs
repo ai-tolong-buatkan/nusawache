@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::ai::agents::NusawacheAgent;
 use crate::config::services::NusawacheIntegrations;
 use crate::models::{
-    AgentRun, AgentStep, ApprovalGate, DisputePack, EvidenceItem, SettlementRow, SkuCost, Store, TaxBupotRow, User,
+    AgentRun, AgentStep, ApprovalGate, DisputePack, EvidenceItem, SkuCost, Store, StoreRule, TaxBupotRow, User,
 };
 use crate::services::audit;
 use crate::services::crypto::{format_idr, sha256_hex, short_hash, sign_approval_token, verify_approval_token};
@@ -29,6 +29,17 @@ pub struct GateDecisionInput {
 }
 
 pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: bool) -> laravel::Result<AgentRun> {
+    execute_audit_run_with_scope(user, goal_prompt, use_live_llm, None, None).await
+}
+
+pub async fn execute_audit_run_with_scope(
+    user: &User,
+    goal_prompt: &str,
+    use_live_llm: bool,
+    platform_filter: Option<&str>,
+    period_filter: Option<&str>,
+) -> laravel::Result<AgentRun> {
+    let owner_id = user.owner_id();
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
     let now = laravel::now();
@@ -36,7 +47,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: boo
     let run_code = format!("kc-{}", short_uuid[..13].replace('-', ""));
 
     let mut run = create!(AgentRun {
-        user_id: user.id,
+        user_id: owner_id,
         run_code: &run_code,
         goal_prompt,
         engine_mode: cfg.engine_mode(),
@@ -67,7 +78,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: boo
                     .await;
 
                 let agent = NusawacheAgent {
-                    user_id: user.id,
+                    user_id: owner_id,
                     run_id: run.id,
                 };
                 match agent
@@ -116,20 +127,34 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: boo
         .await?;
 
     let t1 = Instant::now();
-    let stores = Store::query().filter(Store::user_id.eq(user.id)).get().await?;
-    let total_orders = SettlementRow::query()
-        .filter(SettlementRow::user_id.eq(user.id))
-        .count()
-        .await? as i32;
+    let stores = Store::query().filter(Store::user_id.eq(owner_id)).get().await?;
+    let payout_report =
+        forensics::run_payout_forensics_filtered(user, true, platform_filter, period_filter).await?;
+    let total_orders = payout_report.total_orders as i32;
 
     if existing_steps == 0 {
+        let scope_note = match (
+            platform_filter.filter(|p| !p.is_empty() && *p != "all"),
+            period_filter.filter(|m| !m.is_empty() && *m != "all"),
+        ) {
+            (Some(p), Some(m)) => format!(" (filter: {}, periode {m})", p.to_uppercase()),
+            (Some(p), None) => format!(" (filter: {})", p.to_uppercase()),
+            (None, Some(m)) => format!(" (periode {m})"),
+            (None, None) => String::new(),
+        };
         create!(AgentStep {
             agent_run_id: run.id,
             step_order: 1,
             tool_name: "ingest_settlement_files",
             status: "ok",
-            summary: format!("Membaca {total_orders} pesanan dari {} toko aktif", stores.len()),
-            input_json: json!({ "user_id": user.id, "stores": stores.len() }).to_string(),
+            summary: format!("Membaca {total_orders} pesanan dari {} toko aktif{scope_note}", stores.len()),
+            input_json: json!({
+                "user_id": owner_id,
+                "stores": stores.len(),
+                "platform": platform_filter.unwrap_or("all"),
+                "period": period_filter.unwrap_or("all"),
+            })
+            .to_string(),
             output_json: json!({ "orders_loaded": total_orders, "channels": stores.iter().map(|s| s.platform.clone()).collect::<Vec<_>>() }).to_string(),
             latency_ms: (t1.elapsed().as_millis() as i32).max(18),
         })
@@ -137,7 +162,6 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: boo
     }
 
     let t2 = Instant::now();
-    let payout_report = forensics::run_payout_forensics(user, true).await?;
     if existing_steps == 0 {
         create!(AgentStep {
             agent_run_id: run.id,
@@ -174,9 +198,9 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: boo
                 "ok"
             },
             summary: format!(
-                "Omzet gabungan {} ({:.1}% dari batas bebas Rp 500 juta), {} pesanan selisih PPh 22",
+                "Omzet gabungan {} ({} dari batas bebas Rp 500 juta), {} pesanan selisih PPh 22",
                 format_idr(tax_report.ytd_gross_idr),
-                tax_report.utilization_pct,
+                format!("{:.1}%", tax_report.utilization_pct).replace('.', ","),
                 tax_report.affected_orders
             ),
             input_json: json!({ "npwp16": user.npwp16, "tax_status": user.tax_status }).to_string(),
@@ -208,7 +232,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: boo
 
     // Mark previous pending gates on older runs as replanned so inbox reflects the latest audit cleanly.
     let old_pending = ApprovalGate::query()
-        .filter(ApprovalGate::user_id.eq(user.id) & ApprovalGate::status.eq("pending"))
+        .filter(ApprovalGate::user_id.eq(owner_id) & ApprovalGate::status.eq("pending"))
         .get()
         .await?;
     for mut old in old_pending {
@@ -224,7 +248,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: boo
         .unwrap_or(24)
         .max(2);
     create!(ApprovalGate {
-        user_id: user.id,
+        user_id: owner_id,
         agent_run_id: run.id,
         gate_code: "GATE_A",
         title: format!(
@@ -255,7 +279,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: boo
         "pause_high_risk_cod": true,
     });
     create!(ApprovalGate {
-        user_id: user.id,
+        user_id: owner_id,
         agent_run_id: run.id,
         gate_code: "GATE_B",
         title: format!("Gerbang B: Penyesuaian Harga {gate_b_count} SKU Rugi"),
@@ -271,12 +295,12 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: boo
 
     // Gate C: PMK 37/2025 Tax Lock & Coretax Reconciliation
     create!(ApprovalGate {
-        user_id: user.id,
+        user_id: owner_id,
         agent_run_id: run.id,
         gate_code: "GATE_C",
         title: format!(
-            "Gerbang C: Kunci Pajak PMK 37/2025 ({:.1}% kuota)",
-            tax_report.utilization_pct
+            "Gerbang C: Kunci Pajak PMK 37/2025 ({} kuota)",
+            format!("{:.1}%", tax_report.utilization_pct).replace('.', ",")
         ),
         risk_tier: "tier_2",
         status: "pending",
@@ -341,7 +365,7 @@ pub async fn execute_audit_run(user: &User, goal_prompt: &str, use_live_llm: boo
     .await?;
 
     audit::record(
-        user.id,
+        owner_id,
         "AGENT",
         "Agen Nusawache",
         "hitl",
@@ -368,7 +392,8 @@ pub async fn decide_approval_gate(
     mut gate: ApprovalGate,
     input: GateDecisionInput,
 ) -> laravel::Result<(ApprovalGate, Vec<DisputePack>)> {
-    if gate.user_id != user.id {
+    let owner_id = user.owner_id();
+    if gate.user_id != owner_id {
         return Err(laravel::abort_with(404, "Gerbang persetujuan tidak ditemukan."));
     }
 
@@ -436,8 +461,28 @@ pub async fn decide_approval_gate(
         })
         .await?;
 
+        // Persist the rejection constraint into store_rules so future audits remember it.
+        let lower_reason = reason.to_lowercase();
+        let (rule_type, target_key, value_text) = if gate.gate_code == "GATE_B"
+            && let Some(cap) = parse_percent_cap(&lower_reason)
+        {
+            ("max_price_increase_pct", "ALL".to_string(), format!("{cap:.1}"))
+        } else {
+            ("owner_replan_note", gate.gate_code.clone(), "recorded".to_string())
+        };
+        let _ = create!(StoreRule {
+            user_id: owner_id,
+            rule_type,
+            target_key,
+            value_text,
+            reason: truncate(&reason, 280),
+            active: true,
+            created_by: format!("{} · {}", user.role_label(), user.name),
+        })
+        .await;
+
         audit::record(
-            user.id,
+            owner_id,
             "HUMAN",
             &user.name,
             "hitl",
@@ -511,7 +556,7 @@ pub async fn decide_approval_gate(
             }
 
             let evidences = EvidenceItem::query()
-                .filter(EvidenceItem::user_id.eq(user.id))
+                .filter(EvidenceItem::user_id.eq(owner_id))
                 .get()
                 .await?;
 
@@ -577,7 +622,7 @@ pub async fn decide_approval_gate(
             .await;
 
             let pack = create!(DisputePack {
-                user_id: user.id,
+                user_id: owner_id,
                 approval_gate_id: gate.id,
                 pack_type: "dispute_pdf",
                 title: format!("Paket Sanggahan ({} Order)", included.len()),
@@ -587,12 +632,14 @@ pub async fn decide_approval_gate(
                 total_amount_idr: total_claim,
                 item_count: included.len() as i32,
                 webhook_status: wh_status,
+                claim_status: "draft",
+                recovered_amount_idr: 0,
             })
             .await?;
             created_packs.push(pack);
 
             audit::record(
-                user.id,
+                owner_id,
                 "HUMAN",
                 &user.name,
                 "claim",
@@ -642,7 +689,7 @@ pub async fn decide_approval_gate(
                 };
 
                 if let Some(mut sku) = SkuCost::query()
-                    .filter(SkuCost::user_id.eq(user.id) & SkuCost::sku_code.eq(sku_code.to_string()))
+                    .filter(SkuCost::user_id.eq(owner_id) & SkuCost::sku_code.eq(sku_code.to_string()))
                     .first()
                     .await?
                 {
@@ -705,7 +752,7 @@ pub async fn decide_approval_gate(
             .await;
 
             let pack = create!(DisputePack {
-                user_id: user.id,
+                user_id: owner_id,
                 approval_gate_id: gate.id,
                 pack_type: "pricing_snapshot",
                 title: format!("Snapshot Harga ({updated_skus} SKU)"),
@@ -715,12 +762,14 @@ pub async fn decide_approval_gate(
                 total_amount_idr: gate.impact_idr,
                 item_count: updated_skus as i32,
                 webhook_status: wh_status,
+                claim_status: "draft",
+                recovered_amount_idr: 0,
             })
             .await?;
             created_packs.push(pack);
 
             audit::record(
-                user.id,
+                owner_id,
                 "HUMAN",
                 &user.name,
                 "pricing",
@@ -733,7 +782,7 @@ pub async fn decide_approval_gate(
         }
         "GATE_C" => {
             let bupot_rows = TaxBupotRow::query()
-                .filter(TaxBupotRow::user_id.eq(user.id))
+                .filter(TaxBupotRow::user_id.eq(owner_id))
                 .order_by(TaxBupotRow::id.asc())
                 .get()
                 .await?;
@@ -758,7 +807,7 @@ pub async fn decide_approval_gate(
             .await;
 
             let csv_pack = create!(DisputePack {
-                user_id: user.id,
+                user_id: owner_id,
                 approval_gate_id: gate.id,
                 pack_type: "coretax_csv",
                 title: "Kertas Kerja Coretax PMK 37/2025 (CSV)",
@@ -768,6 +817,8 @@ pub async fn decide_approval_gate(
                 total_amount_idr: tax_report.over_deducted_diff_idr,
                 item_count: bupot_rows.len() as i32,
                 webhook_status: wh_status.clone(),
+                claim_status: "draft",
+                recovered_amount_idr: 0,
             })
             .await?;
             created_packs.push(csv_pack);
@@ -812,7 +863,7 @@ pub async fn decide_approval_gate(
             tokio::fs::write(&pdf_path, &pdf_bytes).await?;
 
             let pdf_pack = create!(DisputePack {
-                user_id: user.id,
+                user_id: owner_id,
                 approval_gate_id: gate.id,
                 pack_type: "pmk37_letter_pdf",
                 title: "Lampiran Surat Pernyataan PPh 22 (PDF)",
@@ -822,12 +873,14 @@ pub async fn decide_approval_gate(
                 total_amount_idr: tax_report.over_deducted_diff_idr,
                 item_count: tax_report.affected_orders as i32,
                 webhook_status: wh_status,
+                claim_status: "draft",
+                recovered_amount_idr: 0,
             })
             .await?;
             created_packs.push(pdf_pack);
 
             audit::record(
-                user.id,
+                owner_id,
                 "HUMAN",
                 &user.name,
                 "tax",

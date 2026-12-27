@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 import { CredixCtaBanner } from '../components/CredixCtaBanner';
 import { CredixFooter } from '../components/CredixFooter';
 import { CredixNavbar } from '../components/CredixNavbar';
-import { FaqStackingCards } from '../components/FaqStackingCards';
+import { FaqStackingCards, type FaqStackItem } from '../components/FaqStackingCards';
 import { FormError } from '../components/FormError';
+import { getCachedContactFaqs, loadContactFaqs } from '../i18n/contactFaqs';
+import { normalizeLocale } from '../i18n';
 
 interface ContactProps {
     signedIn: boolean;
@@ -14,138 +16,35 @@ interface ContactProps {
 
 const FAQS_PER_PAGE = 10;
 
-const CONTACT_FAQS = [
-    {
-        q: 'Apakah saya bisa mencoba Nusawache tanpa mengunggah data toko sendiri?',
-        a: 'Bisa. Tekan tombol Buka Sandbox untuk langsung menjelajahi 450 contoh pesanan dari Shopee, TikTok Shop, dan Tokopedia beserta alur 3 gerbang persetujuan tanpa perlu mendaftar akun atau menyiapkan file terlebih dahulu.',
-    },
-    {
-        q: 'Apa bedanya akun pribadi dengan mode Sandbox?',
-        a: 'Akun pribadi (melalui email atau akun Google) dimulai dalam kondisi kosong supaya hanya menampilkan data toko Anda sendiri. Mode Sandbox selalu terpisah dan memakai 450 pesanan contoh agar aman dipakai untuk latihan.',
-    },
-    {
-        q: 'Apakah saya bisa masuk menggunakan akun Google?',
-        a: 'Bisa. Di halaman Masuk dan Daftar tersedia pilihan masuk dengan akun Google maupun pendaftaran biasa memakai email dan kata sandi.',
-    },
-    {
-        q: 'Data marketplace apa saja yang didukung Nusawache?',
-        a: 'Saat ini Nusawache mendukung laporan pencairan (CSV) dari Shopee, TikTok Shop, dan Tokopedia, ditambah rekap e-Bupot PPh 22 bulanan serta daftar modal produk (HPP).',
-    },
-    {
-        q: 'Bagaimana jika urutan atau nama kolom file CSV toko saya berbeda?',
-        a: 'Anda tidak perlu mengubah isi file satu per satu di Excel. Pada halaman Impor Data tersedia pencocokan kolom manual sehingga Anda tinggal memilih kolom nomor pesanan, harga, potongan, dan tanggal yang sesuai.',
-    },
-    {
-        q: 'Apakah tersedia contoh file CSV sebagai panduan sebelum mengunggah?',
-        a: 'Ya. Di ruang Impor Data terdapat contoh file CSV yang bisa diunduh agar Anda bisa melihat format kolom yang direkomendasikan sebelum memasukkan laporan toko asli.',
-    },
-    {
-        q: 'Bagaimana jika saya tidak sengaja mengunggah file laporan yang sama dua kali?',
-        a: 'Sistem mengenali nomor pesanan yang sudah tersimpan sehingga data yang sama tidak akan dihitung ganda ke dalam omzet maupun daftar selisih pencairan.',
-    },
-    {
-        q: 'Apa yang tampil di dashboard saat akun baru belum mengunggah data?',
-        a: 'Dashboard menampilkan status kosong yang jelas dengan arahan langkah pertama untuk menuju halaman Impor Data, tanpa diisi angka penjualan atau nama toko palsu.',
-    },
-    {
-        q: 'Apakah saya perlu memasukkan harga modal (HPP) tiap produk?',
-        a: 'Sangat disarankan supaya perhitungan laba bersih per produk akurat. Anda dapat mengisi atau memperbarui harga modal SKU kapan saja lewat tab daftar produk di halaman Impor Data.',
-    },
-    {
-        q: 'Bagaimana cara kerja ruang Brankas Bukti untuk staf gudang?',
-        a: 'Staf gudang cukup memilih nomor pesanan lalu mengunggah foto timbangan paket atau label resi. Foto tersebut tersimpan rapi beserta penanda keaslian file otomatis sehingga siap dilampirkan saat mengajukan banding.',
-    },
-    {
-        q: 'Jenis potongan atau selisih pencairan apa saja yang diperiksa?',
-        a: 'Nusawache memeriksa biaya admin yang melebihi tarif toko, potongan program promo ganda, selisih berat volumetrik kurir, ongkir retur COD yang terpotong dua kali, hingga paket hilang yang belum mendapat penggantian.',
-    },
-    {
-        q: 'Berapa batas nominal selisih agar sebuah pesanan ditandai untuk klaim?',
-        a: 'Pesanan dengan selisih di atas Rp 500 otomatis masuk daftar perhatian supaya Anda bisa berfokus pada potongan yang paling berarti bagi arus kas toko.',
-    },
-    {
-        q: 'Bagaimana sistem membantu menentukan klaim mana yang harus didahulukan?',
-        a: 'Daftar pesanan bermasalah diurutkan berdasarkan sisa waktu batas pengajuan klaim dan besar nominalnya, sehingga pesanan yang paling mendekati tenggat selalu berada di posisi atas.',
-    },
-    {
-        q: 'Bagaimana ongkir retur COD yang terpotong dua kali terdeteksi?',
-        a: 'Sistem membandingkan riwayat status paket kembali dan nilai potongan pada laporan pencairan. Jika terdeteksi beban ongkir retur ganda, pesanan langsung diberi penanda khusus untuk ikut diperiksa di Gerbang A.',
-    },
-    {
-        q: 'Apa fungsi peta wilayah retur COD per provinsi?',
-        a: 'Peta ini merangkum jumlah paket gagal kirim serta perkiraan biaya kemasan retur di setiap provinsi dari transaksi toko Anda, sehingga Anda tahu wilayah mana yang perlu pembatasan COD tanpa menutup COD di daerah sehat.',
-    },
-    {
-        q: 'Apa arti status Rugi, Tipis, dan Sehat pada laporan produk?',
-        a: 'Rugi berarti margin bersih di bawah 0% setelah semua potongan dan cadangan retur. Tipis berarti margin antara 0% sampai 8% yang perlu dipantau saat ada promo. Sehat berarti margin di atas 8%.',
-    },
-    {
-        q: 'Bagaimana cara memakai simulator harga sebelum mengubah harga di marketplace?',
-        a: 'Di halaman Margin & COD Lab tersedia 5 penggeser interaktif: diskon voucher toko, biaya admin, komisi kreator afiliasi, perkiraan rasio retur COD, dan subsidi ongkir toko. Angka titik impas dan laba langsung berubah setiap kali Anda menggeser nilainya.',
-    },
-    {
-        q: 'Apakah simulator memberi peringatan kalau diskon promo terlalu besar?',
-        a: 'Ya. Bila kombinasi diskon, komisi afiliasi, dan potongan membuat margin bersih turun di bawah 5%, simulator langsung menampilkan peringatan agar Anda bisa menyesuaikan harga sebelum kampanye dimulai.',
-    },
-    {
-        q: 'Bisakah Nusawache mendeteksi kenaikan biaya layanan marketplace antar bulan?',
-        a: 'Bisa. Jika Anda rutin mengunggah laporan bulanan, fitur pemantau tarif membandingkan rata-rata potongan layanan bulan sebelumnya dan bulan terbaru agar perubahan tarif cepat terlihat.',
-    },
-    {
-        q: 'Apa isi berkas PDF banding yang dihasilkan setelah Gerbang A disetujui?',
-        a: 'Berkas PDF berisi rincian nomor pesanan berselisih, hitungan nominal yang seharusnya diterima, total nilai klaim, serta daftar referensi foto timbangan dan resi yang sudah diunggah tim gudang.',
-    },
-    {
-        q: 'Kalau saya punya beberapa toko dengan nama berbeda, bagaimana batas pajak Rp 500 juta dihitung?',
-        a: 'Nusawache menggabungkan omzet seluruh toko di bawah satu pemilik (NIK atau NPWP 16 digit yang sama) sepanjang tahun pajak berjalan, bukan menghitung batas Rp 500 juta secara terpisah per akun toko.',
-    },
-    {
-        q: 'Apa bedanya voucher toko dan voucher subsidi platform pada hitungan pajak?',
-        a: 'Diskon voucher yang ditanggung penjual sendiri mengurangi Dasar Pengenaan Pajak (DPP), sedangkan voucher subsidi dari marketplace tidak mengurangi DPP. Nusawache memisahkan keduanya secara otomatis saat membaca laporan.',
-    },
-    {
-        q: 'Kapan peringatan batas omzet PMK 37/2025 muncul?',
-        a: 'Peringatan dini mulai muncul saat gabungan omzet lintas toko menyentuh 85% dari batas Rp 500 juta dan meningkat menjadi status mendesak saat melewati 95%, supaya pemilik punya waktu menyiapkan dokumen.',
-    },
-    {
-        q: 'Bagaimana sistem mengecek PPh 22 dari pesanan yang diretur?',
-        a: 'Nusawache mencocokkan status pesanan retur terhadap rekap e-Bupot bulanan agar Anda bisa melihat potongan pajak yang belum terkoreksi sebelum menyusun laporan tahunan.',
-    },
-    {
-        q: 'Apa isi file CSV Coretax yang diunduh dari Nusawache?',
-        a: 'File tersebut memuat rekap peredaran bruto lintas toko, penyesuaian voucher toko, koreksi retur, dan ringkasan PPh Pasal 22 sebesar 0,5% yang sudah dikunci pemilik toko di Gerbang C untuk memudahkan pencocokan dengan portal Coretax DJP.',
-    },
-    {
-        q: 'Apa fungsi 3 gerbang persetujuan (Gerbang A, B, dan C)?',
-        a: 'Gerbang A menahan penerbitan berkas PDF banding hingga Anda memilih pesanan yang disetujui. Gerbang B menahan perubahan harga produk atau jeda COD wilayah. Gerbang C menahan penguncian kertas kerja pajak PMK 37/2025.',
-    },
-    {
-        q: 'Bisakah saya mengubah angka usulan atau menolak rencana sebelum menyetujuinya?',
-        a: 'Bisa. Anda dapat memilih sebagian pesanan di Gerbang A, menyunting nominal harga di Gerbang B, atau menolak usulan disertai catatan supaya sistem menyusun ulang alternatif perhitungan.',
-    },
-    {
-        q: 'Bagaimana pembagian akses untuk 4 peran dalam tim toko?',
-        a: 'Pemilik Toko memiliki akses penuh termasuk mengunci Gerbang C pajak. Admin Keuangan mengelola laporan CSV dan memproses Gerbang A maupun B (penyesuaian harga maksimal naik 10%). Admin Gudang hanya mengunggah foto paket tanpa melihat data omzet. Akuntan Eksternal membaca riwayat pemeriksaan dan mengunduh dokumen pajak yang sudah terkunci.',
-    },
-    {
-        q: 'Bagaimana cara menerima peringatan batas waktu klaim di luar aplikasi?',
-        a: 'Dari halaman Audit & Arsip, Pemilik Toko atau Admin Keuangan dapat mengirim peringatan batas klaim (kurang dari 24 jam) dan status kuota pajak melalui Telegram, email, atau Webhook yang terhubung.',
-    },
-    {
-        q: 'Apakah Nusawache menggantikan peran konsultan pajak resmi?',
-        a: 'Tidak. Nusawache membantu merapikan pencatatan, memeriksa potongan PPh 22, dan menyiapkan berkas CSV Coretax agar lebih cepat diperiksa. Keputusan dan pelaporan pajak resmi tetap sebaiknya ditinjau bersama akuntan atau konsultan pajak berlisensi.',
-    },
-] as const;
-
 export default function Contact({ signedIn }: ContactProps) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const page = usePage();
-    const contactSent = typeof page.flash?.contact_sent === 'string' ? page.flash.contact_sent : null;
+    const activeLocale = normalizeLocale(i18n.resolvedLanguage ?? i18n.language);
+    const contactSentName = typeof page.flash?.contact_sent_name === 'string' ? page.flash.contact_sent_name : null;
+    const contactSentRaw = typeof page.flash?.contact_sent === 'string' ? page.flash.contact_sent : null;
+    const contactSent = contactSentName ? t('contact.sentConfirm', { name: contactSentName }) : contactSentRaw;
 
+    const [faqs, setFaqs] = useState<readonly FaqStackItem[]>(() => getCachedContactFaqs(activeLocale));
     const [entering, setEntering] = useState(false);
     const [faqPage, setFaqPage] = useState(0);
     const [errorPulse, setErrorPulse] = useState(0);
     const faqSectionRef = useRef<HTMLElement | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        const cached = getCachedContactFaqs(activeLocale);
+        if (activeLocale === 'id' || cached !== getCachedContactFaqs('id')) {
+            setFaqs(cached);
+        }
+        void loadContactFaqs(activeLocale).then((loaded) => {
+            if (!cancelled) {
+                setFaqs(loaded);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [activeLocale]);
 
     useEffect(() => {
         if (typeof window !== 'undefined' && window.location.hash === '#faq') {
@@ -155,9 +54,9 @@ export default function Contact({ signedIn }: ContactProps) {
         }
     }, []);
 
-    const totalFaqPages = Math.ceil(CONTACT_FAQS.length / FAQS_PER_PAGE);
+    const totalFaqPages = Math.ceil(faqs.length / FAQS_PER_PAGE);
     const faqStartIdx = faqPage * FAQS_PER_PAGE;
-    const currentFaqs = CONTACT_FAQS.slice(faqStartIdx, faqStartIdx + FAQS_PER_PAGE);
+    const currentFaqs = faqs.slice(faqStartIdx, faqStartIdx + FAQS_PER_PAGE);
 
     const changeFaqPage = (nextPage: number) => {
         const clamped = Math.max(0, Math.min(totalFaqPages - 1, nextPage));
@@ -211,7 +110,7 @@ export default function Contact({ signedIn }: ContactProps) {
                         </p>
                     </div>
 
-                    {/* 2. Centered 850px Photo-Backed Dark Form Card (exact Credix /contact .contact-form-wrapper) */}
+                    {/* 2. Centered 850px Photo-Backed Dark Form Card */}
                     <div className="kc-load-4 mt-10 max-w-[850px] mx-auto rounded-[20px] overflow-hidden relative credix-shadow border border-[#1F3D2B]/20 p-[10px] sm:p-[29px]">
                         <img
                             src="/images/credix/hero-canopy.jpg"
@@ -261,7 +160,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                             autoComplete="given-name"
                                             value={form.data.first_name}
                                             onChange={(e) => form.setData('first_name', e.target.value)}
-                                            placeholder="Nama depan Anda"
+                                            placeholder={t('contact.firstNamePlaceholder')}
                                             aria-invalid={Boolean(form.errors.first_name)}
                                             className="credix-input-glass w-full"
                                         />
@@ -288,7 +187,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                             autoComplete="family-name"
                                             value={form.data.last_name}
                                             onChange={(e) => form.setData('last_name', e.target.value)}
-                                            placeholder="Nama belakang Anda"
+                                            placeholder={t('contact.lastNamePlaceholder')}
                                             aria-invalid={Boolean(form.errors.last_name)}
                                             className="credix-input-glass w-full"
                                         />
@@ -316,7 +215,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                         autoComplete="email"
                                         value={form.data.email}
                                         onChange={(e) => form.setData('email', e.target.value)}
-                                        placeholder="nama@usahaanda.id"
+                                        placeholder={t('common.emailPlaceholder')}
                                         aria-invalid={Boolean(form.errors.email)}
                                         className="credix-input-glass w-full"
                                     />
@@ -342,7 +241,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                         rows={6}
                                         value={form.data.message}
                                         onChange={(e) => form.setData('message', e.target.value)}
-                                        placeholder="Tuliskan pertanyaan mengenai fitur forensik, PMK 37/2025, atau demo Judge Sandbox..."
+                                        placeholder={t('contact.messagePlaceholder')}
                                         aria-invalid={Boolean(form.errors.message)}
                                         className="credix-textarea-glass w-full min-h-[190px] resize-y"
                                     />
@@ -384,7 +283,7 @@ export default function Contact({ signedIn }: ContactProps) {
                     <div className="max-w-[850px] mx-auto">
                         <div className="text-center mb-10">
                             <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                FAQ
+                                {t('contact.faqEyebrow')}
                             </span>
                             <h2 className="mt-3 font-display text-[30px] sm:text-[42px] font-medium leading-[1.2] tracking-[-0.02em]">
                                 {t('contact.faqTitle')}
@@ -393,7 +292,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                 {t('contact.showingRange', {
                                     from: faqStartIdx + 1,
                                     to: faqStartIdx + currentFaqs.length,
-                                    total: CONTACT_FAQS.length,
+                                    total: faqs.length,
                                     page: faqPage + 1,
                                     pages: totalFaqPages,
                                 })}
@@ -401,7 +300,7 @@ export default function Contact({ signedIn }: ContactProps) {
                         </div>
 
                         <FaqStackingCards
-                            key={faqPage}
+                            key={`${activeLocale}-${faqPage}`}
                             items={currentFaqs}
                             startNumber={faqStartIdx + 1}
                             ctaTitle={t('landing.faqCtaTitle')}
@@ -422,7 +321,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                         className="order-2 sm:order-1 min-h-[44px] px-5 rounded-full border border-[#1F3D2B]/25 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 hover:bg-[#E8DCC4] disabled:opacity-40 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors"
                                     >
                                         <span
-                                            className="material-symbols-outlined text-[18px]"
+                                            className="material-symbols-outlined text-[18px] rtl:rotate-180"
                                             style={{ fontSize: '18px' }}
                                             aria-hidden="true"
                                         >
@@ -438,7 +337,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                                 <button
                                                     key={pageIdx}
                                                     type="button"
-                                                    aria-label={`${pageIdx + 1}`}
+                                                    aria-label={t('contact.faqPageAria', { page: pageIdx + 1 })}
                                                     aria-current={active ? 'page' : undefined}
                                                     onClick={() => changeFaqPage(pageIdx)}
                                                     className={
@@ -461,7 +360,7 @@ export default function Contact({ signedIn }: ContactProps) {
                                     >
                                         <span>{t('common.next')}</span>
                                         <span
-                                            className="material-symbols-outlined text-[18px]"
+                                            className="material-symbols-outlined text-[18px] rtl:rotate-180"
                                             style={{ fontSize: '18px' }}
                                             aria-hidden="true"
                                         >

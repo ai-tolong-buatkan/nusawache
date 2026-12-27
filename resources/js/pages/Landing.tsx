@@ -1651,7 +1651,7 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                     <div className="credix-container flex flex-col gap-[40px]">
                         <div className="flex flex-col items-center text-center gap-[9px]">
                             <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                FAQ
+                                {t('contact.faqEyebrow')}
                             </span>
                             <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
                                 {t('landing.faqTitle')}

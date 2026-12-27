@@ -29,7 +29,7 @@ export function FaqStackingCards({
     ctaSubtitle,
     ctaLabel,
     ctaBusy = false,
-    ctaBusyLabel = 'Memuat...',
+    ctaBusyLabel = '...',
     onCtaClick,
     secondaryCtaLabel,
     secondaryCtaHref,
@@ -231,7 +231,7 @@ export function FaqStackingCards({
                                     type="button"
                                     aria-expanded={isOpen}
                                     onClick={() => handleToggleCard(idx)}
-                                    className="w-full p-[22px] sm:p-[32px] flex items-center justify-between gap-4 text-left"
+                                    className="w-full p-[22px] sm:p-[32px] flex items-center justify-between gap-4 text-start"
                                 >
                                     <span className="flex items-start sm:items-center gap-3.5 sm:gap-5 min-w-0">
                                         <span className="font-mono text-[12px] sm:text-[13px] font-bold text-[#4A551F] shrink-0 pt-1 sm:pt-0 tabular-nums">
@@ -261,7 +261,7 @@ export function FaqStackingCards({
                                 </button>
                                 <div className="credix-faq-content" data-open={isOpen ? 'true' : 'false'}>
                                     <div className="credix-faq-inner">
-                                        <p className="pl-[22px] sm:pl-[68px] pr-[22px] sm:pr-[32px] pb-[24px] sm:pb-[32px] font-body text-[16px] sm:text-[17px] leading-[1.6] text-[#1F3D2B]/84 max-w-[94%]">
+                                        <p className="ps-[22px] sm:ps-[68px] pe-[22px] sm:pe-[32px] pb-[24px] sm:pb-[32px] font-body text-[16px] sm:text-[17px] leading-[1.6] text-[#1F3D2B]/84 max-w-[94%] text-start">
                                             {item.a}
                                         </p>
                                     </div>

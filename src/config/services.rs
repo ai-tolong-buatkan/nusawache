@@ -36,6 +36,24 @@ pub struct NusawacheIntegrations {
     pub google_client_secret: Option<String>,
     #[env("GOOGLE_REDIRECT_URI")]
     pub google_redirect_uri: Option<String>,
+    #[env("RAJAONGKIR_API_KEY")]
+    pub rajaongkir_api_key: Option<String>,
+    #[env("BITESHIP_API_KEY")]
+    pub biteship_api_key: Option<String>,
+    #[env("BINDERBYTE_API_KEY")]
+    pub binderbyte_api_key: Option<String>,
+    #[env("SHOPEE_PARTNER_ID")]
+    pub shopee_partner_id: Option<String>,
+    #[env("SHOPEE_PARTNER_KEY")]
+    pub shopee_partner_key: Option<String>,
+    #[env("SHOPEE_API_BASE_URL")]
+    pub shopee_api_base_url: Option<String>,
+    #[env("TIKTOK_SHOP_APP_KEY")]
+    pub tiktok_shop_app_key: Option<String>,
+    #[env("TIKTOK_SHOP_APP_SECRET")]
+    pub tiktok_shop_app_secret: Option<String>,
+    #[env("TIKTOK_SHOP_API_BASE_URL")]
+    pub tiktok_shop_api_base_url: Option<String>,
 }
 
 impl NusawacheIntegrations {
@@ -111,6 +129,44 @@ impl NusawacheIntegrations {
         self.google_client_id.as_deref().is_some_and(|v| !v.trim().is_empty())
             && self
                 .google_client_secret
+                .as_deref()
+                .is_some_and(|v| !v.trim().is_empty())
+    }
+
+    pub fn has_rajaongkir(&self) -> bool {
+        self.rajaongkir_api_key
+            .as_deref()
+            .is_some_and(|v| !v.trim().is_empty())
+    }
+
+    pub fn has_biteship(&self) -> bool {
+        self.biteship_api_key
+            .as_deref()
+            .is_some_and(|v| !v.trim().is_empty())
+    }
+
+    pub fn has_binderbyte(&self) -> bool {
+        self.binderbyte_api_key
+            .as_deref()
+            .is_some_and(|v| !v.trim().is_empty())
+    }
+
+    pub fn has_shopee_live(&self) -> bool {
+        self.shopee_partner_id
+            .as_deref()
+            .is_some_and(|v| !v.trim().is_empty())
+            && self
+                .shopee_partner_key
+                .as_deref()
+                .is_some_and(|v| !v.trim().is_empty())
+    }
+
+    pub fn has_tiktok_live(&self) -> bool {
+        self.tiktok_shop_app_key
+            .as_deref()
+            .is_some_and(|v| !v.trim().is_empty())
+            && self
+                .tiktok_shop_app_secret
                 .as_deref()
                 .is_some_and(|v| !v.trim().is_empty())
     }

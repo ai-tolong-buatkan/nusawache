@@ -29,7 +29,7 @@ const SIDEBAR_GROUPS: {
         items: [
             { key: 'dashboard', labelKey: 'preview.tabDashboard', icon: 'space_dashboard', href: '/dashboard' },
             { key: 'ingest', labelKey: 'preview.tabIngest', icon: 'inventory_2', href: '/ingest' },
-            { key: 'agent', labelKey: 'preview.tabAgent', icon: 'terminal', href: '/agent' },
+            { key: 'agent', labelKey: 'preview.tabAgent', icon: 'fact_check', href: '/agent' },
             {
                 key: 'approvals',
                 labelKey: 'preview.tabApprovals',

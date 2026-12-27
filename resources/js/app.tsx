@@ -6,6 +6,8 @@ import { createInertiaApp, router } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 
 import { AccessibilityWidget } from './components/AccessibilityWidget';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
+import { LiveErrorOverlay } from './components/LiveErrorOverlay';
 import { SplashScreen, shouldShowSplash } from './components/SplashScreen';
 import { installGlobalFormExaggeration } from './lib/formExaggerate';
 
@@ -161,10 +163,27 @@ void createInertiaApp({
     progress: {
         color: '#ACBD5E',
     },
+    setup({ el, App, props }) {
+        if (!el) return;
+        createRoot(el).render(
+            <AppErrorBoundary>
+                <App {...props} />
+            </AppErrorBoundary>,
+        );
+    },
 });
 
 if (typeof document !== 'undefined') {
     installGlobalFormExaggeration();
+
+    const existingErrorRoot = document.getElementById('nw-error-root');
+    const errorContainer = existingErrorRoot ?? document.createElement('div');
+    if (!existingErrorRoot) {
+        errorContainer.id = 'nw-error-root';
+        errorContainer.setAttribute('data-nw-error-ui', 'true');
+        document.body.appendChild(errorContainer);
+    }
+    createRoot(errorContainer).render(<LiveErrorOverlay />);
 
     const existingRoot = document.getElementById('nw-a11y-root');
     const a11yContainer = existingRoot ?? document.createElement('div');
@@ -192,6 +211,18 @@ if (typeof document !== 'undefined') {
             splashContainer.remove();
         };
         splashRoot.render(<SplashScreen onDone={handleSplashDone} />);
+    }
+
+    if (
+        typeof window !== 'undefined' &&
+        'serviceWorker' in navigator &&
+        (window.isSecureContext || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ) {
+        window.addEventListener('load', () => {
+            void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+                // Service worker is an optional offline/server-down enhancement.
+            });
+        });
     }
 }
 

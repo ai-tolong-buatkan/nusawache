@@ -108,11 +108,12 @@ pub async fn submit_contact(Valid(input): Valid<ContactInput>) -> laravel::Resul
         "Nusawache public contact inquiry received"
     );
 
+    let trimmed_name = input.first_name.trim().to_string();
+    inertia::flash("contact_sent_name", trimmed_name.clone())?;
     inertia::flash(
         "contact_sent",
         format!(
-            "Terima kasih, {}! Pesan Anda sudah kami terima dan akan segera ditindaklanjuti oleh tim Nusawache.",
-            input.first_name.trim()
+            "Terima kasih, {trimmed_name}! Pesan Anda sudah kami terima dan akan segera ditindaklanjuti oleh tim Nusawache."
         ),
     )?;
     Ok(Redirect::back())

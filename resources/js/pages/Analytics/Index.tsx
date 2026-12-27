@@ -1,9 +1,10 @@
-import { Link } from '@inertiajs/react';
-import { useState } from 'react';
+import { Link, router, useForm } from '@inertiajs/react';
+import { useRef, useState, type FormEvent } from 'react';
 
 import { SpringSlider, useSpringValue } from '../../components/SpringSlider';
 import { usePrefersReducedMotion } from '../../hooks/useScrollMotion';
 import { AppShell } from '../../layouts/AppShell';
+import { scanDocumentWithFallback } from '../../lib/ocrClient';
 
 interface SkuProp {
     sku_id: number;
@@ -35,11 +36,83 @@ interface TariffAlertProp {
     message: string;
 }
 
+interface ChannelProfitProp {
+    platform: string;
+    label: string;
+    orders_count: number;
+    completed_units: number;
+    gross_idr: number;
+    seller_voucher_idr: number;
+    fees_idr: number;
+    affiliate_fee_idr: number;
+    ad_cost_idr: number;
+    cod_return_fee_idr: number;
+    pph22_idr: number;
+    payout_idr: number;
+    cogs_and_packaging_idr: number;
+    net_profit_idr: number;
+    net_margin_pct: number;
+}
+
+interface OperatingExpenseProp {
+    id: number;
+    periodMonth: string;
+    category: string;
+    title: string;
+    vendorName?: string | null;
+    amountIdr: number;
+    amountFormatted: string;
+    status: string;
+    submittedBy: string;
+    reviewedBy?: string | null;
+    hasReceipt: boolean;
+}
+
+interface PromoProposalProp {
+    id: number;
+    bundleName: string;
+    platform: string;
+    normalPriceIdr: number;
+    bundlePriceIdr: number;
+    netProfitIdr: number;
+    netMarginPct: number;
+    requiresOwnerOnly: boolean;
+    status: string;
+}
+
+interface CodRiskReviewProp {
+    id: number;
+    orderCode: string;
+    platform: string;
+    buyerName: string;
+    buyerPhone?: string | null;
+    shippingRegion: string;
+    skuCode: string;
+    quantity: number;
+    codTotalIdr: number;
+    regionRtsPct: number;
+    riskLevel: string;
+    riskReason: string;
+    status: string;
+    decidedBy?: string | null;
+    whatsappDraft: string;
+}
+
 interface AnalyticsProps {
     skus: SkuProp[];
     codHeatmap: CodRegionProp[];
     tariffAlerts: TariffAlertProp[];
+    channelPnl: ChannelProfitProp[];
+    operatingExpenses?: OperatingExpenseProp[];
+    approvedExpensesTotalIdr?: number;
+    pendingExpensesTotalIdr?: number;
+    promoProposals?: PromoProposalProp[];
+    codRiskReviews?: CodRiskReviewProp[];
+    entityName?: string;
     isTaxExempt: boolean;
+    isOwner?: boolean;
+    canManageFin?: boolean;
+    canScreenCod?: boolean;
     canViewFinancials: boolean;
 }
 
@@ -83,7 +156,16 @@ export default function AnalyticsIndex({
     skus,
     codHeatmap,
     tariffAlerts,
+    channelPnl,
+    operatingExpenses = [],
+    approvedExpensesTotalIdr = 0,
+    pendingExpensesTotalIdr = 0,
+    promoProposals = [],
+    codRiskReviews = [],
     isTaxExempt,
+    isOwner = false,
+    canManageFin = false,
+    canScreenCod = false,
     canViewFinancials,
 }: AnalyticsProps) {
     const [selectedSkuCode, setSelectedSkuCode] = useState(skus[0]?.sku_code ?? '');
@@ -93,6 +175,132 @@ export default function AnalyticsIndex({
     const [codReturnPct, setCodReturnPct] = useState(6);
     const [ongkir, setOngkir] = useState(4000);
     const reducedMotion = usePrefersReducedMotion();
+
+    const receiptRef = useRef<HTMLInputElement | null>(null);
+    const [receiptOcrStage, setReceiptOcrStage] = useState<string | null>(null);
+    const [receiptOcrError, setReceiptOcrError] = useState<string | null>(null);
+    const [copiedReviewId, setCopiedReviewId] = useState<number | null>(null);
+    const [busyKey, setBusyKey] = useState<string | null>(null);
+
+    const expenseForm = useForm<{
+        period_month: string;
+        category: string;
+        title: string;
+        vendor_name: string;
+        amount_idr: number;
+        ocr_extracted_json: string;
+        receipt: File | null;
+    }>({
+        period_month: '2026-12',
+        category: 'packaging',
+        title: 'Pembelian Kardus & Lakban Gudang',
+        vendor_name: '',
+        amount_idr: 450_000,
+        ocr_extracted_json: '',
+        receipt: null,
+    });
+
+    const defaultBundleNormal = (skus[0]?.current_price_idr ?? 129_000) + (skus[1]?.current_price_idr ?? 0);
+    const defaultBundlePrice = Math.max(1_000, Math.round((defaultBundleNormal * 0.92) / 1_000) * 1_000);
+
+    const promoForm = useForm({
+        bundle_name: 'Paket Hemat Gajian 2 Pcs',
+        platform: 'shopee',
+        primary_sku: skus[0]?.sku_code ?? 'Kamis-Batik-M',
+        primary_qty: 1,
+        secondary_sku: skus[1]?.sku_code ?? '',
+        secondary_qty: skus[1] ? 1 : 0,
+        bundle_price_idr: defaultBundlePrice,
+        campaign_subsidy_idr: 10_000,
+        fee_pct: 12.5,
+    });
+
+    const codForm = useForm({
+        order_code: '#SHP-2612-9810',
+        platform: 'shopee',
+        buyer_name: 'Rizky Pratama',
+        buyer_phone: '081298765432',
+        shipping_region: codHeatmap[0]?.province ?? 'Sumatera Utara',
+        sku_code: skus[0]?.sku_code ?? 'Kamis-Batik-M',
+        quantity: 2,
+        cod_total_idr: 298_000,
+    });
+
+    const handleScanReceiptOcr = async () => {
+        if (!expenseForm.data.receipt) {
+            setReceiptOcrError('Pilih foto nota atau struk belanja terlebih dahulu.');
+            return;
+        }
+        setReceiptOcrError(null);
+        try {
+            const res = await scanDocumentWithFallback(expenseForm.data.receipt, 'receipt', setReceiptOcrStage);
+            expenseForm.setData((prev) => ({
+                ...prev,
+                title: res.title || prev.title,
+                vendor_name: res.vendor_name || prev.vendor_name,
+                period_month: res.period_month || prev.period_month,
+                category: res.category || prev.category,
+                amount_idr: res.amount_idr && res.amount_idr > 0 ? res.amount_idr : prev.amount_idr,
+                ocr_extracted_json: JSON.stringify(res),
+            }));
+        } catch (err) {
+            setReceiptOcrError(err instanceof Error ? err.message : 'Gagal membaca nota dengan OCR.');
+        } finally {
+            setReceiptOcrStage(null);
+        }
+    };
+
+    const submitExpense = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        expenseForm.post('/analytics/expenses', {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                expenseForm.reset('receipt', 'ocr_extracted_json');
+                if (receiptRef.current) {
+                    receiptRef.current.value = '';
+                }
+            },
+        });
+    };
+
+    const decideExpenseInline = (id: number, action: 'approve' | 'reject') => {
+        setBusyKey(`exp-${id}`);
+        router.post(
+            `/approvals/expenses/${id}/decide`,
+            { action },
+            { preserveScroll: true, onFinish: () => setBusyKey(null) },
+        );
+    };
+
+    const submitPromoProposal = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        promoForm.post('/analytics/promos', { preserveScroll: true });
+    };
+
+    const submitCodReview = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        codForm.post('/analytics/cod-reviews', { preserveScroll: true });
+    };
+
+    const decideCodReview = (id: number, action: string) => {
+        setBusyKey(`cod-${id}`);
+        router.post(
+            `/analytics/cod-reviews/${id}/decide`,
+            { action },
+            { preserveScroll: true, onFinish: () => setBusyKey(null) },
+        );
+    };
+
+    const handleCopyWaDraft = async (id: number, draft: string) => {
+        try {
+            await navigator.clipboard.writeText(draft);
+            setCopiedReviewId(id);
+            setTimeout(() => setCopiedReviewId((curr) => (curr === id ? null : curr)), 2200);
+        } catch {
+            setCopiedReviewId(null);
+        }
+    };
 
     const activeSku = skus.find((s) => s.sku_code === selectedSkuCode) ?? skus[0];
     const price = activeSku?.current_price_idr ?? 149_000;
@@ -294,6 +502,109 @@ export default function AnalyticsIndex({
                 </div>
             </section>
 
+            {/* Laba Rugi Bersih per Kanal + Biaya Operasional Luar */}
+            {channelPnl.length > 0 &&
+                (() => {
+                    const marketplaceNetTotal = channelPnl.reduce((sum, ch) => sum + ch.net_profit_idr, 0);
+                    const finalStoreNet = marketplaceNetTotal - approvedExpensesTotalIdr;
+                    return (
+                        <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                                <div>
+                                    <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
+                                        Laba Rugi Bersih per Kanal &amp; Hasil Akhir Toko
+                                    </h2>
+                                    <p className="font-body text-[13px] text-[#355240]">
+                                        Menghitung laba aktual setelah potongan admin, afiliasi, iklan toko, retur COD,
+                                        PPh 22, HPP, serta dikurangi biaya operasional luar marketplace yang disetujui.
+                                    </p>
+                                </div>
+                                <span className="font-mono text-[12.5px] font-semibold text-[#4A551F] tabular-nums">
+                                    {channelPnl.length} kanal aktif
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-4">
+                                    <p className="font-label text-[11.5px] text-[#355240]">
+                                        Laba Bersih Kanal Marketplace
+                                    </p>
+                                    <p className="font-mono text-[19px] font-bold text-[#1F3D2B] tabular-nums mt-0.5">
+                                        {formatRp(marketplaceNetTotal)}
+                                    </p>
+                                </div>
+                                <div className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-4">
+                                    <p className="font-label text-[11.5px] text-[#355240]">
+                                        Biaya Operasional Luar (Disetujui)
+                                    </p>
+                                    <p className="font-mono text-[19px] font-bold text-[#7A1F1A] tabular-nums mt-0.5">
+                                        -{formatRp(approvedExpensesTotalIdr)}
+                                    </p>
+                                    {pendingExpensesTotalIdr > 0 && (
+                                        <p className="font-body text-[11.5px] text-[#613E0E] mt-0.5">
+                                            +{formatRp(pendingExpensesTotalIdr)} menunggu persetujuan pemilik
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="rounded-[16px] bg-[#1F3D2B] text-[#FAF8F3] p-4">
+                                    <p className="font-label text-[11.5px] text-[#ACBD5E]">Laba Bersih Akhir Toko</p>
+                                    <p className="font-mono text-[19px] font-bold text-white tabular-nums mt-0.5">
+                                        {formatRp(finalStoreNet)}
+                                    </p>
+                                </div>
+                            </div>
+                            <div
+                                tabIndex={0}
+                                role="region"
+                                aria-label="Tabel laba rugi bersih per kanal"
+                                className="overflow-x-auto"
+                            >
+                                <table className="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
+                                            <th className="py-2.5 pr-3">Kanal</th>
+                                            <th className="py-2.5 pr-3 text-right">Pesanan</th>
+                                            <th className="py-2.5 pr-3 text-right">Omzet Bruto</th>
+                                            <th className="py-2.5 pr-3 text-right">Admin + Afiliasi</th>
+                                            <th className="py-2.5 pr-3 text-right">Biaya Iklan</th>
+                                            <th className="py-2.5 pr-3 text-right">Dana Cair</th>
+                                            <th className="py-2.5 pr-3 text-right">HPP + Kemas</th>
+                                            <th className="py-2.5 text-right">Laba Bersih</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#1F3D2B]/10 font-mono text-[12.5px] tabular-nums">
+                                        {channelPnl.map((ch) => (
+                                            <tr key={ch.platform}>
+                                                <td className="py-3 pr-3 font-title font-semibold text-[#1F3D2B]">
+                                                    {ch.label}
+                                                </td>
+                                                <td className="py-3 pr-3 text-right">{ch.orders_count}</td>
+                                                <td className="py-3 pr-3 text-right">{formatRp(ch.gross_idr)}</td>
+                                                <td className="py-3 pr-3 text-right">
+                                                    {formatRp(ch.fees_idr + ch.affiliate_fee_idr)}
+                                                </td>
+                                                <td className="py-3 pr-3 text-right">{formatRp(ch.ad_cost_idr)}</td>
+                                                <td className="py-3 pr-3 text-right">{formatRp(ch.payout_idr)}</td>
+                                                <td className="py-3 pr-3 text-right">
+                                                    {formatRp(ch.cogs_and_packaging_idr)}
+                                                </td>
+                                                <td
+                                                    className={`py-3 text-right font-semibold ${
+                                                        ch.net_profit_idr >= 0 ? 'text-[#15473E]' : 'text-[#7A1F1A]'
+                                                    }`}
+                                                >
+                                                    {formatRp(ch.net_profit_idr)} (
+                                                    {ch.net_margin_pct.toFixed(1).replace('.', ',')}%)
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    );
+                })()}
+
             {/* F4 Unit Economics Ledger */}
             <section className="credix-card rounded-[24px] p-6 flex flex-col gap-3">
                 <div className="flex items-center justify-between border-b border-[#1F3D2B]/12 pb-3">
@@ -374,6 +685,610 @@ export default function AnalyticsIndex({
                     </Link>
                 </section>
             ))}
+
+            {/* Biaya Operasional Luar Marketplace + Scan Nota OCR & Paket Promo Bundling */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div className="lg:col-span-6 credix-card rounded-[24px] p-6 flex flex-col gap-4">
+                    <div className="border-b border-[#1F3D2B]/12 pb-3">
+                        <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
+                            Biaya Operasional Luar &amp; Scan Struk (OCR)
+                        </h2>
+                        <p className="font-body text-[13px] text-[#355240] mt-0.5">
+                            Catat pembelian lakban, kardus, gaji lembur, atau iklan luar. Entri Admin Keuangan menunggu
+                            persetujuan Pemilik Toko sebelum memotong laba bersih.
+                        </p>
+                    </div>
+
+                    {canManageFin && (
+                        <form onSubmit={submitExpense} className="flex flex-col gap-3">
+                            <div className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-3.5 flex flex-col gap-2">
+                                <label htmlFor="exp-receipt" className="font-label text-[12px] text-[#355240]">
+                                    Foto Nota / Struk Belanja (Opsional untuk isi otomatis OCR)
+                                </label>
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                    <input
+                                        ref={receiptRef}
+                                        id="exp-receipt"
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={(e) => {
+                                            expenseForm.setData('receipt', e.target.files?.[0] ?? null);
+                                            setReceiptOcrError(null);
+                                        }}
+                                        className="flex-1 rounded-[10px] bg-white border border-[#1F3D2B]/16 px-2.5 py-1.5 font-mono text-[11.5px]"
+                                    />
+                                    <button
+                                        type="button"
+                                        disabled={!expenseForm.data.receipt || Boolean(receiptOcrStage)}
+                                        onClick={handleScanReceiptOcr}
+                                        className="credix-btn px-3.5 h-[40px] text-[12px] shrink-0"
+                                    >
+                                        {receiptOcrStage ? receiptOcrStage : 'Baca Struk (OCR)'}
+                                    </button>
+                                </div>
+                                {receiptOcrError && (
+                                    <p role="alert" className="font-body text-[12px] text-[#7A1F1A]">
+                                        {receiptOcrError}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="flex flex-col gap-1">
+                                    <label htmlFor="exp-title" className="font-label text-[12px] text-[#355240]">
+                                        Nama Pengeluaran
+                                    </label>
+                                    <input
+                                        id="exp-title"
+                                        type="text"
+                                        required
+                                        value={expenseForm.data.title}
+                                        onChange={(e) => expenseForm.setData('title', e.target.value)}
+                                        className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
+                                    />
+                                </div>
+                                <div className="flex flex-col gap-1">
+                                    <label htmlFor="exp-cat" className="font-label text-[12px] text-[#355240]">
+                                        Kategori Biaya
+                                    </label>
+                                    <select
+                                        id="exp-cat"
+                                        value={expenseForm.data.category}
+                                        onChange={(e) => expenseForm.setData('category', e.target.value)}
+                                        className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px]"
+                                    >
+                                        <option value="packaging">Kardus, Lakban &amp; Kemasan</option>
+                                        <option value="payroll">Gaji &amp; Lembur Tim Gudang</option>
+                                        <option value="external_ads">Iklan Luar &amp; Kreator</option>
+                                        <option value="utilities">Listrik, Internet &amp; Sewa</option>
+                                        <option value="other">Operasional Lainnya</option>
+                                    </select>
+                                </div>
+                                <div className="flex flex-col gap-1">
+                                    <label htmlFor="exp-vendor" className="font-label text-[12px] text-[#355240]">
+                                        Toko / Vendor
+                                    </label>
+                                    <input
+                                        id="exp-vendor"
+                                        type="text"
+                                        placeholder="Toko Kemasan Jaya"
+                                        value={expenseForm.data.vendor_name}
+                                        onChange={(e) => expenseForm.setData('vendor_name', e.target.value)}
+                                        className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
+                                    />
+                                </div>
+                                <div className="flex flex-col gap-1">
+                                    <label htmlFor="exp-amount" className="font-label text-[12px] text-[#355240]">
+                                        Nominal Biaya (Rp)
+                                    </label>
+                                    <input
+                                        id="exp-amount"
+                                        type="number"
+                                        min={1}
+                                        step={1}
+                                        required
+                                        value={expenseForm.data.amount_idr}
+                                        onChange={(e) => expenseForm.setData('amount_idr', Number(e.target.value))}
+                                        className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px] tabular-nums"
+                                    />
+                                </div>
+                            </div>
+
+                            <button
+                                type="submit"
+                                disabled={expenseForm.processing}
+                                className="credix-btn-purple w-full h-[44px] text-[13px]"
+                            >
+                                {expenseForm.processing
+                                    ? 'Menyimpan...'
+                                    : isOwner
+                                      ? 'Simpan & Potong Laba Bersih'
+                                      : 'Kirim Draft Biaya ke Pemilik Toko'}
+                            </button>
+                        </form>
+                    )}
+
+                    <div className="flex flex-col divide-y divide-[#1F3D2B]/10 pt-1">
+                        {operatingExpenses.length === 0 ? (
+                            <p className="font-body text-[13px] text-[#355240]">
+                                Belum ada catatan biaya operasional luar marketplace.
+                            </p>
+                        ) : (
+                            operatingExpenses.slice(0, 6).map((exp) => (
+                                <div
+                                    key={exp.id}
+                                    className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]"
+                                >
+                                    <div>
+                                        <p className="font-title font-semibold text-[#1F3D2B]">{exp.title}</p>
+                                        <p className="font-mono text-[11.5px] text-[#355240]">
+                                            {exp.periodMonth} · {exp.category} · {exp.submittedBy}
+                                        </p>
+                                    </div>
+                                    <div className="flex items-center gap-2.5">
+                                        <span className="font-mono font-semibold text-[#1F3D2B] tabular-nums">
+                                            {exp.amountFormatted}
+                                        </span>
+                                        {exp.status === 'pending' && isOwner ? (
+                                            <div className="inline-flex gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    disabled={busyKey === `exp-${exp.id}`}
+                                                    onClick={() => decideExpenseInline(exp.id, 'approve')}
+                                                    className="font-label text-[11.5px] font-semibold text-[#15473E] underline"
+                                                >
+                                                    Setujui
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busyKey === `exp-${exp.id}`}
+                                                    onClick={() => decideExpenseInline(exp.id, 'reject')}
+                                                    className="font-label text-[11.5px] font-semibold text-[#7A1F1A] underline"
+                                                >
+                                                    Tolak
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <span
+                                                className={
+                                                    exp.status === 'approved'
+                                                        ? 'font-label text-[11.5px] font-semibold text-[#15473E]'
+                                                        : exp.status === 'rejected'
+                                                          ? 'font-label text-[11.5px] font-semibold text-[#7A1F1A]'
+                                                          : 'font-label text-[11.5px] font-semibold text-[#613E0E]'
+                                                }
+                                            >
+                                                {exp.status === 'approved'
+                                                    ? 'Disetujui'
+                                                    : exp.status === 'rejected'
+                                                      ? 'Ditolak'
+                                                      : 'Menunggu'}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                </div>
+
+                {/* Kalkulator & Pengajuan Paket Promo Bundling (HITL) */}
+                <div className="lg:col-span-6 credix-card rounded-[24px] p-6 flex flex-col gap-4">
+                    <div className="border-b border-[#1F3D2B]/12 pb-3">
+                        <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
+                            Simulasi &amp; Pengajuan Paket Promo Bundling
+                        </h2>
+                        <p className="font-body text-[13px] text-[#355240] mt-0.5">
+                            Uji margin paket bundling lintas SKU. Paket dengan margin tipis di bawah 5% wajib disetujui
+                            langsung oleh Pemilik Toko.
+                        </p>
+                    </div>
+
+                    {canManageFin &&
+                        (() => {
+                            const p1 = skus.find((s) => s.sku_code === promoForm.data.primary_sku);
+                            const p2 = skus.find((s) => s.sku_code === promoForm.data.secondary_sku);
+                            const normalTotal =
+                                (p1?.current_price_idr ?? 0) * promoForm.data.primary_qty +
+                                (p2 && promoForm.data.secondary_qty > 0
+                                    ? p2.current_price_idr * promoForm.data.secondary_qty
+                                    : 0);
+                            const cogsTotal =
+                                (p1?.hpp_per_unit_idr ?? 0) * promoForm.data.primary_qty +
+                                (p2 && promoForm.data.secondary_qty > 0
+                                    ? p2.hpp_per_unit_idr * promoForm.data.secondary_qty
+                                    : 0);
+                            const estFee = Math.round(promoForm.data.bundle_price_idr * (promoForm.data.fee_pct / 100));
+                            const estNet =
+                                promoForm.data.bundle_price_idr -
+                                estFee -
+                                promoForm.data.campaign_subsidy_idr -
+                                cogsTotal;
+                            const estMarginPct =
+                                promoForm.data.bundle_price_idr > 0
+                                    ? (estNet / promoForm.data.bundle_price_idr) * 100
+                                    : 0;
+
+                            return (
+                                <form onSubmit={submitPromoProposal} className="flex flex-col gap-3">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div className="flex flex-col gap-1">
+                                            <label htmlFor="prm-name" className="font-label text-[12px] text-[#355240]">
+                                                Nama Paket Promo
+                                            </label>
+                                            <input
+                                                id="prm-name"
+                                                type="text"
+                                                required
+                                                value={promoForm.data.bundle_name}
+                                                onChange={(e) => promoForm.setData('bundle_name', e.target.value)}
+                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
+                                            />
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                            <label htmlFor="prm-plat" className="font-label text-[12px] text-[#355240]">
+                                                Kanal Kampanye
+                                            </label>
+                                            <select
+                                                id="prm-plat"
+                                                value={promoForm.data.platform}
+                                                onChange={(e) => promoForm.setData('platform', e.target.value)}
+                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px]"
+                                            >
+                                                <option value="shopee">Shopee</option>
+                                                <option value="tiktok">TikTok Shop</option>
+                                                <option value="tokopedia">Tokopedia</option>
+                                            </select>
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                            <label htmlFor="prm-sku1" className="font-label text-[12px] text-[#355240]">
+                                                SKU Utama
+                                            </label>
+                                            <select
+                                                id="prm-sku1"
+                                                value={promoForm.data.primary_sku}
+                                                onChange={(e) => promoForm.setData('primary_sku', e.target.value)}
+                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[12.5px]"
+                                            >
+                                                {skus.map((s) => (
+                                                    <option key={s.sku_code} value={s.sku_code}>
+                                                        {s.sku_code}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                            <label htmlFor="prm-sku2" className="font-label text-[12px] text-[#355240]">
+                                                SKU Kedua (Opsional)
+                                            </label>
+                                            <select
+                                                id="prm-sku2"
+                                                value={promoForm.data.secondary_sku}
+                                                onChange={(e) => {
+                                                    const v = e.target.value;
+                                                    promoForm.setData((prev) => ({
+                                                        ...prev,
+                                                        secondary_sku: v,
+                                                        secondary_qty: v ? Math.max(1, prev.secondary_qty) : 0,
+                                                    }));
+                                                }}
+                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[12.5px]"
+                                            >
+                                                <option value="">Tanpa SKU kedua</option>
+                                                {skus.map((s) => (
+                                                    <option key={s.sku_code} value={s.sku_code}>
+                                                        {s.sku_code}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                            <label
+                                                htmlFor="prm-price"
+                                                className="font-label text-[12px] text-[#355240]"
+                                            >
+                                                Harga Paket Bundling (Rp)
+                                            </label>
+                                            <input
+                                                id="prm-price"
+                                                type="number"
+                                                min={1000}
+                                                step={1}
+                                                value={promoForm.data.bundle_price_idr}
+                                                onChange={(e) =>
+                                                    promoForm.setData('bundle_price_idr', Number(e.target.value))
+                                                }
+                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px] tabular-nums"
+                                            />
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                            <label htmlFor="prm-fee" className="font-label text-[12px] text-[#355240]">
+                                                Total Komisi &amp; Admin (%)
+                                            </label>
+                                            <input
+                                                id="prm-fee"
+                                                type="number"
+                                                min={0}
+                                                max={45}
+                                                step={0.5}
+                                                value={promoForm.data.fee_pct}
+                                                onChange={(e) => promoForm.setData('fee_pct', Number(e.target.value))}
+                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px] tabular-nums"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-3.5 flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <p className="font-mono text-[12px] text-[#355240]">
+                                                Harga normal {formatRp(normalTotal)} · HPP {formatRp(cogsTotal)}
+                                            </p>
+                                            <p className="font-mono text-[14px] font-bold text-[#1F3D2B] tabular-nums mt-0.5">
+                                                Estimasi laba paket: {formatRp(estNet)} (
+                                                {estMarginPct.toFixed(1).replace('.', ',')}%)
+                                            </p>
+                                        </div>
+                                        {estMarginPct < 5 && (
+                                            <span className="font-label text-[11.5px] font-semibold text-[#7A1F1A]">
+                                                Wajib Izin Pemilik (&lt;5%)
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <button
+                                        type="submit"
+                                        disabled={promoForm.processing}
+                                        className="credix-btn-purple w-full h-[44px] text-[13px]"
+                                    >
+                                        {promoForm.processing
+                                            ? 'Mengajukan...'
+                                            : 'Ajukan Paket Promo ke Kotak Persetujuan'}
+                                    </button>
+                                </form>
+                            );
+                        })()}
+
+                    {promoProposals.length > 0 && (
+                        <div className="flex flex-col divide-y divide-[#1F3D2B]/10 pt-1">
+                            {promoProposals.slice(0, 4).map((p) => (
+                                <div key={p.id} className="py-2 flex items-center justify-between gap-2 text-[12.5px]">
+                                    <div>
+                                        <p className="font-title font-semibold text-[#1F3D2B]">{p.bundleName}</p>
+                                        <p className="font-mono text-[11.5px] text-[#355240]">
+                                            {formatRp(p.bundlePriceIdr)} · Laba {formatRp(p.netProfitIdr)} (
+                                            {p.netMarginPct.toFixed(1).replace('.', ',')}%)
+                                        </p>
+                                    </div>
+                                    <span className="font-label text-[11.5px] font-semibold text-[#4A551F]">
+                                        {p.status === 'approved'
+                                            ? 'Disetujui'
+                                            : p.status === 'rejected'
+                                              ? 'Ditolak'
+                                              : 'Menunggu Izin'}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            </section>
+
+            {/* Saring Pesanan COD Berisiko Sebelum Kirim & Draf Konfirmasi WhatsApp */}
+            <section className="credix-card rounded-[24px] p-6 flex flex-col gap-5">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                    <div>
+                        <span className="font-label text-[12px] font-semibold uppercase tracking-[0.06em] text-[#4A551F]">
+                            Pencegahan Paket Gagal Kirim
+                        </span>
+                        <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B] mt-0.5">
+                            Saring Pesanan COD Berisiko &amp; Draf Konfirmasi WhatsApp
+                        </h2>
+                        <p className="font-body text-[13px] text-[#355240] mt-0.5">
+                            Periksa pesanan COD baru terhadap rasio retur wilayah toko Anda dan kirim pesan konfirmasi
+                            sebelum paket dicetak resinya.
+                        </p>
+                    </div>
+                    <span className="font-mono text-[12.5px] font-semibold text-[#4A551F] tabular-nums">
+                        {codRiskReviews.length} pesanan disaring
+                    </span>
+                </div>
+
+                {canScreenCod && (
+                    <form
+                        onSubmit={submitCodReview}
+                        className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
+                    >
+                        <div className="lg:col-span-2 flex flex-col gap-1">
+                            <label htmlFor="cod-order" className="font-label text-[12px] text-[#355240]">
+                                No. Pesanan
+                            </label>
+                            <input
+                                id="cod-order"
+                                type="text"
+                                required
+                                value={codForm.data.order_code}
+                                onChange={(e) => codForm.setData('order_code', e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12px]"
+                            />
+                        </div>
+                        <div className="lg:col-span-2 flex flex-col gap-1">
+                            <label htmlFor="cod-buyer" className="font-label text-[12px] text-[#355240]">
+                                Nama Pembeli
+                            </label>
+                            <input
+                                id="cod-buyer"
+                                type="text"
+                                required
+                                value={codForm.data.buyer_name}
+                                onChange={(e) => codForm.setData('buyer_name', e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
+                            />
+                        </div>
+                        <div className="lg:col-span-2 flex flex-col gap-1">
+                            <label htmlFor="cod-phone" className="font-label text-[12px] text-[#355240]">
+                                No. WhatsApp
+                            </label>
+                            <input
+                                id="cod-phone"
+                                type="text"
+                                placeholder="0812..."
+                                value={codForm.data.buyer_phone}
+                                onChange={(e) => codForm.setData('buyer_phone', e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12px]"
+                            />
+                        </div>
+                        <div className="lg:col-span-2 flex flex-col gap-1">
+                            <label htmlFor="cod-region" className="font-label text-[12px] text-[#355240]">
+                                Provinsi Tujuan
+                            </label>
+                            <input
+                                id="cod-region"
+                                type="text"
+                                required
+                                value={codForm.data.shipping_region}
+                                onChange={(e) => codForm.setData('shipping_region', e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[12.5px]"
+                            />
+                        </div>
+                        <div className="lg:col-span-2 flex flex-col gap-1">
+                            <label htmlFor="cod-total" className="font-label text-[12px] text-[#355240]">
+                                Nilai Tagihan COD (Rp)
+                            </label>
+                            <input
+                                id="cod-total"
+                                type="number"
+                                min={1000}
+                                step={1}
+                                value={codForm.data.cod_total_idr}
+                                onChange={(e) => codForm.setData('cod_total_idr', Number(e.target.value))}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12px] tabular-nums"
+                            />
+                        </div>
+                        <div className="lg:col-span-2">
+                            <button
+                                type="submit"
+                                disabled={codForm.processing}
+                                className="credix-btn-purple w-full h-[42px] text-[13px]"
+                            >
+                                {codForm.processing ? 'Menyaring...' : 'Saring Risiko COD'}
+                            </button>
+                        </div>
+                    </form>
+                )}
+
+                {codRiskReviews.length === 0 ? (
+                    <p className="font-body text-[13.5px] text-[#355240]">
+                        Belum ada antrean pesanan COD pra-kirim. Masukkan pesanan COD bernilai besar atau tujuan wilayah
+                        rawan di atas untuk menyiapkan draf konfirmasi WhatsApp.
+                    </p>
+                ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {codRiskReviews.map((item) => {
+                            const isHigh = item.riskLevel === 'high';
+                            const statusMap: Record<string, string> = {
+                                pending: 'Menunggu Konfirmasi',
+                                wa_confirmed: 'WA Terkonfirmasi (Siap Kirim)',
+                                ship_approved: 'Disetujui Kirim',
+                                converted_non_cod: 'Dialihkan ke Non-COD',
+                                canceled: 'Pesanan Dibatalkan',
+                            };
+                            return (
+                                <article
+                                    key={item.id}
+                                    className={
+                                        isHigh
+                                            ? 'rounded-[18px] bg-[#F7E4E2]/55 border border-[#9B2C26]/22 p-4 flex flex-col justify-between gap-3'
+                                            : 'rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 flex flex-col justify-between gap-3'
+                                    }
+                                >
+                                    <div className="flex flex-col gap-1.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-mono text-[13px] font-bold text-[#1F3D2B]">
+                                                {item.orderCode} · {item.buyerName}
+                                            </span>
+                                            <span
+                                                className={
+                                                    isHigh
+                                                        ? 'font-label text-[11.5px] font-semibold text-[#7A1F1A]'
+                                                        : 'font-label text-[11.5px] font-semibold text-[#613E0E]'
+                                                }
+                                            >
+                                                Risiko{' '}
+                                                {isHigh ? 'Tinggi' : item.riskLevel === 'medium' ? 'Sedang' : 'Rendah'}{' '}
+                                                ({item.regionRtsPct.toFixed(1).replace('.', ',')}%)
+                                            </span>
+                                        </div>
+                                        <p className="font-mono text-[12px] text-[#4A551F]">
+                                            {formatRp(item.codTotalIdr)} · {item.shippingRegion} · {item.skuCode} x
+                                            {item.quantity}
+                                        </p>
+                                        <p className="font-body text-[12.5px] text-[#355240]">{item.riskReason}</p>
+                                        <div className="rounded-[12px] bg-white/90 border border-[#1F3D2B]/10 p-3 font-body text-[12px] text-[#1F3D2B]">
+                                            {item.whatsappDraft}
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-col gap-2 pt-1">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleCopyWaDraft(item.id, item.whatsappDraft)}
+                                                    className="credix-btn px-3 h-[38px] text-[12px]"
+                                                >
+                                                    {copiedReviewId === item.id ? 'Pesan Tersalin' : 'Salin Pesan WA'}
+                                                </button>
+                                                {item.buyerPhone && (
+                                                    <a
+                                                        href={`https://wa.me/${item.buyerPhone}?text=${encodeURIComponent(item.whatsappDraft)}`}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="credix-btn-solid px-3.5 h-[38px] text-[12px]"
+                                                    >
+                                                        Buka WhatsApp
+                                                    </a>
+                                                )}
+                                            </div>
+                                            <span className="font-label text-[11.5px] font-semibold text-[#15473E]">
+                                                {statusMap[item.status] ?? item.status}
+                                            </span>
+                                        </div>
+
+                                        {canScreenCod && item.status === 'pending' && (
+                                            <div className="flex flex-wrap gap-2 pt-1 border-t border-[#1F3D2B]/10">
+                                                <button
+                                                    type="button"
+                                                    disabled={busyKey === `cod-${item.id}`}
+                                                    onClick={() => decideCodReview(item.id, 'wa_confirmed')}
+                                                    className="font-label text-[11.5px] font-semibold text-[#15473E] underline py-1"
+                                                >
+                                                    Tandai WA Konfirmasi
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busyKey === `cod-${item.id}`}
+                                                    onClick={() => decideCodReview(item.id, 'converted_non_cod')}
+                                                    className="font-label text-[11.5px] font-semibold text-[#4A551F] underline py-1"
+                                                >
+                                                    Ubah Non-COD
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busyKey === `cod-${item.id}`}
+                                                    onClick={() => decideCodReview(item.id, 'canceled')}
+                                                    className="font-label text-[11.5px] font-semibold text-[#7A1F1A] underline py-1"
+                                                >
+                                                    Batalkan Kirim
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </article>
+                            );
+                        })}
+                    </div>
+                )}
+            </section>
         </AppShell>
     );
 }

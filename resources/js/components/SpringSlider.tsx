@@ -231,7 +231,7 @@ export function SpringSlider({
             </div>
 
             <div
-                className="relative h-7 flex items-center select-none group"
+                className="relative h-7 flex items-center select-none group overflow-x-clip px-3 -mx-3"
                 onPointerEnter={() => {
                     if (!active) {
                         scaleTargetRef.current = 1.12;
