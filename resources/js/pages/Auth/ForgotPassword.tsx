@@ -1,6 +1,7 @@
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { EnvelopeSimpleIcon } from '@phosphor-icons/react/dist/csr/EnvelopeSimple';
 import { type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { CredixFooter } from '../../components/CredixFooter';
 import { CredixNavbar } from '../../components/CredixNavbar';
@@ -8,6 +9,7 @@ import { FormError } from '../../components/FormError';
 import type { SharedPageProps } from '../../layouts/AppShell';
 
 export default function ForgotPassword() {
+    const { t } = useTranslation();
     const page = usePage<SharedPageProps>();
     const statusMessage = typeof page.props.status === 'string' ? page.props.status : null;
     const form = useForm({ email: '' });
@@ -31,12 +33,9 @@ export default function ForgotPassword() {
                             <EnvelopeSimpleIcon weight="duotone" size={30} />
                         </span>
                         <h1 className="font-display text-[28px] sm:text-[32px] font-bold tracking-[-0.02em] text-[#1F3D2B]">
-                            Lupa Kata Sandi
+                            {t('authPages.forgotTitle')}
                         </h1>
-                        <p className="text-[14.5px] leading-[1.6] text-[#355240]">
-                            Masukkan email toko terdaftar. Jika cocok, kami kirim tautan sekali pakai yang berlaku 60
-                            menit.
-                        </p>
+                        <p className="text-[14.5px] leading-[1.6] text-[#355240]">{t('authPages.forgotSubtitle')}</p>
                     </div>
 
                     <form
@@ -57,14 +56,14 @@ export default function ForgotPassword() {
                                 htmlFor="forgot-email"
                                 className="font-label text-[13px] font-semibold text-[#E8DCC4]"
                             >
-                                Email Toko Terdaftar
+                                {t('authPages.forgotEmailLabel')}
                             </label>
                             <input
                                 id="forgot-email"
                                 type="email"
                                 autoComplete="email"
                                 required
-                                placeholder="nama@tokoanda.id"
+                                placeholder={t('common.emailPlaceholder')}
                                 value={form.data.email}
                                 onChange={(e) => form.setData('email', e.target.value)}
                                 className="min-h-[48px] w-full rounded-full border border-[#E8DCC4]/35 bg-[#355240]/65 px-5 text-[15px] text-[#FAF8F3] placeholder:text-[#E8DCC4]/55"
@@ -77,7 +76,7 @@ export default function ForgotPassword() {
                             disabled={form.processing}
                             className="min-h-[46px] w-full rounded-full bg-[#E8DCC4] text-[#1F3D2B] font-label text-[14.5px] font-semibold hover:bg-[#DFD1B4] transition-colors disabled:opacity-60"
                         >
-                            {form.processing ? 'Mengirim Tautan...' : 'Kirim Tautan Reset'}
+                            {form.processing ? t('authPages.forgotSending') : t('authPages.forgotSubmit')}
                         </button>
 
                         <div className="flex items-center justify-center pt-2 border-t border-white/12 text-[13.5px]">
@@ -85,7 +84,7 @@ export default function ForgotPassword() {
                                 href="/login"
                                 className="text-[#ACBD5E] font-semibold underline underline-offset-4 hover:text-[#FAF8F3]"
                             >
-                                Kembali ke halaman Masuk
+                                {t('authPages.backToLogin')}
                             </Link>
                         </div>
                     </form>

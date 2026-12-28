@@ -285,6 +285,12 @@ export default function Contact({ signedIn, initialFaqPage = 0 }: ContactProps) 
                                         {form.processing ? t('contact.sending') : t('contact.sendMessage')}
                                     </button>
                                 </div>
+                                <FormError
+                                    id="contact-agreed-error"
+                                    message={form.errors.agreed}
+                                    errorKey={errorPulse}
+                                    tone="on-dark"
+                                />
                             </form>
                         </div>
                     </div>

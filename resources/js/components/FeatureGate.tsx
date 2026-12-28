@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import type { SaasPlanTier, SharedPageProps } from '../layouts/AppShell';
 import { PlanTierBadge } from './StatusBadge';
@@ -66,6 +67,7 @@ export function FeatureGate({
     className = '',
     children,
 }: FeatureGateProps) {
+    const { t } = useTranslation();
     const page = usePage<SharedPageProps>();
     const userRole = page.props.auth?.user?.role;
     const access = useFeatureAccess({ permission, minTier });
@@ -89,12 +91,12 @@ export function FeatureGate({
                     </div>
                     <div className="min-w-0">
                         <p className="font-title text-[15px] font-semibold text-[#1F3D2B]">
-                            {title ?? `Fitur Paket ${tierLabel}`}
+                            {title ?? t('common.featureTierTitle', { tier: tierLabel })}
                         </p>
                         <p className="font-body text-[13px] text-[#355240] mt-0.5">
                             {!access.meetsTier
-                                ? `Tersedia mulai paket ${tierLabel}${permission ? ` (izin Spatie: ${permission})` : ''}.`
-                                : `Izin Spatie${permission ? ` (${permission})` : ''} belum aktif untuk peran atau paket akun Anda.`}
+                                ? t('common.featureTierDesc', { tier: tierLabel })
+                                : t('common.featureRoleDesc')}
                         </p>
                     </div>
                 </div>
@@ -109,7 +111,7 @@ export function FeatureGate({
                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                 upgrade
                             </span>
-                            <span>Upgrade Paket</span>
+                            <span>{t('common.upgradePlan')}</span>
                         </Link>
                     )}
                 </div>

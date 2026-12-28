@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import { usePricingContent } from '../i18n/pricingContent';
 import { checkoutSaasPlan, type BillingCycle, type MidtransClientProp, type SaasPlanProp } from '../lib/midtransSnap';
 import { StatusBadge } from './StatusBadge';
 
@@ -40,6 +41,7 @@ export function SaasPricingSection({
     onNotice,
     onError,
 }: SaasPricingSectionProps) {
+    const { section: copy } = usePricingContent();
     const [cycle, setCycle] = useState<BillingCycle>(initialCycle);
     const [busyTier, setBusyTier] = useState<SaasPlanProp['tier'] | null>(null);
     const [localNotice, setLocalNotice] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export function SaasPricingSection({
                 onError: reportError,
             });
         } catch (err) {
-            reportError(err instanceof Error ? err.message : 'Gagal memulai pembayaran Midtrans.');
+            reportError(err instanceof Error ? err.message : copy.checkoutError);
         } finally {
             setBusyTier(null);
         }
@@ -92,7 +94,7 @@ export function SaasPricingSection({
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div
                     role="group"
-                    aria-label="Pilih siklus langganan"
+                    aria-label={copy.cycleAria}
                     className="inline-flex items-center rounded-[10px] border border-[#1F3D2B]/18 bg-[#F4EFE4] p-1"
                 >
                     <button
@@ -105,7 +107,7 @@ export function SaasPricingSection({
                                 : 'min-h-[44px] cursor-pointer rounded-[8px] px-4 font-label text-[13.5px] font-medium text-[#1F3D2B] transition-colors duration-150 hover:bg-[#E8DCC4]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4A551F]'
                         }
                     >
-                        Bulanan
+                        {copy.monthly}
                     </button>
                     <button
                         type="button"
@@ -117,7 +119,7 @@ export function SaasPricingSection({
                                 : 'min-h-[44px] cursor-pointer rounded-[8px] px-4 font-label text-[13.5px] font-medium text-[#1F3D2B] transition-colors duration-150 hover:bg-[#E8DCC4]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4A551F]'
                         }
                     >
-                        Tahunan (Hemat 2 Bulan)
+                        {copy.yearly}
                     </button>
                 </div>
 
@@ -128,9 +130,9 @@ export function SaasPricingSection({
                     >
                         {midtrans.configured
                             ? midtrans.isProduction
-                                ? 'Midtrans Snap Live'
-                                : 'Midtrans Snap Sandbox'
-                            : 'Midtrans Belum Dikonfigurasi'}
+                                ? copy.midtransLive
+                                : copy.midtransSandbox
+                            : copy.midtransUnconfigured}
                     </StatusBadge>
                 )}
             </div>
@@ -146,7 +148,7 @@ export function SaasPricingSection({
                         onClick={() => setLocalNotice(null)}
                         className="shrink-0 cursor-pointer font-label text-[12px] font-semibold text-[#4A551F] underline underline-offset-2"
                     >
-                        Tutup
+                        {copy.closeNotice}
                     </button>
                 </div>
             )}
@@ -162,7 +164,7 @@ export function SaasPricingSection({
                         onClick={() => setLocalError(null)}
                         className="shrink-0 cursor-pointer font-label text-[12px] font-semibold text-[#7A1F1A] underline underline-offset-2"
                     >
-                        Tutup
+                        {copy.closeNotice}
                     </button>
                 </div>
             )}
@@ -177,6 +179,7 @@ export function SaasPricingSection({
                     const activePrice = cycle === 'yearly' ? plan.yearlyPriceIdr : plan.monthlyPriceIdr;
                     const monthlyEquivalent =
                         cycle === 'yearly' && activePrice > 0 ? Math.round(activePrice / 12) : null;
+                    const localizedPlan = copy.plans[plan.tier];
                     const registerHref =
                         cycle === 'yearly' && plan.tier !== 'free'
                             ? `/register?plan=${plan.tier}&cycle=yearly`
@@ -214,7 +217,7 @@ export function SaasPricingSection({
                                                 isPro ? 'text-[#E8DCC4]' : 'text-[#355240]'
                                             }`}
                                         >
-                                            {plan.maxStoresLabel}
+                                            {localizedPlan?.maxStoresLabel ?? plan.maxStoresLabel}
                                         </p>
                                     </div>
                                     {isHighlighted ? (
@@ -225,7 +228,7 @@ export function SaasPricingSection({
                                                     : 'border border-[#1F3D2B]/25 bg-white text-[#1F3D2B]'
                                             }`}
                                         >
-                                            Pilihan Anda
+                                            {copy.selectedBadge}
                                         </span>
                                     ) : isActive ? (
                                         <span
@@ -233,7 +236,7 @@ export function SaasPricingSection({
                                                 isPro ? 'bg-[#ACBD5E] text-[#13261B]' : 'bg-[#1F3D2B] text-[#FAF8F3]'
                                             }`}
                                         >
-                                            Aktif
+                                            {copy.activeBadge}
                                         </span>
                                     ) : null}
                                 </div>
@@ -254,7 +257,11 @@ export function SaasPricingSection({
                                                 isPro ? 'text-[#E8DCC4]' : 'text-[#355240]'
                                             }`}
                                         >
-                                            {activePrice === 0 ? 'selamanya' : cycle === 'yearly' ? '/tahun' : '/bulan'}
+                                            {activePrice === 0
+                                                ? copy.forever
+                                                : cycle === 'yearly'
+                                                  ? copy.perYear
+                                                  : copy.perMonth}
                                         </span>
                                     </div>
                                     {monthlyEquivalent !== null && (
@@ -263,7 +270,7 @@ export function SaasPricingSection({
                                                 isPro ? 'text-[#C2D275]' : 'text-[#4A551F]'
                                             }`}
                                         >
-                                            Setara {formatRupiah(monthlyEquivalent)}/bln
+                                            {copy.monthlyEquiv.replace('{price}', formatRupiah(monthlyEquivalent))}
                                         </p>
                                     )}
                                     <p
@@ -271,12 +278,12 @@ export function SaasPricingSection({
                                             isPro ? 'text-[#E8DCC4]' : 'text-[#355240]'
                                         }`}
                                     >
-                                        {plan.tagline}
+                                        {localizedPlan?.tagline ?? plan.tagline}
                                     </p>
                                 </div>
 
                                 <ul className="flex flex-col gap-3">
-                                    {plan.features.map((feature) => (
+                                    {(localizedPlan?.features ?? plan.features).map((feature) => (
                                         <li
                                             key={feature}
                                             className={`flex items-start gap-2.5 font-body text-[13.5px] leading-[1.45] ${
@@ -307,7 +314,9 @@ export function SaasPricingSection({
                                                   : 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] border border-[#1F3D2B]/28 bg-white px-5 font-label text-[14px] font-semibold text-[#1F3D2B] transition-colors duration-150 hover:bg-[#E8DCC4]/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
                                         }
                                     >
-                                        {plan.tier === 'free' ? 'Daftar Paket Free' : `Daftar & Aktifkan ${plan.name}`}
+                                        {plan.tier === 'free'
+                                            ? copy.registerFree
+                                            : copy.registerPlan.replace('{plan}', plan.name)}
                                     </Link>
                                 ) : isActive ? (
                                     <button
@@ -319,7 +328,7 @@ export function SaasPricingSection({
                                                 : 'border-[#1F3D2B]/18 bg-[#EDF1DC] text-[#1F3D2B]'
                                         }`}
                                     >
-                                        Paket Aktif Saat Ini
+                                        {copy.currentPlanBtn}
                                     </button>
                                 ) : currentPlan === 'internal' ? (
                                     <Link
@@ -330,7 +339,7 @@ export function SaasPricingSection({
                                                 : 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#1F3D2B] px-5 font-label text-[14px] font-semibold text-[#FAF8F3] transition-colors duration-150 hover:bg-[#13261B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
                                         }
                                     >
-                                        Kelola di Super Admin
+                                        {copy.manageSuperAdmin}
                                     </Link>
                                 ) : canPurchase ? (
                                     <button
@@ -346,10 +355,10 @@ export function SaasPricingSection({
                                         }
                                     >
                                         {busyTier === plan.tier
-                                            ? 'Menghubungkan Midtrans...'
+                                            ? copy.connectingMidtrans
                                             : plan.tier === 'free'
-                                              ? 'Beralih ke Paket Free'
-                                              : `Aktifkan ${plan.name} via Midtrans`}
+                                              ? copy.switchToFree
+                                              : copy.activatePlan.replace('{plan}', plan.name)}
                                     </button>
                                 ) : variant === 'public' ? (
                                     <Link
@@ -360,7 +369,7 @@ export function SaasPricingSection({
                                                 : 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] border border-[#1F3D2B]/28 bg-white px-5 font-label text-[14px] font-semibold text-[#1F3D2B] transition-colors duration-150 hover:bg-[#E8DCC4]/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
                                         }
                                     >
-                                        Lihat Paket Workspace
+                                        {copy.viewWorkspacePlans}
                                     </Link>
                                 ) : (
                                     <button
@@ -372,7 +381,7 @@ export function SaasPricingSection({
                                                 : 'border-[#1F3D2B]/14 bg-[#FAF8F3] text-[#355240]'
                                         }`}
                                     >
-                                        Dikelola Akun Owner
+                                        {copy.managedByOwner}
                                     </button>
                                 )}
                             </div>
@@ -383,17 +392,17 @@ export function SaasPricingSection({
 
             {/* Supported Midtrans Payment Channels */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1F3D2B]/14 pt-4">
-                <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">Metode Pembayaran Midtrans</span>
+                <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">{copy.paymentMethodsLabel}</span>
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                     {PAYMENT_CHANNELS.map((item) => (
                         <span
-                            key={item.label}
+                            key={item.icon}
                             className="inline-flex items-center gap-1.5 font-body text-[12.5px] text-[#355240]"
                         >
                             <span className="material-symbols-outlined text-[16px] text-[#4A551F]" aria-hidden="true">
                                 {item.icon}
                             </span>
-                            <span>{item.label}</span>
+                            <span>{item.icon === 'credit_card' ? copy.paymentCardLabel : item.label}</span>
                         </span>
                     ))}
                 </div>

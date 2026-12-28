@@ -1,18 +1,20 @@
 import { Link } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 
 export type SuperAdminTab = 'index' | 'users' | 'rbac' | 'audits';
 
-const TABS: { key: SuperAdminTab; href: string; icon: string; label: string }[] = [
-    { key: 'index', href: '/admin', icon: 'admin_panel_settings', label: 'Ringkasan' },
-    { key: 'users', href: '/admin/users', icon: 'manage_accounts', label: 'Kelola Akun' },
-    { key: 'rbac', href: '/admin/rbac', icon: 'key', label: 'Hak Akses & SaaS' },
-    { key: 'audits', href: '/admin/audits', icon: 'policy', label: 'Log Keamanan' },
+const TABS: { key: SuperAdminTab; href: string; icon: string; labelKey: string }[] = [
+    { key: 'index', href: '/admin', icon: 'admin_panel_settings', labelKey: 'adminUi.tabSummary' },
+    { key: 'users', href: '/admin/users', icon: 'manage_accounts', labelKey: 'adminUi.tabUsers' },
+    { key: 'rbac', href: '/admin/rbac', icon: 'key', labelKey: 'adminUi.tabRbac' },
+    { key: 'audits', href: '/admin/audits', icon: 'policy', labelKey: 'adminUi.tabAudits' },
 ];
 
 export function SuperAdminSubnav({ active }: { active: SuperAdminTab }) {
+    const { t } = useTranslation();
     return (
         <nav
-            aria-label="Menu Konsol Super Admin"
+            aria-label={t('adminUi.subnavAria')}
             className="rounded-full bg-white border border-[#1F3D2B]/12 p-1.5 inline-flex items-center gap-1 overflow-x-auto max-w-full"
         >
             {TABS.map((tab) => {
@@ -36,7 +38,7 @@ export function SuperAdminSubnav({ active }: { active: SuperAdminTab }) {
                         >
                             {tab.icon}
                         </span>
-                        <span>{tab.label}</span>
+                        <span>{t(tab.labelKey)}</span>
                     </Link>
                 );
             })}

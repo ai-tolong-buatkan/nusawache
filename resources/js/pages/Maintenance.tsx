@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 
 import { NusawacheLogo } from '../components/NusawacheLogo';
 
@@ -12,11 +13,12 @@ interface MaintenancePageProps {
 }
 
 export default function Maintenance({ maintenance }: MaintenancePageProps) {
+    const { t } = useTranslation();
     return (
         <div className="min-h-dvh bg-[#FAF8F3] text-[#1F3D2B] font-body flex flex-col justify-between p-6">
             <header className="credix-container w-full flex items-center justify-between pt-2">
                 <NusawacheLogo variant="adaptive" />
-                <span className="credix-tag">HTTP 503 · Pemeliharaan</span>
+                <span className="credix-tag">{t('maintenance.badge')}</span>
             </header>
 
             <main className="credix-container w-full flex justify-center py-12">
@@ -32,28 +34,27 @@ export default function Maintenance({ maintenance }: MaintenancePageProps) {
 
                     <div className="relative z-10 flex flex-col gap-5">
                         <span className="inline-flex w-fit rounded-full border border-[#E8DCC4]/30 bg-white/10 px-3.5 py-1 font-mono text-[12px] text-[#E8DCC4]">
-                            Nusawache · Mode Maintenance Platform
+                            {t('maintenance.eyebrow')}
                         </span>
 
                         <h1 className="font-display text-[30px] sm:text-[38px] font-semibold leading-[1.18]">
-                            Sistem Sedang Dalam Pemeliharaan Terjadwal
+                            {t('maintenance.title')}
                         </h1>
 
                         <p className="font-body text-[15.5px] leading-[1.6] text-[#E8DCC4]">
-                            {maintenance?.message ||
-                                'Platform Nusawache sedang dalam pemeliharaan terjadwal oleh Super Admin. Data transaksi, bukti gudang, dan arsip pajak tetap aman.'}
+                            {maintenance?.message || t('maintenance.defaultMessage')}
                         </p>
 
                         {(maintenance?.updated_at || maintenance?.updated_by) && (
                             <p className="font-mono text-[12px] text-[#E8DCC4]/80">
-                                Diperbarui {maintenance.updated_at ?? ''}
+                                {t('maintenance.updatedLabel', { time: maintenance.updated_at ?? '' })}
                                 {maintenance.updated_by ? ` · ${maintenance.updated_by}` : ''}
                             </p>
                         )}
 
                         <div className="pt-2 flex flex-wrap items-center gap-3">
                             <Link href="/admin/login" className="credix-btn">
-                                Masuk sebagai Super Admin
+                                {t('maintenance.adminLoginCta')}
                             </Link>
                         </div>
                     </div>
@@ -61,7 +62,7 @@ export default function Maintenance({ maintenance }: MaintenancePageProps) {
             </main>
 
             <footer className="credix-container w-full text-center font-mono text-[12px] text-[#1F3D2B]/65 pb-2">
-                Nusawache · Audit Pencairan &amp; Kepatuhan Pajak UMKM PMK 37/2025
+                {t('maintenance.footer')}
             </footer>
         </div>
     );

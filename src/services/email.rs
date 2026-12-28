@@ -1,4 +1,5 @@
 use laravel::http::client;
+use laravel::time::ToSpan;
 use serde_json::json;
 
 use crate::config::services::NusawacheIntegrations;
@@ -340,43 +341,161 @@ fn email_shell(
     )
 }
 
-async fn send_resend_email(to_email: &str, subject: &str, html: String, text: String, kind_label: &str) -> String {
+fn non_empty(opt: &Option<String>) -> Option<&str> {
+    opt.as_deref().map(str::trim).filter(|v| !v.is_empty())
+}
+
+pub(crate) async fn send_plain_email(to_email: &str, subject: &str, text: &str, kind_label: &str) -> String {
+    let html = format!(
+        "<p style=\"font-family:sans-serif;white-space:pre-line;\">{}</p>",
+        escape_html(text)
+    );
+    send_email(to_email, subject, html, text.to_string(), kind_label).await
+}
+
+async fn send_email(to_email: &str, subject: &str, html: String, text: String, kind_label: &str) -> String {
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
-    let Some(api_key) = cfg.resend_api_key.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
+    let from_email = sender_address();
+    send_email_with_config(cfg, &from_email, to_email, subject, &html, &text, kind_label).await
+}
+
+pub fn is_sent(delivery: &str) -> bool {
+    delivery.ends_with(":sent")
+}
+
+/// Sends transactional mail with automatic failover: Resend -> Brevo -> Plunk -> Zoho CPaaS.
+pub async fn send_email_with_config(
+    cfg: &NusawacheIntegrations,
+    from_email: &str,
+    to_email: &str,
+    subject: &str,
+    html: &str,
+    text: &str,
+    kind_label: &str,
+) -> String {
+    let mut attempts: Vec<String> = Vec::new();
+    let from_display = format!("Nusawache <{from_email}>");
+
+    if let Some(api_key) = non_empty(&cfg.resend_api_key) {
+        match client::post("https://api.resend.com/emails")
+            .token(api_key)
+            .timeout(10.seconds())
+            .json(json!({
+                "from": from_display,
+                "to": [to_email],
+                "subject": subject,
+                "html": html,
+                "text": text,
+            }))
+            .await
+        {
+            Ok(resp) if resp.successful() => return "resend:sent".into(),
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                tracing::warn!(status, kind_label, "Resend failed; trying backup email provider");
+                attempts.push(format!("resend:http_{status}"));
+            }
+            Err(_) => {
+                tracing::warn!(kind_label, "Resend request failed; trying backup email provider");
+                attempts.push("resend:failed".into());
+            }
+        }
+    }
+
+    if let Some(api_key) = non_empty(&cfg.brevo_api_key) {
+        match client::post("https://api.brevo.com/v3/smtp/email")
+            .header("api-key", api_key)
+            .timeout(10.seconds())
+            .json(json!({
+                "sender": { "name": "Nusawache", "email": from_email },
+                "to": [{ "email": to_email }],
+                "subject": subject,
+                "htmlContent": html,
+                "textContent": text,
+            }))
+            .await
+        {
+            Ok(resp) if resp.successful() => return "brevo:sent".into(),
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                tracing::warn!(status, kind_label, "Brevo failed; trying next backup email provider");
+                attempts.push(format!("brevo:http_{status}"));
+            }
+            Err(_) => {
+                tracing::warn!(kind_label, "Brevo request failed; trying next backup email provider");
+                attempts.push("brevo:failed".into());
+            }
+        }
+    }
+
+    if let Some(api_key) = non_empty(&cfg.plunk_api_key) {
+        match client::post("https://next-api.useplunk.com/v1/send")
+            .token(api_key)
+            .timeout(10.seconds())
+            .json(json!({
+                "to": to_email,
+                "from": from_email,
+                "name": "Nusawache",
+                "subject": subject,
+                "body": html,
+            }))
+            .await
+        {
+            Ok(resp) if resp.successful() => return "plunk:sent".into(),
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                tracing::warn!(status, kind_label, "Plunk failed");
+                attempts.push(format!("plunk:http_{status}"));
+            }
+            Err(_) => {
+                tracing::warn!(kind_label, "Plunk request failed; trying next backup email provider");
+                attempts.push("plunk:failed".into());
+            }
+        }
+    }
+
+    if let Some(raw_key) = non_empty(&cfg.zoho_cpaas_api_key) {
+        let token = raw_key
+            .strip_prefix("Zoho-enczapikey ")
+            .map(str::trim)
+            .unwrap_or(raw_key);
+        match client::post("https://cpaas.zoho.com/v1.1/email")
+            .header("Accept", "application/json")
+            .header("Authorization", format!("Zoho-enczapikey {token}"))
+            .timeout(10.seconds())
+            .json(json!({
+                "from": { "address": from_email, "name": "Nusawache" },
+                "to": [{ "email_address": { "address": to_email } }],
+                "subject": subject,
+                "htmlbody": html,
+                "textbody": text,
+            }))
+            .await
+        {
+            Ok(resp) if resp.successful() => return "zoho:sent".into(),
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                tracing::warn!(status, kind_label, "Zoho CPaaS failed");
+                attempts.push(format!("zoho:http_{status}"));
+            }
+            Err(_) => {
+                tracing::warn!(kind_label, "Zoho CPaaS request failed");
+                attempts.push("zoho:failed".into());
+            }
+        }
+    }
+
+    if attempts.is_empty() {
         tracing::info!(
             to_email,
             kind_label,
-            "Email logged locally because RESEND_API_KEY is not configured"
+            "Email logged locally because no email provider key is configured"
         );
         return "logged_local".into();
-    };
-
-    let from_email = sender_address();
-    let from = format!("Nusawache <{from_email}>");
-
-    match client::post("https://api.resend.com/emails")
-        .token(api_key)
-        .json(json!({
-            "from": from,
-            "to": [to_email],
-            "subject": subject,
-            "html": html,
-            "text": text,
-        }))
-        .await
-    {
-        Ok(resp) if resp.successful() => "resend:sent".into(),
-        Ok(resp) => {
-            let status = resp.status().as_u16();
-            tracing::warn!(status, kind_label, "Resend email returned non-2xx status");
-            format!("resend:http_{status}")
-        }
-        Err(_) => {
-            tracing::warn!(kind_label, "Resend email request failed");
-            "resend:failed".into()
-        }
     }
+
+    attempts.join(", ")
 }
 
 pub async fn send_verification_email(to_email: &str, recipient_name: &str, verify_url: &str) -> String {
@@ -422,7 +541,7 @@ pub async fn send_verification_email(to_email: &str, recipient_name: &str, verif
     let text = format!(
         "Halo {recipient_name},\n\nKonfirmasi alamat email akun toko Nusawache Anda melalui tautan berikut (berlaku 24 jam, sekali pakai):\n{verify_url}\n\nJika Anda tidak merasa mendaftar, abaikan email ini.\n\n© 2026 Nusawache · Tim Universitas Siliwangi. Seluruh hak cipta dilindungi."
     );
-    send_resend_email(to_email, "Verifikasi Email Akun Nusawache", html, text, "verify_email").await
+    send_email(to_email, "Verifikasi Email Akun Nusawache", html, text, "verify_email").await
 }
 
 pub async fn send_password_reset_email(to_email: &str, recipient_name: &str, reset_url: &str) -> String {
@@ -468,7 +587,7 @@ pub async fn send_password_reset_email(to_email: &str, recipient_name: &str, res
     let text = format!(
         "Halo {recipient_name},\n\nAtur ulang kata sandi akun Nusawache Anda melalui tautan berikut (berlaku 60 menit, sekali pakai):\n{reset_url}\n\nJika Anda tidak meminta reset ini, abaikan email ini.\n\n© 2026 Nusawache · Tim Universitas Siliwangi. Seluruh hak cipta dilindungi."
     );
-    send_resend_email(
+    send_email(
         to_email,
         "Atur Ulang Kata Sandi Nusawache",
         html,
@@ -601,12 +720,208 @@ pub async fn send_new_login_alert_email(
         "Halo {recipient_name},\n\nLogin baru terdeteksi pada akun Nusawache Anda:\n- Metode: {method}\n- Waktu (WIB): {wib_display}{utc_line}\n- Jaringan / IP: {ip_address}\n- Perangkat: {}\n- User-Agent: {user_agent}\n\nJika bukan Anda, segera buka {security_url} untuk mengganti kata sandi dan memeriksa 2FA.\n\n© 2026 Nusawache · Tim Universitas Siliwangi. Seluruh hak cipta dilindungi.",
         summarize_device(user_agent)
     );
-    send_resend_email(
+    send_email(
         to_email,
         "Peringatan Keamanan: Login Baru di Nusawache",
         html,
         text,
         "new_login_alert",
+    )
+    .await
+}
+
+pub async fn send_security_otp_email(
+    to_email: &str,
+    recipient_name: &str,
+    purpose_title: &str,
+    otp_code: &str,
+    detail_note: &str,
+    security_url: &str,
+) -> String {
+    let safe_name = escape_html(recipient_name);
+    let safe_purpose = escape_html(purpose_title);
+    let safe_otp = escape_html(otp_code);
+    let safe_note = escape_html(detail_note);
+    let origin = extract_origin(security_url);
+
+    let otp_box = format!(
+        r#"<table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto 22px;background-color:#faf8f3;border:1.5px solid #1f3d2b;border-radius:14px;border-collapse:separate;">
+          <tr>
+            <td align="center" style="padding:18px 34px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:0.28em;color:#1f3d2b;text-align:center;">{safe_otp}</td>
+          </tr>
+        </table>"#
+    );
+
+    let details = detail_card(format!(
+        "{}{}",
+        detail_row(
+            ICON_CLOCK_URL,
+            "Masa berlaku",
+            "<strong>10 menit</strong> sejak email ini dikirim",
+            false
+        ),
+        detail_row(
+            ICON_SHIELD_URL,
+            "Penggunaan",
+            "<strong>Sekali pakai</strong> (maksimal 5 percobaan)",
+            true
+        ),
+    ));
+
+    let body = format!(
+        r#"<p style="margin:0 auto 18px;max-width:460px;font-size:15px;line-height:1.65;color:#355240;text-align:center;">Halo <strong style="color:#1f3d2b;">{safe_name}</strong>, {safe_note}</p>
+      {otp_box}
+      {details}
+      <p style="margin:0 auto;max-width:460px;font-size:12.5px;line-height:1.55;color:#7a1f1a;text-align:center;">Jangan bagikan kode OTP ini kepada siapa pun, termasuk pihak yang mengatasnamakan Nusawache.</p>"#
+    );
+
+    let html = email_shell(
+        ICON_KEY_URL,
+        &safe_purpose,
+        &body,
+        "Jika Anda tidak meminta perubahan ini, segera masuk ke Pengaturan Keamanan dan ganti kata sandi akun Anda.",
+        &origin,
+        &sender_address(),
+    );
+    let text = format!(
+        "Halo {recipient_name},\n\n{detail_note}\n\nKode OTP (berlaku 10 menit, sekali pakai):\n{otp_code}\n\nJangan bagikan kode ini kepada siapa pun. Jika bukan Anda yang meminta perubahan ini, segera periksa {security_url}.\n\n© 2026 Nusawache · Tim Universitas Siliwangi. Seluruh hak cipta dilindungi."
+    );
+    send_email(
+        to_email,
+        &format!("Kode OTP Nusawache: {purpose_title}"),
+        html,
+        text,
+        "security_otp",
+    )
+    .await
+}
+
+pub async fn send_security_notice_email(
+    to_email: &str,
+    recipient_name: &str,
+    heading: &str,
+    summary: &str,
+    security_url: &str,
+) -> String {
+    let safe_name = escape_html(recipient_name);
+    let safe_heading = escape_html(heading);
+    let safe_summary = escape_html(summary);
+    let safe_url = escape_html(security_url);
+    let origin = extract_origin(security_url);
+
+    let cta = cta_button("Buka Pengaturan Keamanan", &safe_url);
+    let body = format!(
+        r#"<p style="margin:0 auto 20px;max-width:460px;font-size:15px;line-height:1.65;color:#355240;text-align:center;">Halo <strong style="color:#1f3d2b;">{safe_name}</strong>, {safe_summary}</p>
+      {cta}"#
+    );
+    let html = email_shell(
+        ICON_SHIELD_URL,
+        &safe_heading,
+        &body,
+        "Jika Anda tidak melakukan tindakan ini, segera amankan akun Anda melalui halaman Pengaturan Keamanan atau Lupa Kata Sandi.",
+        &origin,
+        &sender_address(),
+    );
+    let text = format!(
+        "Halo {recipient_name},\n\n{summary}\n\nBuka Pengaturan Keamanan: {security_url}\n\n© 2026 Nusawache · Tim Universitas Siliwangi. Seluruh hak cipta dilindungi."
+    );
+    send_email(
+        to_email,
+        &format!("Pemberitahuan Keamanan: {heading}"),
+        html,
+        text,
+        "security_notice",
+    )
+    .await
+}
+
+pub async fn send_contact_inquiry_email(
+    to_email: &str,
+    full_name: &str,
+    sender_email: &str,
+    message: &str,
+    ip_network: &str,
+    admin_url: &str,
+) -> String {
+    let safe_name = escape_html(full_name);
+    let safe_sender = escape_html(sender_email);
+    let safe_ip = prevent_gmail_autolink(&escape_html(ip_network));
+    let safe_message = escape_html(message).replace('\n', "<br />");
+    let origin = extract_origin(admin_url);
+    let safe_admin_url = escape_html(admin_url);
+
+    let details = detail_card(format!(
+        "{}{}{}",
+        detail_row(ICON_MONITOR_URL, "Pengirim", &format!("<strong>{safe_name}</strong>"), false),
+        detail_row(
+            ICON_MAIL_URL,
+            "Email balas",
+            &format!("<a href=\"mailto:{safe_sender}\" style=\"color:#1f3d2b;font-weight:600;text-decoration:underline;\">{safe_sender}</a>"),
+            false
+        ),
+        detail_row(ICON_GLOBE_URL, "Jaringan / IP", &format!("<strong>{safe_ip}</strong>"), true),
+    ));
+    let message_box = format!(
+        r#"<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;background-color:#faf8f3;border:1px solid #e8dcc4;border-radius:14px;border-collapse:separate;">
+          <tr>
+            <td style="padding:16px 18px;font-size:14px;line-height:1.65;color:#1f3d2b;text-align:left;word-break:break-word;">{safe_message}</td>
+          </tr>
+        </table>"#
+    );
+    let cta = cta_button("Buka Log Admin", &safe_admin_url);
+    let body = format!(
+        r#"<p style="margin:0 auto 18px;max-width:460px;font-size:15px;line-height:1.65;color:#355240;text-align:center;">Ada pesan baru masuk dari formulir kontak publik Nusawache.</p>
+      {details}
+      {message_box}
+      {cta}"#
+    );
+    let html = email_shell(
+        ICON_MAIL_URL,
+        "Pesan baru dari halaman Kontak",
+        &body,
+        "Pesan ini juga dicatat pada audit log internal untuk mencegah kehilangan inquiry.",
+        &origin,
+        &sender_address(),
+    );
+    let text = format!(
+        "Pesan baru dari formulir Kontak Nusawache\n\nNama: {full_name}\nEmail: {sender_email}\nIP: {ip_network}\n\nPesan:\n{message}\n\nLog admin: {admin_url}"
+    );
+    send_email(
+        to_email,
+        &format!("Pesan Kontak Baru dari {full_name}"),
+        html,
+        text,
+        "contact_inquiry",
+    )
+    .await
+}
+
+pub async fn send_contact_autoreply_email(to_email: &str, first_name: &str, site_url: &str) -> String {
+    let safe_name = escape_html(first_name);
+    let origin = extract_origin(site_url);
+    let safe_url = escape_html(site_url);
+    let cta = cta_button("Kembali ke Nusawache", &safe_url);
+    let body = format!(
+        r#"<p style="margin:0 auto 22px;max-width:460px;font-size:15px;line-height:1.65;color:#355240;text-align:center;">Halo <strong style="color:#1f3d2b;">{safe_name}</strong>, terima kasih telah menghubungi tim Nusawache. Pesan Anda sudah kami terima dan akan segera kami balas melalui email ini.</p>
+      {cta}"#
+    );
+    let html = email_shell(
+        ICON_CHECK_URL,
+        "Pesan Anda sudah kami terima",
+        &body,
+        "Jika Anda tidak mengirim pesan ini melalui halaman Kontak Nusawache, abaikan email ini.",
+        &origin,
+        &sender_address(),
+    );
+    let text = format!(
+        "Halo {first_name},\n\nTerima kasih telah menghubungi tim Nusawache. Pesan Anda sudah kami terima dan akan segera kami balas melalui email ini.\n\n{site_url}\n\n© 2026 Nusawache · Tim Universitas Siliwangi. Seluruh hak cipta dilindungi."
+    );
+    send_email(
+        to_email,
+        "Konfirmasi: Pesan Anda Diterima Nusawache",
+        html,
+        text,
+        "contact_autoreply",
     )
     .await
 }
@@ -659,5 +974,11 @@ mod tests {
         );
         assert!(prevent_gmail_autolink("127.0.0.1").contains("&#8203;"));
         assert!(!html.contains('\u{2014}'));
+        assert!(is_sent("resend:sent"));
+        assert!(is_sent("brevo:sent"));
+        assert!(is_sent("plunk:sent"));
+        assert!(is_sent("zoho:sent"));
+        assert!(!is_sent("logged_local"));
+        assert!(!is_sent("resend:http_429, brevo:http_500"));
     }
 }

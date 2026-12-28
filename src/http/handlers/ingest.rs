@@ -17,6 +17,7 @@ use crate::services::connectors;
 use crate::services::crypto::{sha256_hex, short_hash};
 use crate::services::csv_parser::{
     build_sample_bupot_csv, build_sample_settlement_csv, parse_bupot_csv, parse_settlement_csv_with_overrides,
+    xlsx_bytes_to_csv,
 };
 use crate::services::forensics::expected_pph22_idr;
 use crate::services::sanitize;
@@ -26,7 +27,7 @@ use crate::services::sanitize;
 pub struct UploadCsvInput {
     pub platform: Option<String>,
     pub column_map_json: Option<String>,
-    #[validate(required, extensions("csv"), max_kilobytes(10240))]
+    #[validate(required, extensions("csv", "xlsx"), max_kilobytes(10240))]
     pub file: UploadedFile,
 }
 
@@ -34,8 +35,21 @@ pub struct UploadCsvInput {
 #[validate(authenticated)]
 pub struct UploadBupotInput {
     pub platform: Option<String>,
-    #[validate(required, extensions("csv"), max_kilobytes(10240))]
+    #[validate(required, extensions("csv", "xlsx"), max_kilobytes(10240))]
     pub file: UploadedFile,
+}
+
+async fn load_tabular_text(bytes: Vec<u8>, file_name: &str) -> laravel::Result<(String, &'static str)> {
+    let is_xlsx = file_name.trim().to_ascii_lowercase().ends_with(".xlsx");
+    if is_xlsx {
+        let converted = tokio::task::spawn_blocking(move || xlsx_bytes_to_csv(&bytes))
+            .await
+            .map_err(|_| laravel::abort_with(500, "Gagal memproses file Excel .xlsx."))?
+            .map_err(|err| laravel::abort_with(422, err))?;
+        Ok((converted, "XLSX"))
+    } else {
+        Ok((String::from_utf8_lossy(&bytes).into_owned(), "CSV"))
+    }
 }
 
 #[laravel::input]
@@ -323,15 +337,16 @@ pub async fn store_csv(
     if !user.can_ingest_csv() {
         return Err(laravel::abort_with(
             403,
-            "Hanya Owner atau Admin Keuangan yang dapat mengunggah mutasi pencairan CSV.",
+            "Hanya Owner atau Admin Keuangan yang dapat mengunggah mutasi pencairan CSV atau XLSX.",
         ));
     }
 
     let owner_id = user.owner_id();
+    let file_name = input.file.client_name().to_string();
     let bytes = input.file.bytes().await?;
     let batch_hash = sha256_hex(&bytes);
     let batch_hash_for_tx = batch_hash.clone();
-    let raw_text = String::from_utf8_lossy(&bytes);
+    let (raw_text, format_label) = load_tabular_text(bytes.to_vec(), &file_name).await?;
     let custom_map: Option<HashMap<String, String>> = input
         .column_map_json
         .as_deref()
@@ -346,7 +361,7 @@ pub async fn store_csv(
                 .errors
                 .first()
                 .cloned()
-                .unwrap_or_else(|| "Tidak ada baris transaksi valid pada berkas CSV.".into()),
+                .unwrap_or_else(|| format!("Tidak ada baris transaksi valid pada berkas {format_label}.")),
         ));
     }
 
@@ -454,12 +469,12 @@ pub async fn store_csv(
         &user.name,
         "ingest",
         &format!(
-            "Impor CSV {}: {inserted} pesanan baru disimpan ({duplicates} duplikat dilewati)",
-            input.file.client_name()
+            "Impor {format_label} {file_name}: {inserted} pesanan baru disimpan ({duplicates} duplikat dilewati)"
         ),
         &parsed.detected_platform,
         &json!({
-            "file_name": input.file.client_name(),
+            "file_name": file_name,
+            "format": format_label,
             "batch_hash": batch_hash,
             "inserted": inserted,
             "duplicates": duplicates,
@@ -472,8 +487,7 @@ pub async fn store_csv(
     inertia::flash(
         "toast",
         format!(
-            "File CSV {} selesai dibaca: {inserted} pesanan baru disimpan, {duplicates} duplikat dilewati, {} baris tidak lengkap.",
-            input.file.client_name(),
+            "File {format_label} {file_name} selesai dibaca: {inserted} pesanan baru disimpan, {duplicates} duplikat dilewati, {} baris tidak lengkap.",
             parsed.skipped_rows
         ),
     )?;
@@ -492,9 +506,10 @@ pub async fn store_bupot(
     }
 
     let owner_id = user.owner_id();
+    let file_name = input.file.client_name().to_string();
     let bytes = input.file.bytes().await?;
     let batch_hash = sha256_hex(&bytes);
-    let raw_text = String::from_utf8_lossy(&bytes);
+    let (raw_text, format_label) = load_tabular_text(bytes.to_vec(), &file_name).await?;
     let parsed = parse_bupot_csv(&raw_text, input.platform.as_deref());
 
     if parsed.rows.is_empty() {
@@ -504,7 +519,7 @@ pub async fn store_bupot(
                 .errors
                 .first()
                 .cloned()
-                .unwrap_or_else(|| "Tidak ada baris bukti potong valid pada file CSV e-Bupot.".into()),
+                .unwrap_or_else(|| format!("Tidak ada baris bukti potong valid pada file {format_label} e-Bupot.")),
         ));
     }
 
@@ -578,12 +593,12 @@ pub async fn store_bupot(
         &user.name,
         "tax",
         &format!(
-            "Impor e-Bupot {}: {inserted} baris bukti potong disimpan ({duplicates} duplikat dilewati)",
-            input.file.client_name()
+            "Impor e-Bupot {format_label} {file_name}: {inserted} baris bukti potong disimpan ({duplicates} duplikat dilewati)"
         ),
         &parsed.detected_platform,
         &json!({
-            "file_name": input.file.client_name(),
+            "file_name": file_name,
+            "format": format_label,
             "batch_hash": batch_hash,
             "inserted": inserted,
             "duplicates": duplicates,
@@ -595,8 +610,7 @@ pub async fn store_bupot(
     inertia::flash(
         "toast",
         format!(
-            "Rekap e-Bupot {} berhasil dimuat: {inserted} baris baru disimpan ({duplicates} duplikat dilewati).",
-            input.file.client_name()
+            "Rekap e-Bupot {format_label} {file_name} berhasil dimuat: {inserted} baris baru disimpan ({duplicates} duplikat dilewati)."
         ),
     )?;
     Ok(Redirect::back())

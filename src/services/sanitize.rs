@@ -8,31 +8,22 @@ pub struct ThrottleState {
     pub locked_until: i64,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct WindowState {
-    hits: u32,
-    reset_at: i64,
-}
-
-/// Fixed-window cache rate limiter. Returns `Err(retry_after_secs)` once `max_hits` is exceeded.
+/// Atomic fixed-window cache rate limiter. Returns `Err(retry_after_secs)` once `max_hits` is exceeded.
 pub async fn check_rate_limit(key: &str, max_hits: u32, window_secs: i64) -> Result<(), i64> {
+    let window = window_secs.max(1);
     let now = laravel::now().timestamp().as_second();
-    let mut state = cache::get::<WindowState>(key).await.ok().flatten().unwrap_or_default();
+    let bucket = now.div_euclid(window);
+    let reset_at = (bucket + 1) * window;
+    let remaining = (reset_at - now).max(1);
+    let bucket_key = format!("{key}_{bucket}");
 
-    if state.reset_at <= now {
-        state = WindowState {
-            hits: 0,
-            reset_at: now + window_secs,
-        };
+    let hits = cache::increment_or_add(&bucket_key, 1, (remaining + 10).seconds())
+        .await
+        .unwrap_or(1);
+
+    if hits > i64::from(max_hits) {
+        return Err(remaining);
     }
-
-    if state.hits >= max_hits {
-        return Err((state.reset_at - now).max(1));
-    }
-
-    state.hits = state.hits.saturating_add(1);
-    let ttl = (state.reset_at - now).max(1);
-    let _ = cache::put(key, &state, (ttl + 10).seconds()).await;
     Ok(())
 }
 

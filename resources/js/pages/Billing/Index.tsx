@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { DataTable, type DataTableColumn } from '../../components/DataTable';
 import { Modal } from '../../components/Modal';
@@ -42,9 +43,9 @@ interface BillingPageProps {
     midtrans: MidtransClientProp;
 }
 
-function formatPaymentType(raw?: string | null): string {
+function formatPaymentType(raw: string | null | undefined, t: (key: string) => string): string {
     if (!raw) {
-        return 'Menunggu dipilih';
+        return t('billing.methodPending');
     }
     const clean = raw.trim().toLowerCase();
     const map: Record<string, string> = {
@@ -54,24 +55,27 @@ function formatPaymentType(raw?: string | null): string {
         bank_transfer: 'Virtual Account',
         echannel: 'Mandiri Bill',
         permata: 'VA Permata',
-        credit_card: 'Kartu Kredit / Debit',
-        cstore: 'Gerai Retail',
+        credit_card: t('billing.methodCard'),
+        cstore: t('billing.methodRetail'),
     };
     return map[clean] ?? raw.replace(/_/g, ' ');
 }
 
-function statusBadgeProps(status: string): { label: string; tone: BadgeTone; icon: string } {
+function statusBadgeProps(
+    status: string,
+    t: (key: string) => string,
+): { label: string; tone: BadgeTone; icon: string } {
     switch (status) {
         case 'paid':
-            return { label: 'Lunas', tone: 'ok', icon: 'check_circle' };
+            return { label: t('billing.statusPaid'), tone: 'ok', icon: 'check_circle' };
         case 'pending':
-            return { label: 'Menunggu', tone: 'warn', icon: 'schedule' };
+            return { label: t('billing.statusPending'), tone: 'warn', icon: 'schedule' };
         case 'expired':
-            return { label: 'Kedaluwarsa', tone: 'neutral', icon: 'timer_off' };
+            return { label: t('billing.statusExpired'), tone: 'neutral', icon: 'timer_off' };
         case 'canceled':
-            return { label: 'Dibatalkan', tone: 'danger', icon: 'cancel' };
+            return { label: t('billing.statusCanceled'), tone: 'danger', icon: 'cancel' };
         default:
-            return { label: 'Gagal', tone: 'danger', icon: 'error' };
+            return { label: t('billing.statusFailed'), tone: 'danger', icon: 'error' };
     }
 }
 
@@ -83,6 +87,7 @@ export default function BillingIndex({
     canPurchase,
     midtrans,
 }: BillingPageProps) {
+    const { t } = useTranslation();
     const [intendedPlan, setIntendedPlan] = useState<'plus' | 'pro' | null>(null);
     const [intendedCycle, setIntendedCycle] = useState<BillingCycle>('monthly');
     const [notice, setNotice] = useState<string | null>(null);
@@ -116,7 +121,7 @@ export default function BillingIndex({
             setNotice(res.message);
             router.reload();
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Gagal memeriksa status Midtrans.');
+            setError(err instanceof Error ? err.message : t('billing.errCheckStatus'));
         } finally {
             setSyncingOrder(null);
         }
@@ -138,7 +143,7 @@ export default function BillingIndex({
                 onError: (msg) => setError(msg),
             });
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Gagal membuka ulang jendela Midtrans Snap.');
+            setError(err instanceof Error ? err.message : t('billing.errReopenSnap'));
         } finally {
             setResumingOrder(null);
         }
@@ -160,7 +165,7 @@ export default function BillingIndex({
                 onError: (msg) => setError(msg),
             });
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Gagal membuka pembayaran Midtrans.');
+            setError(err instanceof Error ? err.message : t('billing.errOpenMidtrans'));
         } finally {
             setQuickCheckoutBusy(false);
         }
@@ -169,7 +174,7 @@ export default function BillingIndex({
     const columns: DataTableColumn<SubscriptionRowProp>[] = [
         {
             key: 'order',
-            header: 'No. Order',
+            header: t('billing.colOrderNo'),
             render: (row) => (
                 <div className="flex flex-col">
                     <span className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">{row.orderCode}</span>
@@ -179,26 +184,26 @@ export default function BillingIndex({
         },
         {
             key: 'plan',
-            header: 'Paket',
+            header: t('billing.colPlan'),
             render: (row) => (
                 <div className="flex items-center gap-2">
                     <PlanTierBadge tier={row.planTier} />
                     <span className="font-body text-[12.5px] text-[#355240]">
-                        {row.billingCycle === 'yearly' ? 'Tahunan' : 'Bulanan'}
+                        {row.billingCycle === 'yearly' ? t('billing.cycleYearly') : t('billing.cycleMonthly')}
                     </span>
                 </div>
             ),
         },
         {
             key: 'method',
-            header: 'Metode',
+            header: t('billing.colMethod'),
             render: (row) => (
-                <span className="font-body text-[13px] text-[#1F3D2B]">{formatPaymentType(row.paymentType)}</span>
+                <span className="font-body text-[13px] text-[#1F3D2B]">{formatPaymentType(row.paymentType, t)}</span>
             ),
         },
         {
             key: 'amount',
-            header: 'Nominal',
+            header: t('billing.colAmount'),
             align: 'right',
             render: (row) => (
                 <span className="font-mono text-[13px] font-semibold text-[#1F3D2B] tabular-nums whitespace-nowrap">
@@ -208,9 +213,9 @@ export default function BillingIndex({
         },
         {
             key: 'status',
-            header: 'Status',
+            header: t('adminUi.colStatus'),
             render: (row) => {
-                const badge = statusBadgeProps(row.status);
+                const badge = statusBadgeProps(row.status, t);
                 return (
                     <StatusBadge tone={badge.tone} icon={badge.icon}>
                         {badge.label}
@@ -220,7 +225,7 @@ export default function BillingIndex({
         },
         {
             key: 'actions',
-            header: 'Aksi',
+            header: t('adminUi.colActions'),
             align: 'right',
             render: (row) => (
                 <div className="inline-flex items-center justify-end gap-2">
@@ -234,7 +239,9 @@ export default function BillingIndex({
                             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                 payments
                             </span>
-                            <span>{resumingOrder === row.orderCode ? 'Membuka...' : 'Bayar'}</span>
+                            <span>
+                                {resumingOrder === row.orderCode ? t('billing.openingBtn') : t('billing.payBtn')}
+                            </span>
                         </button>
                     )}
 
@@ -248,7 +255,11 @@ export default function BillingIndex({
                             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                 sync
                             </span>
-                            <span>{syncingOrder === row.orderCode ? 'Cek...' : 'Cek Status'}</span>
+                            <span>
+                                {syncingOrder === row.orderCode
+                                    ? t('billing.checkingBtn')
+                                    : t('billing.checkStatusBtn')}
+                            </span>
                         </button>
                     )}
 
@@ -257,7 +268,7 @@ export default function BillingIndex({
                         onClick={() => setSelectedSub(row)}
                         className="min-h-[34px] rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/16 text-[#1F3D2B] hover:bg-[#E8DCC4]/60 px-3 font-label text-[12px] font-semibold transition-colors"
                     >
-                        Detail
+                        {t('adminUi.colDetail')}
                     </button>
                 </div>
             ),
@@ -274,12 +285,12 @@ export default function BillingIndex({
                 : 'Free';
 
     return (
-        <AppShell activeNav="billing" breadcrumb="Paket & Tagihan" showNotifications>
+        <AppShell activeNav="billing" breadcrumb={t('billing.breadcrumb')} showNotifications>
             <PageHeader
                 icon="workspace_premium"
-                title="Paket"
-                accent="& Tagihan SaaS"
-                subtitle="Kelola kapasitas toko, akses fitur PMK 37/2025, dan pembayaran Midtrans."
+                title={t('billing.title')}
+                accent={t('billing.accent')}
+                subtitle={t('billing.subtitle')}
                 badge={<PlanTierBadge tier={currentPlan} />}
             />
 
@@ -294,7 +305,7 @@ export default function BillingIndex({
                         onClick={() => setNotice(null)}
                         className="font-label text-[12px] font-semibold text-[#4A551F] underline underline-offset-2 shrink-0"
                     >
-                        Tutup
+                        {t('common.close')}
                     </button>
                 </div>
             )}
@@ -310,7 +321,7 @@ export default function BillingIndex({
                         onClick={() => setError(null)}
                         className="font-label text-[12px] font-semibold text-[#7A1F1A] underline underline-offset-2 shrink-0"
                     >
-                        Tutup
+                        {t('common.close')}
                     </button>
                 </div>
             )}
@@ -325,11 +336,9 @@ export default function BillingIndex({
                         </div>
                         <div className="min-w-0">
                             <p className="font-title text-[15px] font-semibold text-[#FAF8F3]">
-                                Selesaikan Aktivasi Paket {intendedPlan === 'pro' ? 'Pro' : 'Plus'}
+                                {t('billing.finishPlanTitle', { plan: intendedPlan === 'pro' ? 'Pro' : 'Plus' })}
                             </p>
-                            <p className="font-body text-[13px] text-[#E8DCC4]">
-                                Akun toko siap digunakan. Lanjutkan pembayaran aman melalui Midtrans Snap.
-                            </p>
+                            <p className="font-body text-[13px] text-[#E8DCC4]">{t('billing.finishPlanSub')}</p>
                         </div>
                     </div>
                     <button
@@ -343,8 +352,8 @@ export default function BillingIndex({
                         </span>
                         <span>
                             {quickCheckoutBusy
-                                ? 'Membuka Midtrans...'
-                                : `Bayar Paket ${intendedPlan === 'pro' ? 'Pro' : 'Plus'}`}
+                                ? t('billing.openingMidtrans')
+                                : t('billing.payPlanBtn', { plan: intendedPlan === 'pro' ? 'Pro' : 'Plus' })}
                         </span>
                     </button>
                 </div>
@@ -358,7 +367,7 @@ export default function BillingIndex({
                     <span className="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">
                         info
                     </span>
-                    <span>Paket workspace ini dikelola oleh Owner UMKM dan otomatis berlaku untuk akun staf Anda.</span>
+                    <span>{t('billing.staffNotice')}</span>
                 </div>
             )}
 
@@ -367,35 +376,35 @@ export default function BillingIndex({
                 <StatCard
                     tone="hero"
                     icon="workspace_premium"
-                    label="Paket Workspace"
+                    label={t('billing.kpiPlan')}
                     value={planTitle}
-                    hint={activeUntil ? `Aktif hingga ${activeUntil}` : 'Berlaku untuk seluruh tim toko'}
+                    hint={activeUntil ? t('billing.activeUntil', { date: activeUntil }) : t('billing.appliesToTeam')}
                 />
                 <StatCard
                     icon="event_available"
-                    label="Masa Aktif"
-                    value={activeUntil ?? 'Tanpa Batas'}
-                    hint={
-                        currentPlan === 'free'
-                            ? 'Paket dasar tanpa tagihan bulanan'
-                            : 'Aktivasi instan setelah pembayaran lunas'
-                    }
+                    label={t('billing.kpiValidity')}
+                    value={activeUntil ?? t('billing.unlimited')}
+                    hint={currentPlan === 'free' ? t('billing.freeHint') : t('billing.paidHint')}
                 />
                 <StatCard
                     icon="payments"
-                    label="Gateway Midtrans"
+                    label={t('billing.kpiGateway')}
                     value={
-                        midtrans.configured ? (midtrans.isProduction ? 'Live Aktif' : 'Sandbox Aktif') : 'Belum Aktif'
+                        midtrans.configured
+                            ? midtrans.isProduction
+                                ? t('billing.liveActive')
+                                : t('billing.sandboxActive')
+                            : t('billing.notActive')
                     }
                     badge={
                         <StatusBadge
                             tone={midtrans.configured ? 'ok' : 'warn'}
                             icon={midtrans.configured ? 'verified' : 'warning'}
                         >
-                            {midtrans.configured ? 'Snap JS Siap' : 'Konfigurasi'}
+                            {midtrans.configured ? t('billing.snapReady') : t('billing.configureBadge')}
                         </StatusBadge>
                     }
-                    hint="QRIS, Virtual Account, e-Wallet, Kartu"
+                    hint={t('billing.gatewayMethods')}
                 />
             </div>
 
@@ -403,10 +412,10 @@ export default function BillingIndex({
             <section className="rounded-[24px] bg-white border border-[#1F3D2B]/12 p-5 sm:p-6 flex flex-col gap-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2 className="font-title text-[18px] font-semibold text-[#1F3D2B]">Pilih Paket Langganan</h2>
-                        <p className="font-body text-[13px] text-[#355240]">
-                            Upgrade berlaku otomatis untuk Owner dan seluruh staf dalam workspace yang sama.
-                        </p>
+                        <h2 className="font-title text-[18px] font-semibold text-[#1F3D2B]">
+                            {t('billing.choosePlanTitle')}
+                        </h2>
+                        <p className="font-body text-[13px] text-[#355240]">{t('billing.choosePlanSub')}</p>
                     </div>
                 </div>
 
@@ -429,35 +438,32 @@ export default function BillingIndex({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h2 className="font-title text-[18px] font-semibold text-[#1F3D2B]">
-                            Riwayat Pembayaran Midtrans
+                            {t('billing.historyTitle')}
                         </h2>
-                        <p className="font-body text-[13px] text-[#355240]">
-                            Klik Bayar untuk melanjutkan transaksi tertunda atau Cek Status untuk menyinkronkan ke
-                            Midtrans.
-                        </p>
+                        <p className="font-body text-[13px] text-[#355240]">{t('billing.historySub')}</p>
                     </div>
                     <StatusBadge tone="neutral" icon="receipt_long">
-                        {subscriptions.length} transaksi
+                        {t('billing.txCount', { count: subscriptions.length })}
                     </StatusBadge>
                 </div>
 
                 <DataTable
-                    caption="Riwayat pembayaran langganan Midtrans"
+                    caption={t('billing.historyCaption')}
                     columns={columns}
                     rows={subscriptions}
                     rowKey={(row) => row.id}
                     pageSize={6}
-                    itemLabel="transaksi"
+                    itemLabel={t('billing.txItemLabel')}
                     emptyIcon="receipt_long"
-                    emptyTitle="Belum ada transaksi Midtrans"
-                    emptyDescription="Pilih paket Plus atau Pro di atas untuk memulai pembayaran aman melalui Midtrans Snap."
+                    emptyTitle={t('billing.historyEmptyTitle')}
+                    emptyDescription={t('billing.historyEmptyDesc')}
                 />
             </section>
 
             <Modal
                 open={selectedSub !== null}
                 onClose={() => setSelectedSub(null)}
-                title="Detail Tagihan Midtrans"
+                title={t('billing.invoiceDetailTitle')}
                 subtitle={selectedSub?.orderCode}
                 icon="receipt_long"
                 size="sm"
@@ -467,40 +473,44 @@ export default function BillingIndex({
                         onClick={() => setSelectedSub(null)}
                         className="min-h-[40px] rounded-full bg-[#1F3D2B] text-[#FAF8F3] hover:bg-[#13261B] px-5 font-label text-[13px] font-semibold transition-colors"
                     >
-                        Tutup
+                        {t('common.close')}
                     </button>
                 }
             >
                 {selectedSub && (
                     <dl className="grid grid-cols-1 gap-3 font-body text-[13.5px]">
                         <div className="flex items-center justify-between gap-3 border-b border-[#1F3D2B]/10 pb-2.5">
-                            <dt className="text-[#355240]">No. Order</dt>
+                            <dt className="text-[#355240]">{t('billing.colOrderNo')}</dt>
                             <dd className="font-mono font-semibold text-[#1F3D2B]">{selectedSub.orderCode}</dd>
                         </div>
                         <div className="flex items-center justify-between gap-3 border-b border-[#1F3D2B]/10 pb-2.5">
-                            <dt className="text-[#355240]">Paket</dt>
+                            <dt className="text-[#355240]">{t('billing.colPlan')}</dt>
                             <dd className="flex items-center gap-2">
                                 <PlanTierBadge tier={selectedSub.planTier} />
                                 <span className="text-[#1F3D2B]">
-                                    {selectedSub.billingCycle === 'yearly' ? 'Tahunan (365 hari)' : 'Bulanan (30 hari)'}
+                                    {selectedSub.billingCycle === 'yearly'
+                                        ? t('billing.cycleYearlyDays')
+                                        : t('billing.cycleMonthlyDays')}
                                 </span>
                             </dd>
                         </div>
                         <div className="flex items-center justify-between gap-3 border-b border-[#1F3D2B]/10 pb-2.5">
-                            <dt className="text-[#355240]">Nominal</dt>
+                            <dt className="text-[#355240]">{t('billing.colAmount')}</dt>
                             <dd className="font-mono font-bold text-[#1F3D2B] tabular-nums">
                                 {selectedSub.grossAmountFormatted}
                             </dd>
                         </div>
                         <div className="flex items-center justify-between gap-3 border-b border-[#1F3D2B]/10 pb-2.5">
-                            <dt className="text-[#355240]">Metode Pembayaran</dt>
-                            <dd className="font-medium text-[#1F3D2B]">{formatPaymentType(selectedSub.paymentType)}</dd>
+                            <dt className="text-[#355240]">{t('billing.paymentMethodLabel')}</dt>
+                            <dd className="font-medium text-[#1F3D2B]">
+                                {formatPaymentType(selectedSub.paymentType, t)}
+                            </dd>
                         </div>
                         <div className="flex items-center justify-between gap-3 border-b border-[#1F3D2B]/10 pb-2.5">
-                            <dt className="text-[#355240]">Status</dt>
+                            <dt className="text-[#355240]">{t('adminUi.colStatus')}</dt>
                             <dd>
                                 {(() => {
-                                    const badge = statusBadgeProps(selectedSub.status);
+                                    const badge = statusBadgeProps(selectedSub.status, t);
                                     return (
                                         <StatusBadge tone={badge.tone} icon={badge.icon}>
                                             {badge.label}
@@ -510,15 +520,15 @@ export default function BillingIndex({
                             </dd>
                         </div>
                         <div className="flex items-center justify-between gap-3 border-b border-[#1F3D2B]/10 pb-2.5">
-                            <dt className="text-[#355240]">Dibuat</dt>
+                            <dt className="text-[#355240]">{t('billing.createdAtLabel')}</dt>
                             <dd className="font-mono text-[12.5px] text-[#1F3D2B]">{selectedSub.createdAt ?? '-'}</dd>
                         </div>
                         <div className="flex items-center justify-between gap-3 border-b border-[#1F3D2B]/10 pb-2.5">
-                            <dt className="text-[#355240]">Dibayar</dt>
+                            <dt className="text-[#355240]">{t('billing.paidAtLabel')}</dt>
                             <dd className="font-mono text-[12.5px] text-[#1F3D2B]">{selectedSub.paidAt ?? '-'}</dd>
                         </div>
                         <div className="flex items-center justify-between gap-3">
-                            <dt className="text-[#355240]">Berlaku Hingga</dt>
+                            <dt className="text-[#355240]">{t('billing.expiresAtLabel')}</dt>
                             <dd className="font-mono text-[12.5px] text-[#1F3D2B]">{selectedSub.expiresAt ?? '-'}</dd>
                         </div>
                     </dl>

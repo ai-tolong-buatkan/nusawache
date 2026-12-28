@@ -1,0 +1,232 @@
+import type { PricingContent } from '../pricingContent';
+
+export const PRICING_CONTENT_EN: PricingContent = {
+    section: {
+        cycleAria: 'Select billing cycle',
+        monthly: 'Monthly',
+        yearly: 'Yearly (Save 2 Months)',
+        midtransLive: 'Midtrans Snap Live',
+        midtransSandbox: 'Midtrans Snap Sandbox',
+        midtransUnconfigured: 'Midtrans Not Configured',
+        closeNotice: 'Close',
+        checkoutError: 'Failed to start Midtrans payment.',
+        selectedBadge: 'Selected',
+        activeBadge: 'Active',
+        forever: 'forever',
+        perYear: '/year',
+        perMonth: '/month',
+        monthlyEquiv: 'Equals {price}/mo',
+        registerFree: 'Sign Up for Free',
+        registerPlan: 'Sign Up & Activate {plan}',
+        currentPlanBtn: 'Current Active Plan',
+        manageSuperAdmin: 'Manage in Super Admin',
+        connectingMidtrans: 'Connecting to Midtrans...',
+        switchToFree: 'Switch to Free Plan',
+        activatePlan: 'Activate {plan} via Midtrans',
+        viewWorkspacePlans: 'View Workspace Plans',
+        managedByOwner: 'Managed by Owner',
+        paymentMethodsLabel: 'Midtrans Payment Methods',
+        paymentCardLabel: 'Credit / Debit Card 3DS',
+        plans: {
+            free: {
+                maxStoresLabel: '1 store · 1 owner account',
+                tagline: 'Basic settlement audit & SHA-256 photo evidence for new stores.',
+                features: [
+                    'CSV settlement import & SHA-256 Photo Evidence Vault',
+                    'Automated Store Check & Gate A (PDF Dispute Appeal)',
+                    'Per-SKU promo margin simulator & COD Region Map',
+                    'Permanent SHA-256 hashed audit trail',
+                ],
+            },
+            plus: {
+                maxStoresLabel: 'Up to 3 stores · +3 staff accounts',
+                tagline: 'SKU margin control, WhatsApp COD screening, and team collaboration.',
+                features: [
+                    'Everything in Free with unlimited Gate A appeals',
+                    'Gate B: Loss-making SKU price fixes & regional COD pause',
+                    'Pre-shipment COD screening + WhatsApp confirmation drafts',
+                    'External operating cost ledger + OCR receipt scanning',
+                    'Bundle promo simulator & team access (Warehouse, Finance, Accountant)',
+                ],
+            },
+            pro: {
+                maxStoresLabel: 'Multi-store · Full team & Accountant',
+                tagline: 'Full PPh 22 PMK 37/2025 compliance, Coretax DJP, & market price intelligence.',
+                features: [
+                    'Everything in Plus across all marketplace stores',
+                    'Gate C: PMK 37/2025 tax worksheet & Rp 500M quota lock',
+                    'Official Coretax DJP CSV export & e-Bupot PPh 22 reconciliation letter',
+                    'Competitor market price comparison (Google Shopping)',
+                    'Early <48h claim SLA alerts via Telegram, Email & Webhook',
+                ],
+            },
+        },
+    },
+    page: {
+        eyebrow: 'Nusawache SaaS Plans',
+        title: 'Transparent Plans for Every Store Size',
+        subtitle:
+            'Start free for basic payout audits, then upgrade to Plus or Pro when your store needs team margin controls and PPh 22 PMK 37/2025 compliance.',
+        assurances: [
+            {
+                title: 'Automatic Activation via Midtrans',
+                desc: 'As soon as your QRIS, Virtual Account, e-Wallet, or card payment clears, your plan capacity unlocks immediately with no manual wait.',
+            },
+            {
+                title: 'One Plan for the Whole Team',
+                desc: 'Upgrading the Owner account automatically covers Finance, Warehouse, and Tax Accountant roles inside the same workspace.',
+            },
+            {
+                title: 'Recorded in SHA-256 Audit Trail',
+                desc: 'Every transaction and plan change is logged permanently in Plans & Billing and the Audit Trail for bookkeeping.',
+            },
+        ],
+        matrixEyebrow: 'Feature Comparison',
+        matrixTitle: 'Free, Plus, and Pro Access Details',
+        matrixDesc:
+            'Every quota limit and approval gate below is enforced directly by Nusawache backend permission rules.',
+        matrixCaption: 'Comparison of store limits, staff seats, and features across Free, Plus, and Pro plans',
+        matrixFeatureCol: 'Feature & Limit',
+        matrixPerMonth: '/mo',
+        included: 'Included',
+        notIncluded: 'Not included',
+        groups: [
+            {
+                group: 'Store & Team Capacity',
+                rows: [
+                    {
+                        feature: 'Marketplace store quota',
+                        detail: 'Import settlements from Shopee, TikTok Shop, and Tokopedia',
+                        free: '1 store',
+                        plus: 'Up to 3 stores',
+                        pro: 'Unlimited',
+                    },
+                    {
+                        feature: 'Additional staff accounts',
+                        detail: 'Warehouse, Finance, and Accountant roles in one workspace',
+                        free: '0 (Owner only)',
+                        plus: 'Up to 3 accounts',
+                        pro: 'Unlimited',
+                    },
+                    {
+                        feature: 'CSV import & Photo Evidence Vault',
+                        detail: 'Upload payout CSVs, SKU COGS, and SHA-256 scale & label photos',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                ],
+            },
+            {
+                group: 'Audit & 3-Gate Authorization',
+                rows: [
+                    {
+                        feature: 'Automated Store Check & Gate A',
+                        detail: 'Flag payout discrepancies > Rp 500 and generate PDF claim appeals',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Basic margin simulator & COD Region Map',
+                        detail: 'Test per-SKU discounts and view COD return rates by province',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Gate B: Price fixes & COD pause',
+                        detail: 'Adjust loss-making SKU prices and pause COD in high-risk regions',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Pre-ship COD screening + WhatsApp draft',
+                        detail: 'Filter COD order risk before dispatch with confirmation message drafts',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'External expenses & OCR receipt scan',
+                        detail: 'Track off-marketplace costs, bundle promos, and Tesseract OCR',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                ],
+            },
+            {
+                group: 'PMK 37/2025 Tax, Market & Alerts',
+                rows: [
+                    {
+                        feature: 'SHA-256 Audit Trail',
+                        detail: 'History of every calculation step and human approval',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Gate C: PMK 37/2025 tax worksheet lock',
+                        detail: 'Lock combined Rp 500M revenue quota across stores (Owner only)',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'e-Bupot upload & Coretax DJP CSV export',
+                        detail: 'Reconcile PPh 22 withholding slips and draft statement letters',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Competitor market price comparison',
+                        detail: 'Check Google Shopping prices via SerpApi (24h cache)',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Early <48h claim SLA alerts',
+                        detail: 'Automated alerts via Telegram, Resend email, and webhook',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                ],
+            },
+        ],
+        faqEyebrow: 'Common Questions',
+        faqTitle: 'Plans & Billing FAQ',
+        faqDesc: 'Quick answers about billing, team quotas, and activation through Midtrans Snap.',
+        faqs: [
+            {
+                q: 'Does the Free plan require a credit card?',
+                a: 'No. The Free plan costs Rp 0 forever for 1 store without a credit card. You can also try the Judge Sandbox with 450 sample orders first.',
+            },
+            {
+                q: 'What is the benefit of the yearly billing cycle?',
+                a: 'Yearly billing charges for 10 months, saving 2 months. Plus is Rp 1,490,000/year (about Rp 124,167/mo) and Pro is Rp 3,490,000/year (about Rp 290,833/mo).',
+            },
+            {
+                q: 'How does activation work after paying via QRIS or Virtual Account?',
+                a: 'Payments run through the Midtrans Snap popup. Once verified, your plan status updates automatically or can be synced from Plans & Billing.',
+            },
+            {
+                q: 'Does each team member need a separate plan?',
+                a: 'No. An active subscription on the Store Owner account covers Warehouse, Finance, and Tax Accountant seats in the same workspace up to your plan quota.',
+            },
+            {
+                q: 'Can I switch plans as my store grows?',
+                a: 'Yes. You can upgrade from Free to Plus or Pro anytime in Plans & Billing, and every change is recorded in the SHA-256 Audit Trail.',
+            },
+        ],
+        ctaTitle: 'Want to test before picking a plan?',
+        ctaSubtitle: 'Try Automated Store Check and all 3 approval gates using 450 sample orders.',
+        ctaLabel: 'Try Sandbox',
+        ctaBusyLabel: 'Loading...',
+        secondaryCtaLabel: 'Ask Team',
+    },
+};

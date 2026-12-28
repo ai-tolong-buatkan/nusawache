@@ -78,9 +78,18 @@ const MARQUEE_ITEMS = [
     { icon: 'storefront', name: 'Shopee Seller' },
     { icon: 'shopping_bag', name: 'TikTok Shop' },
     { icon: 'local_mall', name: 'Tokopedia' },
+    { icon: 'local_shipping', name: 'Biteship' },
+    { icon: 'compare_arrows', name: 'RajaOngkir' },
+    { icon: 'map', name: 'BinderByte' },
     { icon: 'account_balance', name: 'PMK 37/2025' },
     { icon: 'description', name: 'Coretax DJP' },
+    { icon: 'payments', name: 'Midtrans Snap' },
+    { icon: 'mail', name: 'Resend' },
+    { icon: 'send', name: 'Telegram Bot' },
+    { icon: 'verified_user', name: 'Google OAuth' },
     { icon: 'neurology', name: 'Google Gemini' },
+    { icon: 'travel_explore', name: 'SerpApi' },
+    { icon: 'document_scanner', name: 'Tesseract OCR' },
     { icon: 'lock', name: 'SHA-256 Audit' },
     { icon: 'memory', name: 'Laravel Rust' },
 ] as const;
@@ -387,10 +396,7 @@ export default function Landing({
     }, [carouselSlides.length, i18n.language]);
 
     const maxSlideIndex = Math.max(1, carouselSlides.length - 1);
-    const carouselOffset = Math.min(
-        maxCarouselOffset,
-        Math.round((activeSlide / maxSlideIndex) * maxCarouselOffset),
-    );
+    const carouselOffset = Math.min(maxCarouselOffset, Math.round((activeSlide / maxSlideIndex) * maxCarouselOffset));
     const carouselTranslateX = isRtl ? carouselOffset : -carouselOffset;
     const GATE_KEYS: readonly GateTabKey[] = ['GATE_A', 'GATE_B', 'GATE_C'];
     const [activeGateTab, setActiveGateTab] = useState<GateTabKey>('GATE_A');
@@ -991,7 +997,7 @@ export default function Landing({
                                         <source srcSet="/images/credix/umkm-packing.webp" type="image/webp" />
                                         <img
                                             src="/images/credix/umkm-packing.jpg"
-                                            alt="Staf gudang UMKM mendokumentasikan paket dan foto timbangan SHA-256 untuk bukti klaim di Nusawache.web.id"
+                                            alt={t('landing.altPackingProof')}
                                             loading="lazy"
                                             width={1280}
                                             height={853}
@@ -1024,7 +1030,7 @@ export default function Landing({
                                         <source srcSet="/images/credix/umkm-ledger.webp" type="image/webp" />
                                         <img
                                             src="/images/credix/umkm-ledger.jpg"
-                                            alt="Pemilik usaha memeriksa kertas kerja rekonsiliasi pajak PPh 22 PMK 37/2025 dan Coretax di Nusawache.web.id"
+                                            alt={t('landing.altTaxWorksheet')}
                                             loading="lazy"
                                             width={1280}
                                             height={854}
@@ -1078,7 +1084,7 @@ export default function Landing({
                                         <source srcSet="/images/credix/courier-van-cod.webp" type="image/webp" />
                                         <img
                                             src="/images/credix/courier-van-cod.jpg"
-                                            alt="Pemeriksaan resi kurir dan ongkir retur COD ganda lintas wilayah di Nusawache.web.id"
+                                            alt={t('landing.altCodCheck')}
                                             loading="lazy"
                                             width={1280}
                                             height={853}
@@ -1111,7 +1117,7 @@ export default function Landing({
                                         <source srcSet="/images/credix/online-payment-laptop.webp" type="image/webp" />
                                         <img
                                             src="/images/credix/online-payment-laptop.jpg"
-                                            alt="Audit pencairan bersih terhadap HPP, voucher toko, dan komisi afiliasi marketplace di Nusawache.web.id"
+                                            alt={t('landing.altMarginAudit')}
                                             loading="lazy"
                                             width={1280}
                                             height={853}
@@ -1188,15 +1194,21 @@ export default function Landing({
                                         : isLast
                                           ? 'origin-right rtl:origin-left'
                                           : 'origin-center';
+                                    // Offset margin matches the +36px width growth of scale-[1.12] on a 300px card so every visual gap stays 30px.
+                                    const activeSpaceClass = isFirst
+                                        ? 'lg:me-[36px]'
+                                        : isLast
+                                          ? 'lg:ms-[36px]'
+                                          : 'lg:mx-[18px]';
 
                                     return (
                                         <article
                                             key={slide.code}
                                             onClick={() => setActiveSlide(index)}
-                                            className={`relative w-[300px] shrink-0 min-h-[440px] sm:min-h-[470px] rounded-[32px] p-[32px] flex flex-col justify-between overflow-hidden [backface-visibility:hidden] transition-transform duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${originClass} ${bgClass} ${
+                                            className={`relative w-[300px] shrink-0 min-h-[440px] sm:min-h-[470px] rounded-[32px] p-[32px] flex flex-col justify-between overflow-hidden [backface-visibility:hidden] transition-[transform,margin,opacity] duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${originClass} ${bgClass} ${
                                                 isActive
-                                                    ? 'lg:scale-[1.12] lg:-translate-y-4 z-10 credix-shadow'
-                                                    : 'opacity-92'
+                                                    ? `lg:scale-[1.12] lg:-translate-y-4 ${activeSpaceClass} z-10 credix-shadow opacity-100`
+                                                    : 'opacity-92 hover:opacity-100'
                                             }`}
                                         >
                                             <picture>
@@ -1614,9 +1626,13 @@ export default function Landing({
                                             </span>
                                         </div>
 
-                                        <div className="kc-wf-chip flex flex-col items-center gap-1.5" style={{ animationDelay: '110ms' }}>
+                                        <div
+                                            className="kc-wf-chip flex flex-col items-center gap-1.5"
+                                            style={{ animationDelay: '110ms' }}
+                                        >
                                             <span className="font-mono text-[11.5px] font-bold tracking-[0.08em] uppercase text-[#4A551F]">
-                                                {String(activeWorkflowIndex + 1).padStart(2, '0')} / 04 · {workflowData.label}
+                                                {String(activeWorkflowIndex + 1).padStart(2, '0')} / 04 ·{' '}
+                                                {workflowData.label}
                                             </span>
                                             <h3 className="font-display text-[22px] sm:text-[26px] font-semibold leading-[1.25] tracking-[-0.015em] text-[#1F3D2B]">
                                                 {workflowData.title}
@@ -1741,14 +1757,13 @@ export default function Landing({
                         <div className="credix-container flex flex-col gap-[36px]">
                             <div className="flex flex-col items-center text-center gap-[9px]">
                                 <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                    Paket SaaS
+                                    {t('landing.pricingEyebrow')}
                                 </span>
                                 <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
-                                    Pilih Kapasitas Sesuai Pertumbuhan Toko
+                                    {t('landing.pricingTitle')}
                                 </h2>
                                 <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[580px]">
-                                    Daftar paket Free tanpa biaya, atau aktifkan Plus dan Pro secara instan melalui
-                                    Midtrans Snap.
+                                    {t('landing.pricingDesc')}
                                 </p>
                             </div>
 

@@ -1,8 +1,17 @@
 use std::collections::HashMap;
+use std::io::Cursor;
 
+use calamine::{Data, Reader, Xlsx};
 use serde::Serialize;
 
 use crate::models::{TaxBupotRow, User};
+
+const MAX_XLSX_ENTRIES: usize = 256;
+const MAX_XLSX_ENTRY_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_XLSX_TOTAL_BYTES: u64 = 48 * 1024 * 1024;
+const MAX_XLSX_RATIO: u64 = 100;
+const MAX_XLSX_ROWS: usize = 50_000;
+const MAX_XLSX_COLS: usize = 256;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SchemaMappingItem {
@@ -782,4 +791,397 @@ fn parse_rfc4180(input: &str, delimiter: char) -> Vec<Vec<String>> {
     }
 
     records
+}
+
+fn rfc4180_quote(value: &str) -> String {
+    if value.contains([',', '"', '\r', '\n']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+fn read_u16_le(bytes: &[u8], offset: usize) -> Option<u16> {
+    let slice = bytes.get(offset..offset + 2)?;
+    Some(u16::from_le_bytes([slice[0], slice[1]]))
+}
+
+fn read_u32_le(bytes: &[u8], offset: usize) -> Option<u32> {
+    let slice = bytes.get(offset..offset + 4)?;
+    Some(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+}
+
+/// Pre-validates a ZIP/XLSX central directory before calamine decompresses XML to block zip bombs and macros.
+fn validate_xlsx_container(bytes: &[u8]) -> Result<(), String> {
+    if bytes.len() < 22 || !bytes.starts_with(b"PK\x03\x04") {
+        return Err("File .xlsx tidak valid atau bukan arsip Excel (.xlsx).".into());
+    }
+
+    let search_start = bytes.len().saturating_sub(65_557);
+    let eocd_pos = (search_start..=bytes.len() - 22)
+        .rev()
+        .find(|&i| &bytes[i..i + 4] == b"PK\x05\x06")
+        .ok_or_else(|| "Struktur arsip .xlsx tidak lengkap.".to_string())?;
+
+    let entry_count = read_u16_le(bytes, eocd_pos + 10).unwrap_or(0) as usize;
+    let cd_size = read_u32_le(bytes, eocd_pos + 12).unwrap_or(0) as usize;
+    let cd_offset = read_u32_le(bytes, eocd_pos + 16).unwrap_or(0) as usize;
+
+    if entry_count == 0 || entry_count > MAX_XLSX_ENTRIES {
+        return Err("Arsip .xlsx tidak valid atau melebihi batas jumlah entri internal.".into());
+    }
+    let cd_end = cd_offset
+        .checked_add(cd_size)
+        .filter(|&end| end <= eocd_pos && cd_offset <= bytes.len())
+        .ok_or_else(|| "Direktori arsip .xlsx tidak valid.".to_string())?;
+
+    let mut pos = cd_offset;
+    let mut total_uncompressed: u64 = 0;
+
+    for _ in 0..entry_count {
+        if pos + 46 > cd_end || &bytes[pos..pos + 4] != b"PK\x01\x02" {
+            return Err("Header entri .xlsx tidak valid.".into());
+        }
+        let flags = read_u16_le(bytes, pos + 8).unwrap_or(0);
+        if (flags & 1) != 0 {
+            return Err("File .xlsx terenkripsi tidak didukung. Buka kunci password terlebih dahulu.".into());
+        }
+        let compressed = u64::from(read_u32_le(bytes, pos + 20).unwrap_or(0));
+        let uncompressed = u64::from(read_u32_le(bytes, pos + 24).unwrap_or(0));
+        let name_len = read_u16_le(bytes, pos + 28).unwrap_or(0) as usize;
+        let extra_len = read_u16_le(bytes, pos + 30).unwrap_or(0) as usize;
+        let comment_len = read_u16_le(bytes, pos + 32).unwrap_or(0) as usize;
+
+        let name_end = pos + 46 + name_len;
+        let next_pos = name_end + extra_len + comment_len;
+        if next_pos > cd_end {
+            return Err("Metadata entri .xlsx terpotong atau korup.".into());
+        }
+        let name = String::from_utf8_lossy(&bytes[pos + 46..name_end]).to_ascii_lowercase();
+        if name.ends_with("vbaproject.bin") {
+            return Err("File Excel bermakro tidak diizinkan. Simpan sebagai .xlsx tanpa makro.".into());
+        }
+        if uncompressed > MAX_XLSX_ENTRY_BYTES {
+            return Err("Ukuran data internal .xlsx melebihi batas aman.".into());
+        }
+        if uncompressed > 65_536
+            && (compressed == 0 || uncompressed > compressed.saturating_mul(MAX_XLSX_RATIO))
+        {
+            return Err("Rasio kompresi .xlsx mencurigakan dan ditolak demi keamanan.".into());
+        }
+        total_uncompressed = total_uncompressed
+            .checked_add(uncompressed)
+            .filter(|&sum| sum <= MAX_XLSX_TOTAL_BYTES)
+            .ok_or_else(|| "Total ukuran hasil ekstrak .xlsx melebihi batas aman.".to_string())?;
+        pos = next_pos;
+    }
+
+    Ok(())
+}
+
+fn format_xlsx_cell(cell: &Data) -> String {
+    match cell {
+        Data::Empty => String::new(),
+        Data::String(s) => s.trim().to_string(),
+        Data::Float(v) => {
+            if v.is_finite() && v.fract() == 0.0 && v.abs() < 1e15 {
+                format!("{:.0}", v)
+            } else {
+                v.to_string()
+            }
+        }
+        Data::Int(v) => v.to_string(),
+        Data::Bool(b) => if *b { "true" } else { "false" }.to_string(),
+        Data::DateTime(dt) => dt.to_string(),
+        Data::DateTimeIso(s) | Data::DurationIso(s) => s.clone(),
+        Data::Error(_) => String::new(),
+    }
+}
+
+/// Converts the first worksheet of a validated .xlsx workbook into RFC-4180 CSV text.
+pub fn xlsx_bytes_to_csv(bytes: &[u8]) -> Result<String, String> {
+    validate_xlsx_container(bytes)?;
+
+    let mut workbook: Xlsx<_> =
+        Xlsx::new(Cursor::new(bytes)).map_err(|_| "Gagal membuka file Excel .xlsx. Pastikan formatnya valid.".to_string())?;
+    let first_sheet = workbook
+        .sheet_names()
+        .first()
+        .cloned()
+        .ok_or_else(|| "File .xlsx tidak memiliki lembar kerja (sheet).".to_string())?;
+    let range = workbook
+        .worksheet_range(&first_sheet)
+        .map_err(|_| "Gagal membaca isi sheet pertama dari file .xlsx.".to_string())?;
+
+    if range.height() > MAX_XLSX_ROWS || range.width() > MAX_XLSX_COLS {
+        return Err(format!(
+            "Jumlah baris atau kolom .xlsx melebihi batas ({MAX_XLSX_ROWS} baris / {MAX_XLSX_COLS} kolom)."
+        ));
+    }
+
+    let mut out = String::new();
+    for row in range.rows() {
+        let mut line = Vec::with_capacity(row.len());
+        let mut has_value = false;
+        for cell in row {
+            let formatted = format_xlsx_cell(cell);
+            if !formatted.is_empty() {
+                has_value = true;
+            }
+            line.push(rfc4180_quote(&formatted));
+        }
+        if has_value {
+            out.push_str(&line.join(","));
+            out.push_str("\r\n");
+        }
+    }
+
+    if out.is_empty() {
+        return Err("Sheet pertama pada file .xlsx kosong.".into());
+    }
+
+    Ok(out)
+}
+
+#[cfg(test)]
+mod xlsx_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_non_zip_payload_disguised_as_xlsx() {
+        let err = xlsx_bytes_to_csv(b"<html>not excel</html>").unwrap_err();
+        assert!(err.contains("tidak valid"));
+    }
+
+    #[test]
+    fn rejects_fake_zip_without_central_directory() {
+        let mut fake = b"PK\x03\x04".to_vec();
+        fake.extend_from_slice(&[0u8; 40]);
+        assert!(xlsx_bytes_to_csv(&fake).is_err());
+    }
+
+    #[test]
+    fn formats_whole_floats_without_decimal_suffix() {
+        assert_eq!(format_xlsx_cell(&Data::Float(258000.0)), "258000");
+        assert_eq!(format_xlsx_cell(&Data::Float(-5000.0)), "-5000");
+        assert_eq!(format_xlsx_cell(&Data::Float(12.5)), "12.5");
+        assert_eq!(rfc4180_quote("Batik, M"), "\"Batik, M\"");
+        assert_eq!(rfc4180_quote("-5000"), "-5000");
+    }
+
+    #[test]
+    fn rejects_zip_bomb_declared_uncompressed_ratio() {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"PK\x03\x04");
+        buf.extend_from_slice(&[0u8; 26]);
+        let cd_offset = buf.len() as u32;
+        let name = b"xl/worksheets/sheet1.xml";
+        buf.extend_from_slice(b"PK\x01\x02");
+        buf.extend_from_slice(&0u16.to_le_bytes()); // version made by
+        buf.extend_from_slice(&0u16.to_le_bytes()); // version needed
+        buf.extend_from_slice(&0u16.to_le_bytes()); // flags
+        buf.extend_from_slice(&8u16.to_le_bytes()); // method deflate
+        buf.extend_from_slice(&0u32.to_le_bytes()); // mod time/date
+        buf.extend_from_slice(&0u32.to_le_bytes()); // crc
+        buf.extend_from_slice(&2048u32.to_le_bytes()); // compressed 2 KB
+        buf.extend_from_slice(&(10u32 * 1024 * 1024).to_le_bytes()); // uncompressed 10 MB (>100x)
+        buf.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes()); // extra
+        buf.extend_from_slice(&0u16.to_le_bytes()); // comment
+        buf.extend_from_slice(&0u16.to_le_bytes()); // disk
+        buf.extend_from_slice(&0u16.to_le_bytes()); // int attr
+        buf.extend_from_slice(&0u32.to_le_bytes()); // ext attr
+        buf.extend_from_slice(&0u32.to_le_bytes()); // rel offset
+        buf.extend_from_slice(name);
+        let cd_size = (buf.len() as u32) - cd_offset;
+        buf.extend_from_slice(b"PK\x05\x06");
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&cd_size.to_le_bytes());
+        buf.extend_from_slice(&cd_offset.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+
+        let err = validate_xlsx_container(&buf).unwrap_err();
+        assert!(err.contains("kompresi"));
+    }
+
+    #[test]
+    fn rejects_macro_vba_project_entry() {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"PK\x03\x04");
+        buf.extend_from_slice(&[0u8; 26]);
+        let cd_offset = buf.len() as u32;
+        let name = b"xl/vbaProject.bin";
+        buf.extend_from_slice(b"PK\x01\x02");
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes());
+        buf.extend_from_slice(&128u32.to_le_bytes());
+        buf.extend_from_slice(&128u32.to_le_bytes());
+        buf.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes());
+        buf.extend_from_slice(name);
+        let cd_size = (buf.len() as u32) - cd_offset;
+        buf.extend_from_slice(b"PK\x05\x06");
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&cd_size.to_le_bytes());
+        buf.extend_from_slice(&cd_offset.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+
+        let err = validate_xlsx_container(&buf).unwrap_err();
+        assert!(err.contains("makro"));
+    }
+
+    #[test]
+    fn rejects_zero_compressed_oversized_entry() {
+        let mut buf = Vec::new();
+        buf.extend_from_slice(b"PK\x03\x04");
+        buf.extend_from_slice(&[0u8; 26]);
+        let cd_offset = buf.len() as u32;
+        let name = b"xl/worksheets/sheet1.xml";
+        buf.extend_from_slice(b"PK\x01\x02");
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&8u16.to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes()); // compressed 0
+        buf.extend_from_slice(&(128u32 * 1024).to_le_bytes()); // uncompressed 128 KB
+        buf.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes());
+        buf.extend_from_slice(&0u32.to_le_bytes());
+        buf.extend_from_slice(name);
+        let cd_size = (buf.len() as u32) - cd_offset;
+        buf.extend_from_slice(b"PK\x05\x06");
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&1u16.to_le_bytes());
+        buf.extend_from_slice(&cd_size.to_le_bytes());
+        buf.extend_from_slice(&cd_offset.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+
+        let err = validate_xlsx_container(&buf).unwrap_err();
+        assert!(err.contains("kompresi"));
+    }
+
+    fn crc32(data: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &byte in data {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                let mask = (crc & 1).wrapping_neg();
+                crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
+            }
+        }
+        !crc
+    }
+
+    fn build_minimal_xlsx(sheet_xml: &str) -> Vec<u8> {
+        let content_types = r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>"#;
+        let root_rels = r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#;
+        let workbook = r#"<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#;
+        let wb_rels = r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#;
+
+        let files: [(&str, &[u8]); 5] = [
+            ("[Content_Types].xml", content_types.as_bytes()),
+            ("_rels/.rels", root_rels.as_bytes()),
+            ("xl/workbook.xml", workbook.as_bytes()),
+            ("xl/_rels/workbook.xml.rels", wb_rels.as_bytes()),
+            ("xl/worksheets/sheet1.xml", sheet_xml.as_bytes()),
+        ];
+
+        let mut zip = Vec::new();
+        let mut cd = Vec::new();
+        for (name, data) in files {
+            let local_offset = zip.len() as u32;
+            let name_bytes = name.as_bytes();
+            let size = data.len() as u32;
+            let checksum = crc32(data);
+
+            zip.extend_from_slice(b"PK\x03\x04");
+            zip.extend_from_slice(&20u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes()); // stored
+            zip.extend_from_slice(&0u32.to_le_bytes());
+            zip.extend_from_slice(&checksum.to_le_bytes());
+            zip.extend_from_slice(&size.to_le_bytes());
+            zip.extend_from_slice(&size.to_le_bytes());
+            zip.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+            zip.extend_from_slice(&0u16.to_le_bytes());
+            zip.extend_from_slice(name_bytes);
+            zip.extend_from_slice(data);
+
+            cd.extend_from_slice(b"PK\x01\x02");
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&checksum.to_le_bytes());
+            cd.extend_from_slice(&size.to_le_bytes());
+            cd.extend_from_slice(&size.to_le_bytes());
+            cd.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&local_offset.to_le_bytes());
+            cd.extend_from_slice(name_bytes);
+        }
+
+        let cd_offset = zip.len() as u32;
+        let cd_size = cd.len() as u32;
+        zip.extend_from_slice(&cd);
+        zip.extend_from_slice(b"PK\x05\x06");
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip.extend_from_slice(&(files.len() as u16).to_le_bytes());
+        zip.extend_from_slice(&(files.len() as u16).to_le_bytes());
+        zip.extend_from_slice(&cd_size.to_le_bytes());
+        zip.extend_from_slice(&cd_offset.to_le_bytes());
+        zip.extend_from_slice(&0u16.to_le_bytes());
+        zip
+    }
+
+    #[test]
+    fn parses_real_minimal_xlsx_for_settlement_and_bupot() {
+        let settlement_sheet = r#"<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>order_sn</t></is></c><c r="B1" t="inlineStr"><is><t>sku_code</t></is></c><c r="C1" t="inlineStr"><is><t>gross_amount_idr</t></is></c><c r="D1" t="inlineStr"><is><t>actual_payout_idr</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>SHP-XLSX-01</t></is></c><c r="B2" t="inlineStr"><is><t>Batik, M</t></is></c><c r="C2"><v>258000.0</v></c><c r="D2"><v>-5000.0</v></c></row></sheetData></worksheet>"#;
+        let xlsx = build_minimal_xlsx(settlement_sheet);
+        let csv = xlsx_bytes_to_csv(&xlsx).expect("valid xlsx should convert to csv");
+        let parsed = parse_settlement_csv(&csv, Some("shopee"));
+        assert_eq!(parsed.rows.len(), 1);
+        assert_eq!(parsed.rows[0].order_code, "SHP-XLSX-01");
+        assert_eq!(parsed.rows[0].sku_code, "Batik, M");
+        assert_eq!(parsed.rows[0].gross_amount_idr, 258000);
+        assert_eq!(parsed.rows[0].actual_payout_idr, -5000);
+
+        let bupot_sheet = r#"<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>no_bukti_potong</t></is></c><c r="B1" t="inlineStr"><is><t>no_order</t></is></c><c r="C1" t="inlineStr"><is><t>dpp_dilaporkan_platform</t></is></c><c r="D1" t="inlineStr"><is><t>pph22_dipotong</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>BP22-XLSX-1</t></is></c><c r="B2" t="inlineStr"><is><t>SHP-XLSX-01</t></is></c><c r="C2"><v>258000</v></c><c r="D2"><v>1290</v></c></row></sheetData></worksheet>"#;
+        let bupot_xlsx = build_minimal_xlsx(bupot_sheet);
+        let bupot_csv = xlsx_bytes_to_csv(&bupot_xlsx).expect("valid bupot xlsx should convert");
+        let bupot_parsed = parse_bupot_csv(&bupot_csv, Some("shopee"));
+        assert_eq!(bupot_parsed.rows.len(), 1);
+        assert_eq!(bupot_parsed.rows[0].bupot_number, "BP22-XLSX-1");
+        assert_eq!(bupot_parsed.rows[0].reported_dpp_idr, 258000);
+        assert_eq!(bupot_parsed.rows[0].pph22_reported_idr, 1290);
+    }
 }

@@ -535,7 +535,7 @@ pub async fn register(auth: Auth<User>, input: ValidRequest<RegisterInput>) -> l
 
     auth.login(&user).await?;
     crate::http::middleware::mark_session_activity(&request);
-    let toast = if delivery == "resend:sent" {
+    let toast = if crate::services::email::is_sent(&delivery) {
         format!(
             "Akun toko aktif. Cek {} untuk memverifikasi alamat email Anda.",
             user.email

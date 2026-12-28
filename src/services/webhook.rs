@@ -6,6 +6,15 @@ use crate::config::services::NusawacheIntegrations;
 use crate::services::sanitize;
 
 pub async fn dispatch_notification(title: &str, message: &str) -> String {
+    dispatch_internal(title, message, true).await
+}
+
+/// Sends notifications to Telegram and configured HTTPS webhooks without sending the plain-text alert email.
+pub async fn dispatch_external_channels(title: &str, message: &str) -> String {
+    dispatch_internal(title, message, false).await
+}
+
+async fn dispatch_internal(title: &str, message: &str, include_resend: bool) -> String {
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
     let mut statuses: Vec<String> = Vec::new();
@@ -53,29 +62,11 @@ pub async fn dispatch_notification(title: &str, message: &str) -> String {
         }
     }
 
-    if cfg.has_resend() {
-        let api_key = cfg.resend_api_key.as_deref().unwrap_or_default().trim();
+    if include_resend && cfg.has_resend() {
         let to_email = cfg.alert_email.as_deref().unwrap_or_default().trim();
-        let from_email = cfg
-            .mail_from_address
-            .as_deref()
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .unwrap_or("onboarding@resend.dev");
-        match client::post("https://api.resend.com/emails")
-            .token(api_key)
-            .timeout(10.seconds())
-            .json(json!({
-                "from": from_email,
-                "to": [to_email],
-                "subject": title,
-                "text": message,
-            }))
-            .await
-        {
-            Ok(resp) if resp.successful() => statuses.push("resend:sent".into()),
-            Ok(resp) => statuses.push(format!("resend:http_{}", resp.status().as_u16())),
-            Err(_) => statuses.push("resend:failed".into()),
+        let email_status = crate::services::email::send_plain_email(to_email, title, message, "alert").await;
+        if email_status != "logged_local" {
+            statuses.push(email_status);
         }
     }
 

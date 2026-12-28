@@ -19,26 +19,10 @@ interface LoginProps {
 }
 
 const SANDBOX_CHIPS = [
-    {
-        key: 'owner',
-        labelKey: 'auth.chipOwner',
-        desc: '1 akun utama pemilik UMKM saat registrasi: kontrol penuh penjualan, pajak PPh 22 & otorisasi eksklusif Gate C.',
-    },
-    {
-        key: 'finance_admin',
-        labelKey: 'auth.chipFinance',
-        desc: 'Staf keuangan internal: unggah CSV, jalankan agen audit, dan putuskan Gate A/B <=10% (Gate C diblokir HTTP 403).',
-    },
-    {
-        key: 'warehouse_admin',
-        labelKey: 'auth.chipWarehouse',
-        desc: 'Staf packing gudang: hanya unggah foto timbangan & resi ke Brankas Bukti (tanpa akses omzet, pajak, atau agen AI).',
-    },
-    {
-        key: 'accountant',
-        labelKey: 'auth.chipAccountant',
-        desc: 'Akuntan pajak eksternal: mode baca-saja audit penjualan, kuota PMK 37/2025 & unduh CSV Coretax.',
-    },
+    { key: 'owner', labelKey: 'auth.chipOwner', descKey: 'auth.chipOwnerDesc' },
+    { key: 'finance_admin', labelKey: 'auth.chipFinance', descKey: 'auth.chipFinanceDesc' },
+    { key: 'warehouse_admin', labelKey: 'auth.chipWarehouse', descKey: 'auth.chipWarehouseDesc' },
+    { key: 'accountant', labelKey: 'auth.chipAccountant', descKey: 'auth.chipAccountantDesc' },
 ] as const;
 
 function GoogleMark() {
@@ -218,7 +202,7 @@ export default function Login({ googleAuthEnabled = false, seedShortcuts = [] }:
                         <div className="flex items-center gap-3">
                             <img
                                 src="/images/brand/nusawache-icon-192.png"
-                                alt="Ikon Nusawache"
+                                alt={t('common.brandIconAlt')}
                                 width={44}
                                 height={44}
                                 data-nw-brand="true"
@@ -330,7 +314,7 @@ export default function Login({ googleAuthEnabled = false, seedShortcuts = [] }:
                                             href="/forgot-password"
                                             className="font-label text-[12.5px] font-medium text-[#E8DCC4] underline underline-offset-4 decoration-[#ACBD5E]/80 hover:text-[#FAF8F3]"
                                         >
-                                            Lupa kata sandi?
+                                            {t('auth.forgotPasswordLink')}
                                         </Link>
                                     </div>
                                     <div className="relative">
@@ -371,7 +355,7 @@ export default function Login({ googleAuthEnabled = false, seedShortcuts = [] }:
                                 {seedShortcuts.length > 0 && (
                                     <div className="rounded-[14px] border border-[#E8DCC4]/20 bg-white/8 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                                         <span className="font-mono text-[11.5px] text-[#E8DCC4]/85">
-                                            Shortcut Data Seed:
+                                            {t('auth.seedShortcutLabel')}
                                         </span>
                                         <div className="flex flex-wrap items-center gap-2">
                                             {seedShortcuts.map((shortcut) => (
@@ -394,7 +378,7 @@ export default function Login({ googleAuthEnabled = false, seedShortcuts = [] }:
                                                     >
                                                         bolt
                                                     </span>
-                                                    <span>Isi {shortcut.label}</span>
+                                                    <span>{t('auth.seedShortcutFill', { label: shortcut.label })}</span>
                                                 </button>
                                             ))}
                                         </div>
@@ -467,7 +451,10 @@ export default function Login({ googleAuthEnabled = false, seedShortcuts = [] }:
                                     })}
                                 </div>
                                 <p className="font-body text-[12.5px] leading-[1.45] text-[#E8DCC4]/90">
-                                    {SANDBOX_CHIPS.find((chip) => chip.key === selectedRole)?.desc}
+                                    {t(
+                                        SANDBOX_CHIPS.find((chip) => chip.key === selectedRole)?.descKey ??
+                                            'auth.chipOwnerDesc',
+                                    )}
                                 </p>
                             </div>
                         </div>
@@ -485,12 +472,12 @@ export default function Login({ googleAuthEnabled = false, seedShortcuts = [] }:
                         </span>
                         <span className="text-[#1F3D2B]/35">·</span>
                         <span>
-                            Pemilik website?{' '}
+                            {t('auth.siteOwnerPrompt')}{' '}
                             <Link
                                 href="/admin/login"
                                 className="font-semibold text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F]"
                             >
-                                Portal Super Admin
+                                {t('auth.superAdminPortal')}
                             </Link>
                         </span>
                     </div>

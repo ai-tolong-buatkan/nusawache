@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Pagination } from './Pagination';
 
@@ -45,13 +46,16 @@ export function DataTable<T>({
     page,
     pageSize,
     onPageChange,
-    itemLabel = 'data',
+    itemLabel,
     rowClassName,
     emptyIcon = 'inbox',
-    emptyTitle = 'Belum ada data',
+    emptyTitle,
     emptyDescription,
     emptyAction,
 }: DataTableProps<T>) {
+    const { t } = useTranslation();
+    const resolvedItemLabel = itemLabel ?? t('common.dataLabel');
+    const resolvedEmptyTitle = emptyTitle ?? t('common.emptyData');
     const captionId = useId();
     const [internalPage, setInternalPage] = useState(1);
 
@@ -63,7 +67,7 @@ export function DataTable<T>({
                         {emptyIcon}
                     </span>
                 </div>
-                <p className="font-title text-[15px] font-semibold text-[#1F3D2B]">{emptyTitle}</p>
+                <p className="font-title text-[15px] font-semibold text-[#1F3D2B]">{resolvedEmptyTitle}</p>
                 {emptyDescription && (
                     <p className="font-body text-[13px] text-[#355240] max-w-[46ch]">{emptyDescription}</p>
                 )}
@@ -134,7 +138,7 @@ export function DataTable<T>({
                     pageSize={activeSize}
                     totalItems={rows.length}
                     onPageChange={handlePageChange}
-                    itemLabel={itemLabel}
+                    itemLabel={resolvedItemLabel}
                 />
             )}
         </div>

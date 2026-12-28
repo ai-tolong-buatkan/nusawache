@@ -51,7 +51,14 @@ export interface FeaturesContent {
         enterCta: string;
         figureAlt: string;
         figureCaption: string;
-        workspaces: readonly { step: string; route: string; icon: string; title: string; desc: string; points: readonly string[] }[];
+        workspaces: readonly {
+            step: string;
+            route: string;
+            icon: string;
+            title: string;
+            desc: string;
+            points: readonly string[];
+        }[];
         outputs: readonly { icon: string; code: string; title: string; desc: string; metric: string; sub: string }[];
         shots: readonly { src: string; alt: string; title: string; caption: string }[];
     };

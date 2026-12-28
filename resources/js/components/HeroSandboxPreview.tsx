@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { translateBackendText } from '../i18n/backendMapper';
 import { NusawacheLogo } from './NusawacheLogo';
 import { LandingHeroBodySkeleton, LandingHeroPreviewSkeleton } from './PreviewSkeletons';
 
@@ -72,77 +73,108 @@ const REAL_GATE_ITEMS = [
 ] as const;
 
 const PREVIEW_PLAN_ITEMS = [
-    { id: 'FREE', name: 'Paket Free', desc: '1 toko, 1 staf, cek selisih & bukti dasar', price: 'Rp 0' },
-    { id: 'PLUS', name: 'Paket Plus', desc: 'Multi toko, OCR resi, Gate B & lab margin', price: 'Rp 99 rb/bln' },
-    { id: 'PRO', name: 'Paket Pro', desc: 'Kuota PMK 37/2025 lintas toko & ekspor Coretax', price: 'Rp 249 rb/bln' },
+    {
+        id: 'FREE',
+        nameKey: 'preview.planFreeName',
+        descKey: 'preview.planFreeDesc',
+        priceKey: null,
+        priceFallback: 'Rp 0',
+    },
+    {
+        id: 'PLUS',
+        nameKey: 'preview.planPlusName',
+        descKey: 'preview.planPlusDesc',
+        priceKey: 'preview.planPlusPrice',
+        priceFallback: 'Rp 149.000/bln',
+    },
+    {
+        id: 'PRO',
+        nameKey: 'preview.planProName',
+        descKey: 'preview.planProDesc',
+        priceKey: 'preview.planProPrice',
+        priceFallback: 'Rp 349.000/bln',
+    },
 ] as const;
 
 const PREVIEW_SECURITY_ITEMS = [
-    { id: 'VERIFIKASI', name: 'Email & Token SHA-256', desc: 'Tautan verifikasi & reset sekali pakai' },
-    { id: '2FA TOTP', name: 'Authenticator RFC 6238', desc: 'Kode 6 digit + 8 kode pemulihan terenkripsi' },
-    { id: 'SESI', name: 'Auto Logout 1 Jam', desc: 'Menghentikan sesi idle secara otomatis' },
+    { idKey: 'preview.sec1Code', nameKey: 'preview.sec1Name', descKey: 'preview.sec1Desc' },
+    { idKey: 'preview.sec2Code', nameKey: 'preview.sec2Name', descKey: 'preview.sec2Desc' },
+    { idKey: 'preview.sec3Code', nameKey: 'preview.sec3Name', descKey: 'preview.sec3Desc' },
 ] as const;
 
 const VAULT_TYPES = [
     {
-        id: 'CSV Mutasi',
-        scope: 'Shopee, TikTok, Tokopedia',
-        note: 'Mendukung pemetaan kolom manual & contoh file siap unduh',
-        status: 'Tab 1',
+        idKey: 'preview.vault1Id',
+        scopeKey: 'preview.vault1Scope',
+        noteKey: 'preview.vault1Note',
+        statusKey: 'preview.vault1Status',
     },
     {
-        id: 'Rekap e-Bupot',
-        scope: 'PPh 22 bulanan',
-        note: 'Mencocokkan DPP voucher toko dan pajak pesanan retur COD',
-        status: 'Tab 2',
+        idKey: 'preview.vault2Id',
+        scopeKey: 'preview.vault2Scope',
+        noteKey: 'preview.vault2Note',
+        statusKey: 'preview.vault2Status',
     },
     {
-        id: 'Foto Packing',
-        scope: 'Admin Gudang',
-        note: 'Foto timbangan dan label resi dikunci dengan hash SHA-256',
-        status: 'Tab 4',
+        idKey: 'preview.vault3Id',
+        scopeKey: 'preview.vault3Scope',
+        noteKey: 'preview.vault3Note',
+        statusKey: 'preview.vault3Status',
     },
 ] as const;
 
 const AGENT_TOOLS = [
     {
         tool: 'ingest_settlement_files()',
-        result: 'Membaca mutasi pencairan, e-Bupot, dan katalog HPP SKU',
-        state: 'Otonom',
+        resultKey: 'preview.agentTool1Result',
+        isAuto: true,
     },
     {
         tool: 'run_payout_forensics()',
-        result: 'Menandai selisih biaya admin, ongkir retur, atau paket hilang > Rp 500',
-        state: 'Otonom',
+        resultKey: 'preview.agentTool2Result',
+        isAuto: true,
     },
     {
         tool: 'audit_pmk37_tax()',
-        result: 'Menghitung akumulasi omzet gabungan terhadap batas Rp 500 juta',
-        state: 'Otonom',
+        resultKey: 'preview.agentTool3Result',
+        isAuto: true,
     },
     {
         tool: 'detect_bleeding_skus()',
-        result: 'Menghitung laba bersih tiap SKU lalu berhenti di 3 gerbang izin',
-        state: 'Menunggu izin',
+        resultKey: 'preview.agentTool4Result',
+        isAuto: false,
     },
 ] as const;
 
 const MARGIN_ZONES = [
-    { code: 'RUGI', name: 'Margin bersih di bawah 0%', rule: 'Masuk usulan koreksi Gate B', tone: 'text-[#7A1F1A]' },
-    { code: 'TIPIS', name: 'Margin bersih 0% sampai 8%', rule: 'Pantau promo & afiliasi', tone: 'text-[#613E0E]' },
-    { code: 'SEHAT', name: 'Margin bersih di atas 8%', rule: 'Dipertahankan tanpa diubah', tone: 'text-[#15473E]' },
+    {
+        codeKey: 'preview.marginLossCode',
+        nameKey: 'preview.marginLossName',
+        ruleKey: 'preview.marginLossRule',
+        tone: 'text-[#7A1F1A]',
+    },
+    {
+        codeKey: 'preview.marginThinCode',
+        nameKey: 'preview.marginThinName',
+        ruleKey: 'preview.marginThinRule',
+        tone: 'text-[#613E0E]',
+    },
+    {
+        codeKey: 'preview.marginHealthyCode',
+        nameKey: 'preview.marginHealthyName',
+        ruleKey: 'preview.marginHealthyRule',
+        tone: 'text-[#15473E]',
+    },
 ] as const;
 
 const ARCHIVE_TYPES = [
-    { ref: 'PDF Banding', actor: 'Gate A', action: 'Rincian selisih beserta lampiran hash foto bukti' },
-    { ref: 'Snapshot Harga', actor: 'Gate B', action: 'Catatan harga lama, harga baru, dan jeda COD wilayah' },
-    { ref: 'PDF & CSV Coretax', actor: 'Gate C', action: 'Surat pernyataan PPh 22 & kertas kerja siap unduh' },
+    { refKey: 'preview.archive1Ref', actor: 'Gate A', actionKey: 'preview.archive1Action' },
+    { refKey: 'preview.archive2Ref', actor: 'Gate B', actionKey: 'preview.archive2Action' },
+    { refKey: 'preview.archive3Ref', actor: 'Gate C', actionKey: 'preview.archive3Action' },
 ] as const;
 
 export function HeroSandboxPreview({
     signedIn,
-    aiEngineMode,
-    ordersAudited,
     storesConnected,
     gatesEnforced,
     loading,
@@ -298,9 +330,6 @@ export function HeroSandboxPreview({
                 </div>
 
                 <div className="flex flex-col gap-2">
-                    <p className="px-1.5 font-body text-[10.5px] font-medium text-[#4A551F] truncate">
-                        {aiEngineMode === 'gemini_live' ? t('common.connectedGemini') : t('common.simulationMode')}
-                    </p>
                     <div className="flex items-center gap-2 px-1">
                         <span className="w-7 h-7 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-mono text-[10px] font-bold inline-flex items-center justify-center shrink-0">
                             TA
@@ -367,7 +396,7 @@ export function HeroSandboxPreview({
                         <button
                             type="button"
                             onClick={() => setActiveTab('approvals')}
-                            aria-label="Antrean persetujuan"
+                            aria-label={t('dashboard.queueTitle')}
                             className="relative w-7 h-7 rounded-full bg-white border border-[#1F3D2B]/12 inline-flex items-center justify-center text-[#1F3D2B] hover:bg-[#E8DCC4]/50 transition-colors"
                         >
                             <span
@@ -401,10 +430,13 @@ export function HeroSandboxPreview({
                                 </span>
                                 <div className="min-w-0 leading-tight">
                                     <h3 className="font-display text-[17px] sm:text-[19px] font-bold text-[#1F3D2B] truncate">
-                                        Ringkasan <span className="text-[#4A551F]">Kas &amp; Pajak</span>
+                                        {t('dashboard.titlePrefix')}{' '}
+                                        <span className="text-[#4A551F]">
+                                            {t('dashboard.titleHighlight')} {t('dashboard.titleSuffix')}
+                                        </span>
                                     </h3>
                                     <p className="font-body text-[10.5px] text-[#355240] truncate">
-                                        0 pesanan (0 Des) · 0 selisih terdeteksi
+                                        {t('dashboard.subtitle', { total: 0, december: 0, anomalies: 0 })}
                                     </p>
                                 </div>
                             </div>
@@ -420,7 +452,7 @@ export function HeroSandboxPreview({
                                 >
                                     play_arrow
                                 </span>
-                                <span>Jalankan Audit</span>
+                                <span>{t('dashboard.runDailyAudit')}</span>
                             </button>
                         </div>
 
@@ -436,10 +468,10 @@ export function HeroSandboxPreview({
                                 </span>
                                 <div className="min-w-0 leading-tight">
                                     <p className="font-title text-[12px] font-semibold text-[#1F3D2B] truncate">
-                                        Belum ada mutasi marketplace
+                                        {t('dashboard.emptyTitle')}
                                     </p>
                                     <p className="font-body text-[10.5px] text-[#355240] truncate">
-                                        Unggah CSV penjualan atau muat {ordersAudited} contoh pesanan di kanan atas.
+                                        {t('dashboard.emptyDesc')}
                                     </p>
                                 </div>
                             </div>
@@ -448,7 +480,7 @@ export function HeroSandboxPreview({
                                 onClick={() => setActiveTab('ingest')}
                                 className="h-7 px-3 rounded-full bg-[#1F3D2B] hover:bg-[#162E20] text-[#FAF8F3] font-label text-[10.5px] font-semibold transition-colors whitespace-nowrap shrink-0"
                             >
-                                Unggah CSV
+                                {t('dashboard.emptyCta')}
                             </button>
                         </div>
 
@@ -473,16 +505,16 @@ export function HeroSandboxPreview({
                                         >
                                             verified
                                         </span>
-                                        Siap diajukan
+                                        {translateBackendText('Siap diajukan', t)}
                                     </span>
                                 </div>
                                 <div className="mt-2">
                                     <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#E8DCC4]/80">
-                                        Kas Terpulihkan
+                                        {translateBackendText('Kas Terpulihkan', t)}
                                     </p>
                                     <p className="font-display text-[19px] font-bold leading-tight">Rp 0</p>
                                     <p className="font-body text-[9.5px] text-[#E8DCC4]/85 mt-0.5 truncate">
-                                        Belum ada klaim cair · Potensi Rp 0 dari 0 pesanan
+                                        {translateBackendText('Belum ada klaim cair · Potensi Rp 0 dari 0 pesanan', t)}
                                     </p>
                                 </div>
                             </div>
@@ -499,18 +531,18 @@ export function HeroSandboxPreview({
                                         </span>
                                     </span>
                                     <span className="px-2 py-0.5 rounded-full bg-[#E3EDF7] text-[#1E3A5F] font-label text-[9.5px] font-semibold whitespace-nowrap">
-                                        0 pesanan
+                                        {translateBackendText('0 pesanan', t)}
                                     </span>
                                 </div>
                                 <div className="mt-2">
                                     <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
-                                        Payout Tertahan
+                                        {translateBackendText('Payout Tertahan', t)}
                                     </p>
                                     <p className="font-display text-[17px] font-bold text-[#1F3D2B] leading-tight">
                                         Rp 0
                                     </p>
                                     <p className="font-body text-[9.5px] text-[#355240] mt-0.5 truncate">
-                                        0 pesanan mendesak sisa waktu di bawah 48 jam
+                                        {translateBackendText('0 pesanan mendesak sisa waktu di bawah 48 jam', t)}
                                     </p>
                                 </div>
                             </div>
@@ -527,18 +559,18 @@ export function HeroSandboxPreview({
                                         </span>
                                     </span>
                                     <span className="px-2 py-0.5 rounded-full bg-[#D9EEE7] text-[#15473E] font-label text-[9.5px] font-semibold whitespace-nowrap">
-                                        Aman
+                                        {translateBackendText('Aman', t)}
                                     </span>
                                 </div>
                                 <div className="mt-2">
                                     <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
-                                        Kuota PMK 37/2025
+                                        {translateBackendText('Kuota PMK 37/2025', t)}
                                     </p>
                                     <p className="font-display text-[17px] font-bold text-[#1F3D2B] leading-tight">
                                         0,0%
                                     </p>
                                     <p className="font-body text-[9.5px] text-[#355240] mt-0.5 truncate">
-                                        Rp 0 dari batas bebas Rp 500 juta
+                                        {translateBackendText('Rp 0 dari batas bebas Rp 500 juta', t)}
                                     </p>
                                 </div>
                             </div>
@@ -555,18 +587,18 @@ export function HeroSandboxPreview({
                                         </span>
                                     </span>
                                     <span className="px-2 py-0.5 rounded-full bg-[#D9EEE7] text-[#15473E] font-label text-[9.5px] font-semibold whitespace-nowrap">
-                                        Sehat
+                                        {translateBackendText('Sehat', t)}
                                     </span>
                                 </div>
                                 <div className="mt-2">
                                     <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
-                                        SKU Merugi
+                                        {translateBackendText('SKU Merugi', t)}
                                     </p>
                                     <p className="font-display text-[17px] font-bold text-[#1F3D2B] leading-tight">
-                                        0 SKU
+                                        {translateBackendText('0 SKU', t)}
                                     </p>
                                     <p className="font-body text-[9.5px] text-[#355240] mt-0.5 truncate">
-                                        Potensi penghematan Rp 0/bulan
+                                        {translateBackendText('Potensi penghematan Rp 0/bulan', t)}
                                     </p>
                                 </div>
                             </div>
@@ -584,7 +616,7 @@ export function HeroSandboxPreview({
                                         checklist
                                     </span>
                                     <span className="font-title text-[12px] font-semibold text-[#1F3D2B]">
-                                        Tugas Prioritas Hari Ini
+                                        {t('dashboard.actionTitle')}
                                     </span>
                                 </div>
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E3EDF7] text-[#1E3A5F] font-label text-[9.5px] font-semibold">
@@ -595,7 +627,7 @@ export function HeroSandboxPreview({
                                     >
                                         flag
                                     </span>
-                                    0 tugas
+                                    {t('dashboard.actionCount', { count: 0 })}
                                 </span>
                             </div>
                             <div className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
@@ -608,7 +640,7 @@ export function HeroSandboxPreview({
                                         task_alt
                                     </span>
                                     <span className="font-title text-[11.5px] font-semibold text-[#15473E]">
-                                        Semua tugas mendesak sudah tertangani
+                                        {t('dashboard.actionEmptyTitle')}
                                     </span>
                                 </div>
                                 <button
@@ -616,7 +648,7 @@ export function HeroSandboxPreview({
                                     onClick={() => setActiveTab('ingest')}
                                     className="px-2.5 py-1 rounded-full border border-[#1F3D2B]/20 bg-white text-[#1F3D2B] font-label text-[10px] font-semibold hover:bg-[#E8DCC4]/40 transition-colors whitespace-nowrap"
                                 >
-                                    Unggah Data Baru
+                                    {t('dashboard.actionEmptyCta')}
                                 </button>
                             </div>
                         </div>
@@ -635,10 +667,10 @@ export function HeroSandboxPreview({
                                         </span>
                                         <div className="leading-tight">
                                             <p className="font-title text-[12px] font-semibold text-[#1F3D2B]">
-                                                Tren Pencairan Harian
+                                                {t('dashboard.chartTitle')}
                                             </p>
                                             <p className="font-body text-[9.5px] text-[#355240]">
-                                                Mutasi bersih 14 hari terakhir
+                                                {t('dashboard.chartSub')}
                                             </p>
                                         </div>
                                     </div>
@@ -682,7 +714,7 @@ export function HeroSandboxPreview({
                                             viewBox="0 0 600 92"
                                             className="w-full h-[76px] overflow-visible"
                                             role="img"
-                                            aria-label={`Grafik tren pencairan harian kanal ${channel}`}
+                                            aria-label={t('dashboard.chartAria')}
                                         >
                                             {[16, 36, 56, 76].map((y) => (
                                                 <line
@@ -707,11 +739,11 @@ export function HeroSandboxPreview({
                                             />
                                         </svg>
                                         <div className="flex items-center justify-between font-mono text-[9px] text-[#355240]">
-                                            <span>H-13</span>
-                                            <span>H-10</span>
-                                            <span>H-7</span>
-                                            <span>H-4</span>
-                                            <span>Hari Ini</span>
+                                            <span>{t('dashboard.dayMinus13')}</span>
+                                            <span>{t('dashboard.dayMinus10')}</span>
+                                            <span>{t('dashboard.dayMinus7')}</span>
+                                            <span>{t('dashboard.dayMinus4')}</span>
+                                            <span>{t('dashboard.dayToday')}</span>
                                         </div>
                                     </div>
                                 )}
@@ -728,10 +760,10 @@ export function HeroSandboxPreview({
                                             >
                                                 verified_user
                                             </span>
-                                            Antrean Izin
+                                            {t('dashboard.queueTitle')}
                                         </span>
                                         <span className="px-2 py-0.5 rounded-full bg-[#FAF8F3] text-[#1F3D2B] font-label text-[9.5px] font-semibold">
-                                            {gatesEnforced} gerbang
+                                            {t('dashboard.queueCount', { count: gatesEnforced })}
                                         </span>
                                     </div>
                                     <div className="flex flex-col gap-1.5">
@@ -747,13 +779,15 @@ export function HeroSandboxPreview({
                                                         {gate.code}
                                                     </span>
                                                     <span className="font-mono text-[8.5px] text-[#355240]">
-                                                        {gate.sla}
+                                                        {translateBackendText(gate.sla, t)}
                                                     </span>
                                                 </div>
                                                 <p className="font-label text-[10px] font-semibold text-[#1F3D2B] truncate mt-0.5">
-                                                    {gate.title}
+                                                    {translateBackendText(gate.title, t)}
                                                 </p>
-                                                <p className="font-body text-[9px] text-[#355240]">{gate.detail}</p>
+                                                <p className="font-body text-[9px] text-[#355240]">
+                                                    {translateBackendText(gate.detail, t)}
+                                                </p>
                                             </button>
                                         ))}
                                     </div>
@@ -763,7 +797,7 @@ export function HeroSandboxPreview({
                                     onClick={() => setActiveTab('approvals')}
                                     className="w-full h-8 rounded-full bg-[#1F3D2B] hover:bg-[#162E20] text-[#FAF8F3] font-label text-[10.5px] font-semibold transition-colors"
                                 >
-                                    Buka Kotak Persetujuan
+                                    {t('dashboard.queueCta')}
                                 </button>
                             </div>
                         </div>
@@ -781,17 +815,17 @@ export function HeroSandboxPreview({
                         <div className="flex flex-col gap-2.5">
                             {VAULT_TYPES.map((item) => (
                                 <div
-                                    key={item.id}
+                                    key={item.idKey}
                                     className="rounded-[14px] bg-[#E8DCC4]/55 border border-[#1F3D2B]/10 p-3.5 flex items-center justify-between gap-3"
                                 >
                                     <div className="min-w-0">
                                         <p className="font-mono text-[11px] font-bold text-[#4A551F]">
-                                            {item.id} · {item.scope}
+                                            {t(item.idKey)} · {t(item.scopeKey)}
                                         </p>
-                                        <p className="font-body text-[12.5px] text-[#1F3D2B]">{item.note}</p>
+                                        <p className="font-body text-[12.5px] text-[#1F3D2B]">{t(item.noteKey)}</p>
                                     </div>
                                     <span className="font-mono text-[11px] font-semibold text-[#15473E] shrink-0">
-                                        {item.status}
+                                        {t(item.statusKey)}
                                     </span>
                                 </div>
                             ))}
@@ -818,15 +852,15 @@ export function HeroSandboxPreview({
                                             {step.tool}
                                         </p>
                                         <p className="font-body text-[11.5px] text-[#E8DCC4]/90 truncate mt-0.5">
-                                            {step.result}
+                                            {t(step.resultKey)}
                                         </p>
                                     </div>
                                     <span
                                         className={`font-body text-[11px] font-medium shrink-0 ${
-                                            step.state === 'Otonom' ? 'text-[#ACBD5E]' : 'text-[#E8DCC4]'
+                                            step.isAuto ? 'text-[#ACBD5E]' : 'text-[#E8DCC4]'
                                         }`}
                                     >
-                                        {step.state}
+                                        {t(step.isAuto ? 'preview.agentStateAuto' : 'preview.agentStateWait')}
                                     </span>
                                 </div>
                             ))}
@@ -876,16 +910,20 @@ export function HeroSandboxPreview({
                         <div className="flex flex-col gap-2.5">
                             {MARGIN_ZONES.map((item) => (
                                 <div
-                                    key={item.code}
+                                    key={item.codeKey}
                                     className="rounded-[14px] bg-[#E8DCC4]/55 border border-[#1F3D2B]/10 p-3.5 flex items-center justify-between gap-3"
                                 >
                                     <div className="min-w-0">
-                                        <p className={`font-mono text-[10.5px] font-bold ${item.tone}`}>{item.code}</p>
+                                        <p className={`font-mono text-[10.5px] font-bold ${item.tone}`}>
+                                            {t(item.codeKey)}
+                                        </p>
                                         <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B]">
-                                            {item.name}
+                                            {t(item.nameKey)}
                                         </p>
                                     </div>
-                                    <span className="font-body text-[11.5px] text-[#355240] shrink-0">{item.rule}</span>
+                                    <span className="font-body text-[11.5px] text-[#355240] shrink-0">
+                                        {t(item.ruleKey)}
+                                    </span>
                                 </div>
                             ))}
                         </div>
@@ -903,14 +941,14 @@ export function HeroSandboxPreview({
                         <div className="flex flex-col gap-2.5">
                             {ARCHIVE_TYPES.map((row) => (
                                 <div
-                                    key={row.ref}
+                                    key={row.refKey}
                                     className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex items-center justify-between gap-3"
                                 >
                                     <div className="min-w-0">
                                         <p className="font-mono text-[10.5px] font-bold text-[#4A551F]">
-                                            {row.ref} · {row.actor}
+                                            {t(row.refKey)} · {row.actor}
                                         </p>
-                                        <p className="font-body text-[12.5px] text-[#1F3D2B]">{row.action}</p>
+                                        <p className="font-body text-[12.5px] text-[#1F3D2B]">{t(row.actionKey)}</p>
                                     </div>
                                     <span className="font-mono text-[10px] text-[#355240] shrink-0">SHA-256</span>
                                 </div>
@@ -926,9 +964,7 @@ export function HeroSandboxPreview({
                                 <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
                                     {t('app.billingTab')}
                                 </h3>
-                                <p className="font-body text-[12px] text-[#355240]">
-                                    Pilih paket Free, Plus, atau Pro dengan aktivasi Midtrans.
-                                </p>
+                                <p className="font-body text-[12px] text-[#355240]">{t('preview.billingSub')}</p>
                             </div>
                             {renderActionLink('/billing', signedIn ? t('common.openPage') : t('common.tryInSandbox'))}
                         </div>
@@ -941,12 +977,12 @@ export function HeroSandboxPreview({
                                     <div className="min-w-0">
                                         <p className="font-mono text-[10.5px] font-bold text-[#4A551F]">{item.id}</p>
                                         <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B]">
-                                            {item.name}
+                                            {t(item.nameKey)}
                                         </p>
-                                        <p className="font-body text-[11.5px] text-[#355240]">{item.desc}</p>
+                                        <p className="font-body text-[11.5px] text-[#355240]">{t(item.descKey)}</p>
                                     </div>
                                     <span className="font-mono text-[11.5px] font-bold text-[#1F3D2B] shrink-0">
-                                        {item.price}
+                                        {item.priceKey ? t(item.priceKey) : item.priceFallback}
                                     </span>
                                 </div>
                             ))}
@@ -961,25 +997,27 @@ export function HeroSandboxPreview({
                                 <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
                                     {t('app.securityTab')}
                                 </h3>
-                                <p className="font-body text-[12px] text-[#355240]">
-                                    Perlindungan akun dengan verifikasi email, 2FA TOTP, dan auto logout 1 jam.
-                                </p>
+                                <p className="font-body text-[12px] text-[#355240]">{t('preview.securitySub')}</p>
                             </div>
                             {renderActionLink('/security', signedIn ? t('common.openPage') : t('common.tryInSandbox'))}
                         </div>
                         <div className="flex flex-col gap-2.5">
                             {PREVIEW_SECURITY_ITEMS.map((item) => (
                                 <div
-                                    key={item.id}
+                                    key={item.idKey}
                                     className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex items-center justify-between gap-3"
                                 >
                                     <div className="min-w-0">
-                                        <p className="font-mono text-[10.5px] font-bold text-[#4A551F]">{item.id}</p>
+                                        <p className="font-mono text-[10.5px] font-bold text-[#4A551F]">
+                                            {t(item.idKey)}
+                                        </p>
                                         <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B]">
-                                            {item.name}
+                                            {t(item.nameKey)}
                                         </p>
                                     </div>
-                                    <span className="font-body text-[11.5px] text-[#355240] shrink-0">{item.desc}</span>
+                                    <span className="font-body text-[11.5px] text-[#355240] shrink-0">
+                                        {t(item.descKey)}
+                                    </span>
                                 </div>
                             ))}
                         </div>

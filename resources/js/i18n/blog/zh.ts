@@ -32,8 +32,7 @@ export const BLOG_CONTENT_ZH: BlogContent = {
             category: '结算审计',
             readTime: '约 5 分钟',
             title: '人工核对最容易遗漏的五类平台扣费',
-            excerpt:
-                '从叠加的活动服务费到重复扣除的 COD 退货运费，认识那些悄悄吞噬店铺现金流的结算差异模式。',
+            excerpt: '从叠加的活动服务费到重复扣除的 COD 退货运费，认识那些悄悄吞噬店铺现金流的结算差异模式。',
             image: '/images/credix/umkm-packing.jpg',
             imageAlt: '网店人员正在核对纸箱包裹上的发货清单和面单',
             paragraphs: [
@@ -95,8 +94,7 @@ export const BLOG_CONTENT_ZH: BlogContent = {
             category: '代理治理',
             readTime: '约 6 分钟',
             title: '为什么 AI 代理绝不能未经允许修改价格或税务文件',
-            excerpt:
-                'AI 代理的职责是加快数据核查与证据整理，而涉及资金与税务的最终决定必须始终掌握在店主手中。',
+            excerpt: 'AI 代理的职责是加快数据核查与证据整理，而涉及资金与税务的最终决定必须始终掌握在店主手中。',
             image: '/images/credix/umkm-ledger.jpg',
             imageAlt: '工作人员用钢笔审阅并签署正式审批文件',
             paragraphs: [
@@ -116,8 +114,7 @@ export const BLOG_CONTENT_ZH: BlogContent = {
             category: '系统工程',
             readTime: '约 5 分钟',
             title: '结合 Google Gemini 与 Rust 计算引擎：无 API Key 也能稳定运行',
-            excerpt:
-                '解析 Nusawache 如何将 Google Gemini 自然语言规划与 Laravel Rust 后端的确定性回退流程无缝结合。',
+            excerpt: '解析 Nusawache 如何将 Google Gemini 自然语言规划与 Laravel Rust 后端的确定性回退流程无缝结合。',
             image: '/images/credix/warehouse-aisle.jpg',
             imageAlt: '摆放着大量电商包裹货架的大型仓储通道',
             paragraphs: [
@@ -137,8 +134,7 @@ export const BLOG_CONTENT_ZH: BlogContent = {
             category: '仓储证据',
             readTime: '约 4 分钟',
             title: '使用带 SHA-256 哈希的称重照片生成 PDF 申诉包',
-            excerpt:
-                '当面单照片、上传时间与差异明细整齐归档时，平台审核团队能更快核实重量不符和丢件索赔。',
+            excerpt: '当面单照片、上传时间与差异明细整齐归档时，平台审核团队能更快核实重量不符和丢件索赔。',
             image: '/images/credix/seller-tablet-shelf.jpg',
             imageAlt: '仓库工作人员使用平板电脑在发货货架旁核对并记录包裹',
             paragraphs: [

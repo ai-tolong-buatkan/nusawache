@@ -466,11 +466,29 @@ pub async fn user_has_permission(user: &User, permission_name: &str) -> laravel:
     Ok(has_link)
 }
 
-pub async fn ensure_user_permission(user: &User, permission_name: &str, feature_label: &str) -> laravel::Result<()> {
-    if user_has_permission(user, permission_name).await? {
-        return Ok(());
+pub fn format_permission_denied_message(
+    feature_label: &str,
+    required_tier: &str,
+    ws_tier: &str,
+    role_label: &str,
+) -> String {
+    if saas_tier_rank(ws_tier) < saas_tier_rank(required_tier) {
+        format!(
+            "{feature_label} tersedia mulai paket {}. Tingkatkan paket di menu Paket & Tagihan.",
+            User::plan_tier_label(required_tier)
+        )
+    } else {
+        format!(
+            "{feature_label} tidak tersedia untuk peran {role_label}. Hubungi Pemilik Toko jika Anda memerlukan akses."
+        )
     }
+}
 
+pub async fn permission_denied_message(
+    user: &User,
+    permission_name: &str,
+    feature_label: &str,
+) -> laravel::Result<String> {
     let ws_tier = resolve_workspace_plan_tier(user).await?;
     let required_tier = Permission::query()
         .filter(Permission::name.eq(permission_name) & Permission::guard_name.eq("web"))
@@ -479,23 +497,21 @@ pub async fn ensure_user_permission(user: &User, permission_name: &str, feature_
         .map(|perm| effective_permission_min_tier(&perm).to_string())
         .unwrap_or_else(|| default_min_tier_for_permission(permission_name).to_string());
 
-    if saas_tier_rank(ws_tier) < saas_tier_rank(&required_tier) {
-        return Err(laravel::abort_with(
-            403,
-            format!(
-                "{feature_label} tersedia mulai paket {} (izin Spatie `{permission_name}`). Upgrade paket di menu Paket & Tagihan.",
-                User::plan_tier_label(&required_tier)
-            ),
-        ));
+    Ok(format_permission_denied_message(
+        feature_label,
+        &required_tier,
+        ws_tier,
+        user.role_label(),
+    ))
+}
+
+pub async fn ensure_user_permission(user: &User, permission_name: &str, feature_label: &str) -> laravel::Result<()> {
+    if user_has_permission(user, permission_name).await? {
+        return Ok(());
     }
 
-    Err(laravel::abort_with(
-        403,
-        format!(
-            "Peran {} tidak memiliki izin Spatie `{permission_name}` untuk {feature_label}.",
-            user.role_label()
-        ),
-    ))
+    let msg = permission_denied_message(user, permission_name, feature_label).await?;
+    Err(laravel::abort_with(403, msg))
 }
 
 pub fn access_tier_for_permissions(role_name: &str, permissions: &[String]) -> &'static str {
@@ -585,4 +601,22 @@ pub async fn set_role_permission(role_id: u64, permission_id: u64, granted: bool
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn permission_denied_messages_use_plain_indonesian() {
+        let tier_msg = format_permission_denied_message("Persetujuan Gerbang B", PLAN_PLUS, PLAN_FREE, "Pemilik Toko");
+        assert!(tier_msg.contains("paket Plus"));
+        assert!(!tier_msg.contains("Spatie"));
+        assert!(!tier_msg.contains("gate."));
+
+        let role_msg = format_permission_denied_message("Persetujuan Gerbang B", PLAN_PLUS, PLAN_PRO, "Staf Gudang");
+        assert!(role_msg.contains("Staf Gudang"));
+        assert!(!role_msg.contains("Spatie"));
+        assert!(!role_msg.contains("gate."));
+    }
 }

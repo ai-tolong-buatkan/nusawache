@@ -2,6 +2,7 @@ import { Link, useForm } from '@inertiajs/react';
 import { LockKeyIcon } from '@phosphor-icons/react/dist/csr/LockKey';
 import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { CredixFooter } from '../../components/CredixFooter';
 import { CredixNavbar } from '../../components/CredixNavbar';
@@ -14,6 +15,7 @@ interface ResetPasswordProps {
 }
 
 export default function ResetPassword({ token, validToken, emailHint }: ResetPasswordProps) {
+    const { t } = useTranslation();
     const [showPassword, setShowPassword] = useState(false);
     const form = useForm({
         token,
@@ -50,12 +52,14 @@ export default function ResetPassword({ token, validToken, emailHint }: ResetPas
                             )}
                         </span>
                         <h1 className="font-display text-[28px] sm:text-[32px] font-bold tracking-[-0.02em] text-[#1F3D2B]">
-                            {validToken ? 'Buat Kata Sandi Baru' : 'Tautan Reset Tidak Berlaku'}
+                            {validToken ? t('authPages.resetTitle') : t('authPages.resetInvalidTitle')}
                         </h1>
                         <p className="text-[14.5px] leading-[1.6] text-[#355240]">
                             {validToken
-                                ? `Tetapkan kata sandi minimal 8 karakter${emailHint ? ` untuk akun ${emailHint}` : ''}. Sesi lama di perangkat lain akan otomatis dikeluarkan.`
-                                : 'Tautan atur ulang ini sudah digunakan, kedaluwarsa (batas 60 menit), atau tidak valid.'}
+                                ? emailHint
+                                    ? t('authPages.resetSubtitleEmail', { email: emailHint })
+                                    : t('authPages.resetSubtitle')
+                                : t('authPages.resetInvalidSubtitle')}
                         </p>
                     </div>
 
@@ -71,7 +75,7 @@ export default function ResetPassword({ token, validToken, emailHint }: ResetPas
                                     htmlFor="reset-password"
                                     className="font-label text-[13px] font-semibold text-[#E8DCC4]"
                                 >
-                                    Kata Sandi Baru (min. 8 karakter)
+                                    {t('authPages.resetNewPasswordLabel')}
                                 </label>
                                 <div className="relative">
                                     <input
@@ -86,7 +90,7 @@ export default function ResetPassword({ token, validToken, emailHint }: ResetPas
                                     />
                                     <button
                                         type="button"
-                                        aria-label="Tampilkan atau sembunyikan kata sandi"
+                                        aria-label={t('authPages.togglePasswordAria')}
                                         aria-pressed={showPassword}
                                         onClick={() => setShowPassword((prev) => !prev)}
                                         className="absolute end-4 top-1/2 -translate-y-1/2 text-[#E8DCC4] hover:text-[#FAF8F3]"
@@ -104,7 +108,7 @@ export default function ResetPassword({ token, validToken, emailHint }: ResetPas
                                     htmlFor="reset-password-confirm"
                                     className="font-label text-[13px] font-semibold text-[#E8DCC4]"
                                 >
-                                    Ulangi Kata Sandi Baru
+                                    {t('authPages.resetConfirmPasswordLabel')}
                                 </label>
                                 <input
                                     id="reset-password-confirm"
@@ -124,7 +128,7 @@ export default function ResetPassword({ token, validToken, emailHint }: ResetPas
                                 disabled={form.processing}
                                 className="min-h-[46px] w-full rounded-full bg-[#E8DCC4] text-[#1F3D2B] font-label text-[14.5px] font-semibold hover:bg-[#DFD1B4] transition-colors disabled:opacity-60"
                             >
-                                {form.processing ? 'Menyimpan...' : 'Simpan Kata Sandi Baru'}
+                                {form.processing ? t('security.saving') : t('authPages.resetSubmit')}
                             </button>
                         </form>
                     ) : (
@@ -133,13 +137,13 @@ export default function ResetPassword({ token, validToken, emailHint }: ResetPas
                                 href="/forgot-password"
                                 className="inline-flex min-h-[46px] items-center justify-center rounded-full bg-[#1F3D2B] px-6 font-label text-[14px] font-semibold text-[#FAF8F3] hover:bg-[#13261B]"
                             >
-                                Minta Tautan Reset Baru
+                                {t('authPages.requestNewResetLink')}
                             </Link>
                             <Link
                                 href="/login"
                                 className="font-label text-[13.5px] font-semibold text-[#4A551F] underline underline-offset-4"
                             >
-                                Kembali ke Login
+                                {t('authPages.backToLoginShort')}
                             </Link>
                         </div>
                     )}

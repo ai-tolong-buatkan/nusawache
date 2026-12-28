@@ -24,6 +24,12 @@ pub struct NusawacheIntegrations {
     pub telegram_chat_id: Option<String>,
     #[env("RESEND_API_KEY")]
     pub resend_api_key: Option<String>,
+    #[env("BREVO_API_KEY")]
+    pub brevo_api_key: Option<String>,
+    #[env("PLUNK_API_KEY")]
+    pub plunk_api_key: Option<String>,
+    #[env("ZOHO_CPAAS_API_KEY")]
+    pub zoho_cpaas_api_key: Option<String>,
     #[env("NUSAWACHE_ALERT_EMAIL")]
     pub alert_email: Option<String>,
     #[env("MAIL_FROM_ADDRESS")]
@@ -122,9 +128,20 @@ impl NusawacheIntegrations {
         self.webhook_url.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 
+    pub fn has_email_provider(&self) -> bool {
+        [
+            self.resend_api_key.as_deref(),
+            self.brevo_api_key.as_deref(),
+            self.plunk_api_key.as_deref(),
+            self.zoho_cpaas_api_key.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|v| !v.trim().is_empty())
+    }
+
     pub fn has_resend(&self) -> bool {
-        self.resend_api_key.as_deref().is_some_and(|v| !v.trim().is_empty())
-            && self.alert_email.as_deref().is_some_and(|v| !v.trim().is_empty())
+        self.has_email_provider() && self.alert_email.as_deref().is_some_and(|v| !v.trim().is_empty())
     }
 
     pub fn has_google_oauth(&self) -> bool {

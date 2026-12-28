@@ -10,7 +10,8 @@
         "build:ssr": "vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
         "types:check": "tsc --noEmit",
-        "check": "vp check",
+        "i18n:check": "node scripts/check-i18n-parity.mjs",
+        "check": "vp check && node scripts/check-i18n-parity.mjs",
         "check:fix": "vp check --fix"
     },
     "dependencies": {

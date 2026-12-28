@@ -1,0 +1,232 @@
+import type { PricingContent } from '../pricingContent';
+
+export const PRICING_CONTENT_ID: PricingContent = {
+    section: {
+        cycleAria: 'Pilih siklus langganan',
+        monthly: 'Bulanan',
+        yearly: 'Tahunan (Hemat 2 Bulan)',
+        midtransLive: 'Midtrans Snap Live',
+        midtransSandbox: 'Midtrans Snap Sandbox',
+        midtransUnconfigured: 'Midtrans Belum Dikonfigurasi',
+        closeNotice: 'Tutup',
+        checkoutError: 'Gagal memulai pembayaran Midtrans.',
+        selectedBadge: 'Pilihan Anda',
+        activeBadge: 'Aktif',
+        forever: 'selamanya',
+        perYear: '/tahun',
+        perMonth: '/bulan',
+        monthlyEquiv: 'Setara {price}/bln',
+        registerFree: 'Daftar Paket Free',
+        registerPlan: 'Daftar & Aktifkan {plan}',
+        currentPlanBtn: 'Paket Aktif Saat Ini',
+        manageSuperAdmin: 'Kelola di Super Admin',
+        connectingMidtrans: 'Menghubungkan Midtrans...',
+        switchToFree: 'Beralih ke Paket Free',
+        activatePlan: 'Aktifkan {plan} via Midtrans',
+        viewWorkspacePlans: 'Lihat Paket Workspace',
+        managedByOwner: 'Dikelola Akun Owner',
+        paymentMethodsLabel: 'Metode Pembayaran Midtrans',
+        paymentCardLabel: 'Kartu Kredit / Debit 3DS',
+        plans: {
+            free: {
+                maxStoresLabel: '1 toko · 1 akun pemilik',
+                tagline: 'Audit pencairan dasar & bukti foto SHA-256 untuk toko baru.',
+                features: [
+                    'Impor CSV mutasi & Brankas Bukti Foto SHA-256',
+                    'Cek Toko Otomatis & Gerbang A (Banding Klaim PDF)',
+                    'Simulasi margin promo per SKU & Peta Wilayah COD',
+                    'Jejak audit permanen ber-hash SHA-256',
+                ],
+            },
+            plus: {
+                maxStoresLabel: 'Hingga 3 toko · +3 akun staf',
+                tagline: 'Kontrol margin SKU, skrining COD WhatsApp, dan kolaborasi tim.',
+                features: [
+                    'Semua fitur Free tanpa batas klaim Gerbang A',
+                    'Gerbang B: Koreksi harga SKU merugi & jeda COD wilayah',
+                    'Skrining COD pra-kirim + draf konfirmasi WhatsApp',
+                    'Catat biaya operasional luar + scan nota OCR',
+                    'Simulasi paket promo bundling & akses tim (Gudang, Keuangan, Akuntan)',
+                ],
+            },
+            pro: {
+                maxStoresLabel: 'Multi-toko · Tim penuh & Akuntan',
+                tagline: 'Kepatuhan penuh PPh 22 PMK 37/2025, Coretax DJP, & intelijen harga pasar.',
+                features: [
+                    'Semua fitur Plus untuk seluruh toko marketplace',
+                    'Gerbang C: Kertas kerja pajak PMK 37/2025 & kunci kuota Rp 500 juta',
+                    'Ekspor resmi CSV Coretax DJP & surat rekonsiliasi e-Bupot PPh 22',
+                    'Pembanding harga pasar kompetitor (Google Shopping)',
+                    'Peringatan dini SLA klaim <48 jam via Telegram, Email & Webhook',
+                ],
+            },
+        },
+    },
+    page: {
+        eyebrow: 'Paket SaaS Nusawache',
+        title: 'Paket Transparan untuk Setiap Skala Toko UMKM',
+        subtitle:
+            'Mulai gratis untuk audit pencairan dasar, lalu tingkatkan ke Plus atau Pro saat toko butuh kontrol margin tim dan kepatuhan PPh 22 PMK 37/2025.',
+        assurances: [
+            {
+                title: 'Aktivasi Otomatis via Midtrans',
+                desc: 'Begitu pembayaran QRIS, Virtual Account, e-Wallet, atau Kartu Kredit terverifikasi, kapasitas paket langsung aktif tanpa tunggu manual.',
+            },
+            {
+                title: 'Satu Paket untuk Seluruh Tim',
+                desc: 'Upgrade dari akun Owner UMKM langsung berlaku bagi Staf Keuangan, Staf Gudang, dan Akuntan Pajak dalam workspace yang sama.',
+            },
+            {
+                title: 'Tercatat di Jejak Audit SHA-256',
+                desc: 'Setiap transaksi dan perubahan paket tersimpan permanen di menu Paket & Tagihan serta Audit Trail untuk kebutuhan pembukuan toko.',
+            },
+        ],
+        matrixEyebrow: 'Perbandingan Fitur',
+        matrixTitle: 'Rincian Akses Free, Plus, dan Pro',
+        matrixDesc:
+            'Setiap batas kuota dan gerbang persetujuan di bawah diterapkan langsung pada aturan izin backend Nusawache.',
+        matrixCaption: 'Perbandingan kapasitas toko, akun staf, dan fitur antara paket Free, Plus, dan Pro',
+        matrixFeatureCol: 'Fitur & Batasan',
+        matrixPerMonth: '/bln',
+        included: 'Termasuk',
+        notIncluded: 'Tidak termasuk',
+        groups: [
+            {
+                group: 'Kapasitas Toko & Tim',
+                rows: [
+                    {
+                        feature: 'Kuota toko marketplace',
+                        detail: 'Impor mutasi Shopee, TikTok Shop, dan Tokopedia',
+                        free: '1 toko',
+                        plus: 'Hingga 3 toko',
+                        pro: 'Tanpa batas',
+                    },
+                    {
+                        feature: 'Akun staf tambahan',
+                        detail: 'Peran Gudang, Keuangan, dan Akuntan dalam satu workspace',
+                        free: '0 (Owner saja)',
+                        plus: 'Hingga 3 akun',
+                        pro: 'Tanpa batas',
+                    },
+                    {
+                        feature: 'Impor CSV & Brankas Bukti Foto',
+                        detail: 'Unggah CSV mutasi, HPP SKU, serta foto timbangan dan resi ber-hash SHA-256',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                ],
+            },
+            {
+                group: 'Audit & Otorisasi 3 Gerbang',
+                rows: [
+                    {
+                        feature: 'Cek Toko Otomatis & Gerbang A',
+                        detail: 'Deteksi selisih payout > Rp 500 dan buat PDF banding klaim',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Simulasi margin dasar & Peta Wilayah COD',
+                        detail: 'Uji diskon per SKU dan lihat rasio retur COD per provinsi',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Gerbang B: Koreksi harga & jeda COD',
+                        detail: 'Ubah harga SKU merugi dan jeda pengiriman COD wilayah berisiko',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Skrining COD pra-kirim + draf WhatsApp',
+                        detail: 'Saring risiko pesanan COD sebelum kirim beserta draf pesan konfirmasi',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Biaya operasional luar & scan nota OCR',
+                        detail: 'Catat biaya luar marketplace, simulasi promo bundling, dan OCR Tesseract',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                ],
+            },
+            {
+                group: 'Pajak PMK 37/2025, Pasar & Peringatan',
+                rows: [
+                    {
+                        feature: 'Jejak Audit SHA-256',
+                        detail: 'Riwayat setiap langkah hitung dan persetujuan manusia',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Gerbang C: Kunci kertas kerja PMK 37/2025',
+                        detail: 'Penguncian kuota omzet Rp 500 juta lintas toko (khusus Owner)',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Unggah e-Bupot & ekspor CSV Coretax DJP',
+                        detail: 'Rekonsiliasi bukti potong PPh 22 dan draf surat pernyataan',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Pembanding harga pasar kompetitor',
+                        detail: 'Cek harga pasar Google Shopping lewat SerpApi (cache 24 jam)',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Peringatan dini SLA klaim <48 jam',
+                        detail: 'Notifikasi otomatis via Telegram, email Resend, dan webhook',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                ],
+            },
+        ],
+        faqEyebrow: 'Pertanyaan Umum',
+        faqTitle: 'FAQ Paket & Pembayaran',
+        faqDesc: 'Jawaban singkat soal tagihan, kuota tim, dan alur aktivasi melalui Midtrans Snap.',
+        faqs: [
+            {
+                q: 'Apakah paket Free membutuhkan kartu kredit?',
+                a: 'Tidak. Paket Free berlaku Rp 0 selamanya untuk 1 toko tanpa kartu kredit. Anda juga bisa masuk ke Judge Sandbox berisi 450 contoh pesanan untuk mencoba alur audit terlebih dahulu.',
+            },
+            {
+                q: 'Apa keuntungan memilih siklus tahunan?',
+                a: 'Tagihan tahunan dihitung 10 bulan sehingga Anda hemat 2 bulan. Paket Plus menjadi Rp 1.490.000/tahun (setara Rp 124.167/bulan) dan Pro menjadi Rp 3.490.000/tahun (setara Rp 290.833/bulan).',
+            },
+            {
+                q: 'Bagaimana proses aktivasi setelah bayar lewat QRIS atau Virtual Account?',
+                a: 'Pembayaran diproses melalui popup Midtrans Snap. Begitu transaksi terverifikasi lunas, status paket langsung diperbarui otomatis atau dapat disinkronkan ulang dari halaman Paket & Tagihan.',
+            },
+            {
+                q: 'Apakah setiap anggota tim harus membeli paket terpisah?',
+                a: 'Tidak. Langganan aktif pada akun Pemilik Toko (Owner) langsung mencakup Staf Gudang, Staf Keuangan, dan Akuntan Pajak dalam workspace yang sama sesuai batas kuota paket.',
+            },
+            {
+                q: 'Apakah bisa berpindah paket saat toko mulai berkembang?',
+                a: 'Bisa. Anda dapat meningkatkan dari Free ke Plus atau Pro kapan saja lewat halaman Paket & Tagihan, dan riwayat setiap perubahan paket tercatat di Jejak Audit SHA-256.',
+            },
+        ],
+        ctaTitle: 'Ingin mencoba sebelum memilih paket?',
+        ctaSubtitle: 'Uji Cek Toko Otomatis dan 3 gerbang persetujuan memakai 450 contoh pesanan.',
+        ctaLabel: 'Coba Sandbox',
+        ctaBusyLabel: 'Memuat...',
+        secondaryCtaLabel: 'Tanya Tim',
+    },
+};

@@ -233,7 +233,8 @@ export const FEATURES_CONTENT_EN: FeaturesContent = {
             {
                 key: 'tools',
                 title: '6 Rust Backend Calculation Tools',
-                shortDesc: 'The agent invokes deterministic Rust functions and MySQL queries—never guessing numbers in text.',
+                shortDesc:
+                    'The agent invokes deterministic Rust functions and MySQL queries—never guessing numbers in text.',
                 badge: 'Deterministic Execution',
                 heading: 'Currency Math Executed by Rust Over MySQL',
                 summary:
@@ -297,7 +298,8 @@ export const FEATURES_CONTENT_EN: FeaturesContent = {
             {
                 key: 'replan',
                 title: 'Adaptive Replan on Rejection',
-                shortDesc: 'When you reject a proposal with notes, the agent recalculates a new scenario around your limits.',
+                shortDesc:
+                    'When you reject a proposal with notes, the agent recalculates a new scenario around your limits.',
                 badge: 'Adaptive Planning',
                 heading: 'Adapts Proposals to Your Store Promo Policy',
                 summary:
@@ -326,7 +328,8 @@ export const FEATURES_CONTENT_EN: FeaturesContent = {
             {
                 key: 'audit',
                 title: 'SHA-256 Audit Log & Dual Engine Mode',
-                shortDesc: 'Runs reliably with either Google Gemini Live or deterministic simulation without an API key.',
+                shortDesc:
+                    'Runs reliably with either Google Gemini Live or deterministic simulation without an API key.',
                 badge: 'Reliability & Audit',
                 heading: 'Permanent Records Ready to Inspect Anytime',
                 summary:

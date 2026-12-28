@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { FeatureGate } from '../components/FeatureGate';
 import { PageHeader } from '../components/PageHeader';
@@ -7,6 +8,7 @@ import { Pagination } from '../components/Pagination';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge, type BadgeTone } from '../components/StatusBadge';
 import type { ChannelFilter } from '../data/nusawacheStatic';
+import { translateBackendText } from '../i18n/backendMapper';
 import { AppShell } from '../layouts/AppShell';
 
 interface KpiItem {
@@ -109,12 +111,13 @@ export default function Dashboard({
     canViewFinancials,
     evidenceCount,
 }: DashboardProps) {
+    const { t } = useTranslation();
     const [selectedChannel, setSelectedChannel] = useState<ChannelFilter>('all');
     const [actionPage, setActionPage] = useState(1);
 
     if (!canViewFinancials) {
         return (
-            <AppShell activeNav="dashboard" breadcrumb="Dashboard">
+            <AppShell activeNav="dashboard" breadcrumb={t('dashboard.breadcrumb')}>
                 <section className="rounded-[24px] bg-white border border-[#1F3D2B]/12 p-6 sm:p-8 flex flex-col gap-5 max-w-[760px]">
                     <div className="flex items-start gap-3.5">
                         <div className="w-11 h-11 rounded-[14px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
@@ -124,14 +127,13 @@ export default function Dashboard({
                         </div>
                         <div>
                             <StatusBadge tone="accent" icon="lock">
-                                Area Tim Gudang
+                                {t('dashboard.restrictedEyebrow')}
                             </StatusBadge>
                             <h1 className="font-display text-[24px] sm:text-[28px] font-bold text-[#1F3D2B] mt-2">
-                                Fokus Bukti Packing &amp; Retur COD
+                                {t('dashboard.restrictedTitle')}
                             </h1>
                             <p className="font-body text-[13.5px] text-[#355240] mt-1">
-                                {evidenceCount} berkas bukti tersimpan. Nominal omzet dan pajak dibatasi untuk peran
-                                gudang.
+                                {t('dashboard.restrictedDesc', { count: evidenceCount })}
                             </p>
                         </div>
                     </div>
@@ -152,15 +154,15 @@ export default function Dashboard({
                                         </span>
                                         <div className="min-w-0">
                                             <p className="font-title text-[14.5px] font-semibold text-[#1F3D2B] truncate">
-                                                {task.title}
+                                                {translateBackendText(task.title, t)}
                                             </p>
                                             <p className="font-body text-[12.5px] text-[#355240] truncate">
-                                                {task.badge}
+                                                {translateBackendText(task.badge, t)}
                                             </p>
                                         </div>
                                     </div>
                                     <Link href={task.href} className="credix-btn-solid px-4 h-[38px] text-[12.5px]">
-                                        {task.ctaLabel}
+                                        {translateBackendText(task.ctaLabel, t)}
                                     </Link>
                                 </div>
                             ))}
@@ -171,7 +173,7 @@ export default function Dashboard({
                         <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                             photo_camera
                         </span>
-                        <span>Buka Impor &amp; Vault</span>
+                        <span>{t('dashboard.restrictedCta')}</span>
                     </Link>
                 </section>
             </AppShell>
@@ -191,18 +193,27 @@ export default function Dashboard({
     );
 
     return (
-        <AppShell activeNav="dashboard" breadcrumb="Dashboard" showNotifications pendingCount={hitlQueue.length}>
+        <AppShell
+            activeNav="dashboard"
+            breadcrumb={t('dashboard.breadcrumb')}
+            showNotifications
+            pendingCount={hitlQueue.length}
+        >
             <PageHeader
                 icon="space_dashboard"
-                title="Ringkasan"
-                accent="Kas & Pajak"
-                subtitle={`${totalOrders} pesanan (${decemberOrders} Des) · ${anomalyCount} selisih terdeteksi`}
+                title={t('dashboard.titlePrefix')}
+                accent={`${t('dashboard.titleHighlight')} ${t('dashboard.titleSuffix')}`}
+                subtitle={t('dashboard.subtitle', {
+                    total: totalOrders,
+                    december: decemberOrders,
+                    anomalies: anomalyCount,
+                })}
                 actions={
                     <Link href="/agent" className="credix-btn-purple h-[42px] px-4 text-[13px]">
                         <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                             play_arrow
                         </span>
-                        <span>Jalankan Audit</span>
+                        <span>{t('dashboard.runDailyAudit')}</span>
                     </Link>
                 }
             />
@@ -218,15 +229,13 @@ export default function Dashboard({
                         </span>
                         <div className="min-w-0">
                             <p className="font-title text-[15px] font-semibold text-[#1F3D2B]">
-                                Belum ada mutasi marketplace
+                                {t('dashboard.emptyTitle')}
                             </p>
-                            <p className="font-body text-[13px] text-[#355240]">
-                                Unggah CSV penjualan atau muat 450 contoh pesanan di kanan atas.
-                            </p>
+                            <p className="font-body text-[13px] text-[#355240]">{t('dashboard.emptyDesc')}</p>
                         </div>
                     </div>
                     <Link href="/ingest" className="credix-btn-solid h-[40px] px-4 text-[13px]">
-                        Unggah CSV
+                        {t('dashboard.emptyCta')}
                     </Link>
                 </section>
             )}
@@ -234,21 +243,21 @@ export default function Dashboard({
             {/* 4 Core KPI Cards */}
             <FeatureGate featureKey="dashboard.kpis" minTier="free">
                 <section
-                    aria-label="Indikator Utama"
+                    aria-label={t('dashboard.kpiAria')}
                     className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[1.45fr_1fr_1fr_1fr] gap-4"
                 >
                     {primaryKpi && (
                         <StatCard
                             tone="hero"
                             icon={KPI_ICONS[0]}
-                            label={primaryKpi.label}
-                            value={primaryKpi.value}
+                            label={translateBackendText(primaryKpi.label, t)}
+                            value={translateBackendText(primaryKpi.value, t)}
                             badge={
                                 <StatusBadge tone="accent" icon="verified">
-                                    {primaryKpi.badge}
+                                    {translateBackendText(primaryKpi.badge, t)}
                                 </StatusBadge>
                             }
-                            hint={primaryKpi.subtitle}
+                            hint={translateBackendText(primaryKpi.subtitle, t)}
                             className="sm:col-span-2 xl:col-span-1 min-h-[156px]"
                         />
                     )}
@@ -258,10 +267,14 @@ export default function Dashboard({
                             key={kpi.label}
                             tone="sand"
                             icon={KPI_ICONS[idx + 1] ?? 'insights'}
-                            label={kpi.label}
-                            value={kpi.value}
-                            badge={<StatusBadge tone={kpiTone(kpi.badgeTone)}>{kpi.badge}</StatusBadge>}
-                            hint={kpi.subtitle}
+                            label={translateBackendText(kpi.label, t)}
+                            value={translateBackendText(kpi.value, t)}
+                            badge={
+                                <StatusBadge tone={kpiTone(kpi.badgeTone)}>
+                                    {translateBackendText(kpi.badge, t)}
+                                </StatusBadge>
+                            }
+                            hint={translateBackendText(kpi.subtitle, t)}
                             className="min-h-[156px]"
                         />
                     ))}
@@ -271,7 +284,7 @@ export default function Dashboard({
             {/* Priority Tasks */}
             <FeatureGate featureKey="dashboard.action_center" minTier="free">
                 <section
-                    aria-label="Tugas Prioritas Hari Ini"
+                    aria-label={t('dashboard.actionAria')}
                     className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4"
                 >
                     <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
@@ -280,11 +293,11 @@ export default function Dashboard({
                                 checklist
                             </span>
                             <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                Tugas Prioritas Hari Ini
+                                {t('dashboard.actionTitle')}
                             </h2>
                         </div>
                         <StatusBadge tone={actionCenter.length > 0 ? 'warn' : 'ok'} icon="flag">
-                            {actionCenter.length} tugas
+                            {t('dashboard.actionCount', { count: actionCenter.length })}
                         </StatusBadge>
                     </div>
 
@@ -298,11 +311,11 @@ export default function Dashboard({
                                     task_alt
                                 </span>
                                 <p className="font-title text-[14.5px] font-semibold text-[#15473E]">
-                                    Semua tugas mendesak sudah tertangani
+                                    {t('dashboard.actionEmptyTitle')}
                                 </p>
                             </div>
                             <Link href="/ingest" className="credix-btn h-[38px] px-4 text-[12.5px]">
-                                Unggah Data Baru
+                                {t('dashboard.actionEmptyCta')}
                             </Link>
                         </div>
                     ) : (
@@ -332,10 +345,10 @@ export default function Dashboard({
                                                         icon={taskIcon(task.priority)}
                                                         className="w-fit"
                                                     >
-                                                        {task.badge}
+                                                        {translateBackendText(task.badge, t)}
                                                     </StatusBadge>
                                                     <h3 className="font-title text-[14.5px] font-semibold text-[#1F3D2B]">
-                                                        {task.title}
+                                                        {translateBackendText(task.title, t)}
                                                     </h3>
                                                 </div>
                                                 <Link
@@ -346,7 +359,7 @@ export default function Dashboard({
                                                             : 'credix-btn px-3.5 h-[36px] text-[12px] shrink-0'
                                                     }
                                                 >
-                                                    {task.ctaLabel}
+                                                    {translateBackendText(task.ctaLabel, t)}
                                                 </Link>
                                             </div>
                                         </article>
@@ -359,7 +372,7 @@ export default function Dashboard({
                                     pageSize={ACTION_PAGE_SIZE}
                                     totalItems={actionCenter.length}
                                     onPageChange={setActionPage}
-                                    itemLabel="tugas"
+                                    itemLabel={t('dashboard.taskItemLabel')}
                                 />
                             )}
                         </>
@@ -377,9 +390,9 @@ export default function Dashboard({
                             </span>
                             <div>
                                 <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                    Tren Pencairan Harian
+                                    {t('dashboard.chartTitle')}
                                 </h2>
-                                <p className="font-body text-[12.5px] text-[#355240]">Mutasi bersih 14 hari terakhir</p>
+                                <p className="font-body text-[12.5px] text-[#355240]">{t('dashboard.chartSub')}</p>
                             </div>
                         </div>
 
@@ -387,7 +400,7 @@ export default function Dashboard({
                             className="flex items-center gap-1 bg-[#E8DCC4]/65 p-1 rounded-full self-start"
                             id="channel-tabs"
                             role="group"
-                            aria-label="Filter kanal grafik"
+                            aria-label={t('dashboard.chartFilterAria')}
                         >
                             {CHANNEL_TABS.map((tab) => {
                                 const isActive = tab.key === selectedChannel;
@@ -403,7 +416,7 @@ export default function Dashboard({
                                                 : 'px-3 py-1 rounded-full font-label text-[12px] text-[#355240] hover:text-[#1F3D2B]'
                                         }
                                     >
-                                        {tab.label}
+                                        {tab.key === 'all' ? t('dashboard.channelAll') : tab.label}
                                     </button>
                                 );
                             })}
@@ -416,7 +429,7 @@ export default function Dashboard({
                             className="w-full h-56 xl:h-64"
                             preserveAspectRatio="none"
                             role="img"
-                            aria-label="Grafik tren pencairan bersih 14 hari"
+                            aria-label={t('dashboard.chartAria')}
                         >
                             <defs>
                                 <linearGradient id="kc-area" x1="0" y1="0" x2="0" y2="1">
@@ -454,11 +467,11 @@ export default function Dashboard({
                             />
                         </svg>
                         <div className="flex items-center justify-between font-mono text-[11px] text-[#355240] px-1">
-                            <span>H-13</span>
-                            <span>H-10</span>
-                            <span>H-7</span>
-                            <span>H-4</span>
-                            <span>Hari Ini</span>
+                            <span>{t('dashboard.dayMinus13')}</span>
+                            <span>{t('dashboard.dayMinus10')}</span>
+                            <span>{t('dashboard.dayMinus7')}</span>
+                            <span>{t('dashboard.dayMinus4')}</span>
+                            <span>{t('dashboard.dayToday')}</span>
                         </div>
                     </div>
                 </div>
@@ -473,10 +486,12 @@ export default function Dashboard({
                                 >
                                     verified_user
                                 </span>
-                                <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">Antrean Izin</h2>
+                                <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                    {t('dashboard.queueTitle')}
+                                </h2>
                             </div>
                             <StatusBadge tone={hitlQueue.length > 0 ? 'warn' : 'ok'}>
-                                {hitlQueue.length} gerbang
+                                {t('dashboard.queueCount', { count: hitlQueue.length })}
                             </StatusBadge>
                         </div>
 
@@ -489,7 +504,7 @@ export default function Dashboard({
                                     check_circle
                                 </span>
                                 <p className="font-title text-[14px] font-semibold text-[#15473E]">
-                                    Semua Gerbang Selesai
+                                    {t('dashboard.queueEmptyTitle')}
                                 </p>
                             </div>
                         ) : (
@@ -505,13 +520,15 @@ export default function Dashboard({
                                                 {item.gate_code}
                                             </span>
                                             <span className="font-mono text-[11.5px] font-semibold text-[#613E0E] tabular-nums">
-                                                {item.sla}
+                                                {translateBackendText(item.sla, t)}
                                             </span>
                                         </div>
                                         <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B] truncate">
-                                            {item.title}
+                                            {translateBackendText(item.title, t)}
                                         </p>
-                                        <p className="font-mono text-[12px] text-[#355240]">{item.detail}</p>
+                                        <p className="font-mono text-[12px] text-[#355240]">
+                                            {translateBackendText(item.detail, t)}
+                                        </p>
                                     </Link>
                                 ))}
                             </div>
@@ -519,7 +536,7 @@ export default function Dashboard({
                     </div>
 
                     <Link href="/approvals" className="credix-btn-solid w-full h-[42px] text-[13px]">
-                        Buka Kotak Persetujuan
+                        {t('dashboard.queueCta')}
                     </Link>
                 </div>
             </section>
@@ -530,39 +547,45 @@ export default function Dashboard({
                     featureKey="dashboard.tax_quota"
                     permission="tax.coretax"
                     minTier="pro"
-                    title="Rincian Kuota Pajak Lintas Toko PMK 37/2025"
+                    title={t('dashboard.taxEyebrow')}
                 >
                     <section
-                        aria-label="Kuota Bebas PPh 22 PMK 37/2025"
+                        aria-label={t('dashboard.taxAria')}
                         className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4"
                     >
                         <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5">
+                            <div className="flex items-start gap-2.5 min-w-0">
                                 <span
-                                    className="material-symbols-outlined text-[20px] text-[#4A551F]"
+                                    className="material-symbols-outlined text-[20px] text-[#4A551F] mt-0.5 shrink-0"
                                     aria-hidden="true"
                                 >
                                     account_balance
                                 </span>
-                                <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                    Kuota Omzet PMK 37/2025
-                                </h2>
+                                <div className="min-w-0">
+                                    <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
+                                        {t('dashboard.taxTitle', { gross: taxProgress.ytdGrossFormatted })}
+                                    </h2>
+                                    <p className="font-body text-[12.5px] text-[#355240] mt-0.5">
+                                        {t('dashboard.taxDesc', {
+                                            remaining: taxProgress.remainingFormatted,
+                                            wrongDpp: taxProgress.wrongDppOrders,
+                                            unreversed: taxProgress.unreversedReturnOrders,
+                                            overDeducted: taxProgress.overDeductedFormatted,
+                                        })}
+                                    </p>
+                                </div>
                             </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <StatusBadge tone="neutral" icon="payments">
-                                    Omzet {taxProgress.ytdGrossFormatted}
-                                </StatusBadge>
-                                <StatusBadge tone="accent" icon="savings">
-                                    Sisa {taxProgress.remainingFormatted}
-                                </StatusBadge>
-                                <StatusBadge tone="danger" icon="percent">
-                                    Lebih Potong {taxProgress.overDeductedFormatted}
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <StatusBadge tone="accent" icon="percent">
+                                    {t('dashboard.taxQuotaPct', {
+                                        pct: taxProgress.utilizationPct.toFixed(1).replace('.', ','),
+                                    })}
                                 </StatusBadge>
                                 <Link
                                     href="/approvals"
                                     className="font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-4 hover:text-[#1F3D2B] ml-1"
                                 >
-                                    Gerbang C
+                                    {t('dashboard.taxCta')}
                                 </Link>
                             </div>
                         </div>
@@ -570,7 +593,7 @@ export default function Dashboard({
                         <div>
                             <div
                                 role="progressbar"
-                                aria-label="Persentase akumulasi omzet terhadap batas bebas PPh 22 Rp 500 juta"
+                                aria-label={t('dashboard.taxBarAria')}
                                 aria-valuenow={Math.min(100, Math.round(taxProgress.utilizationPct))}
                                 aria-valuemin={0}
                                 aria-valuemax={100}
@@ -586,20 +609,20 @@ export default function Dashboard({
                                     aria-hidden="true"
                                     style={{ left: '85%' }}
                                     className="absolute inset-y-0 w-0.5 bg-[#613E0E]/55"
-                                    title="Batas peringatan 85% (Rp 425 juta)"
+                                    title={t('dashboard.taxWarnTitle')}
                                 />
                                 <span
                                     aria-hidden="true"
                                     style={{ left: '95%' }}
                                     className="absolute inset-y-0 w-0.5 bg-[#7A1F1A]/65"
-                                    title="Batas siaga 95% (Rp 475 juta)"
+                                    title={t('dashboard.taxAlertTitle')}
                                 />
                             </div>
                             <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] text-[#355240] tabular-nums">
                                 <span>0%</span>
-                                <span>85% (Rp 425 Jt)</span>
-                                <span>95% (Rp 475 Jt)</span>
-                                <span>100% (Rp 500 Jt)</span>
+                                <span>{t('dashboard.taxTickWarn')}</span>
+                                <span>{t('dashboard.taxTickAlert')}</span>
+                                <span>{t('dashboard.taxTickMax')}</span>
                             </div>
                         </div>
 

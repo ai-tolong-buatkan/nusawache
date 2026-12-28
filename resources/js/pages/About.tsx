@@ -247,37 +247,37 @@ export default function About({ signedIn, stats }: AboutProps) {
                             </div>
 
                             {/* .about-hero Editorial 2-Col Mosaic */}
-                            <div className="kc-load-3 mt-12 sm:mt-16 grid grid-cols-1 lg:grid-cols-[1.06fr_0.94fr] gap-6 items-stretch">
-                                <div className="flex flex-col gap-6">
-                                    <div className="rounded-[25px] overflow-hidden border border-white/20 credix-shadow bg-[#13261B]">
-                                        <picture>
+                            <div className="kc-load-3 mt-10 sm:mt-12 grid grid-cols-1 lg:grid-cols-[1.02fr_0.98fr] gap-5 sm:gap-6 items-stretch">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 gap-5 lg:min-h-[440px]">
+                                    <div className="relative rounded-[22px] overflow-hidden border border-white/20 credix-shadow bg-[#13261B] aspect-[16/10] lg:aspect-auto">
+                                        <picture className="block h-full w-full lg:absolute lg:inset-0">
                                             <source srcSet="/images/credix/umkm-packing.webp" type="image/webp" />
                                             <img
                                                 src="/images/credix/umkm-packing.jpg"
-                                                alt="Staf pengemasan memeriksa daftar kirim dan resi pada paket kardus di meja kayu"
+                                                alt={t('about.altPackingList')}
                                                 width={1280}
                                                 height={853}
-                                                className="w-full aspect-[16/10] object-cover object-[50%_20%]"
+                                                className="h-full w-full object-cover object-[50%_22%]"
                                             />
                                         </picture>
                                     </div>
-                                    <div className="rounded-[25px] overflow-hidden border border-[#1F3D2B]/14 bg-[#E8DCC4]">
-                                        <picture>
+                                    <div className="relative rounded-[22px] overflow-hidden border border-[#1F3D2B]/14 bg-[#E8DCC4] aspect-[16/10] lg:aspect-auto">
+                                        <picture className="block h-full w-full lg:absolute lg:inset-0">
                                             <source srcSet="/images/credix/team-reconcile.webp" type="image/webp" />
                                             <img
                                                 src="/images/credix/team-reconcile.jpg"
-                                                alt="Dua pelaku usaha mencocokkan laporan pencairan dan catatan keuangan di meja kerja"
+                                                alt={t('about.altMatchingReport')}
                                                 width={1280}
                                                 height={854}
                                                 loading="lazy"
-                                                className="w-full aspect-[16/9] object-cover object-center"
+                                                className="h-full w-full object-cover object-center"
                                             />
                                         </picture>
                                     </div>
                                 </div>
 
-                                {/* Tall .white-card-holder Sand Beige Manifesto Card */}
-                                <div className="rounded-[25px] bg-[#E8DCC4] border border-[#1F3D2B]/14 p-8 sm:p-[40px] lg:pt-[180px] flex flex-col justify-between gap-10 credix-shadow">
+                                {/* Sand Beige Manifesto Card balanced tightly to match both photos */}
+                                <div className="rounded-[22px] bg-[#E8DCC4] border border-[#1F3D2B]/14 p-7 sm:p-9 lg:p-10 flex flex-col justify-between gap-7 credix-shadow">
                                     <div className="flex flex-col gap-5">
                                         <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F] self-start">
                                             {t('about.bgEyebrow')}
@@ -362,7 +362,10 @@ export default function About({ signedIn, stats }: AboutProps) {
                                     }
                                     className="w-[64px] h-[44px] rounded-full border border-[#1F3D2B]/28 inline-flex items-center justify-center text-[#1F3D2B] hover:bg-[#1F3D2B] hover:text-[#FAF8F3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors"
                                 >
-                                    <span className="material-symbols-outlined text-[20px] rtl:rotate-180" aria-hidden="true">
+                                    <span
+                                        className="material-symbols-outlined text-[20px] rtl:rotate-180"
+                                        aria-hidden="true"
+                                    >
                                         arrow_back
                                     </span>
                                 </button>
@@ -372,7 +375,10 @@ export default function About({ signedIn, stats }: AboutProps) {
                                     onClick={() => setActiveSlide((prev) => (prev + 1) % metricsSlides.length)}
                                     className="w-[64px] h-[44px] rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center hover:bg-[#294E38] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors"
                                 >
-                                    <span className="material-symbols-outlined text-[20px] rtl:rotate-180" aria-hidden="true">
+                                    <span
+                                        className="material-symbols-outlined text-[20px] rtl:rotate-180"
+                                        aria-hidden="true"
+                                    >
                                         arrow_forward
                                     </span>
                                 </button>
@@ -467,12 +473,12 @@ export default function About({ signedIn, stats }: AboutProps) {
                         <div className="pt-8 sm:pt-10 grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6 items-stretch">
                             {urgencyCards.map((item) => (
                                 <Reveal key={item.num} className="h-full">
-                                    <article className="h-full rounded-2xl bg-white/[0.05] border border-white/10 p-6 sm:p-7 flex flex-col gap-4 transition-colors duration-200 hover:bg-white/[0.075] hover:border-white/20 text-start">
-                                        <div className="flex items-center justify-between gap-3">
-                                            <span className="font-numeric text-[28px] sm:text-[32px] font-bold leading-none text-[#ACBD5E] tabular-nums">
+                                    <article className="h-full rounded-[14px] bg-[#193324] border border-[#E8DCC4]/16 p-6 sm:p-7 flex flex-col gap-5 text-start">
+                                        <div className="flex items-baseline justify-between gap-3 pb-3.5 border-b border-[#E8DCC4]/12">
+                                            <span className="font-numeric text-[28px] sm:text-[32px] font-bold leading-none text-[#C2D275] tabular-nums">
                                                 {item.num}
                                             </span>
-                                            <span className="rounded-full bg-white/[0.07] border border-white/12 px-3 py-1 font-label text-[11px] font-semibold uppercase tracking-[0.05em] text-[#E8DCC4]">
+                                            <span className="font-label text-[12.5px] font-medium text-[#E8DCC4]/88">
                                                 {item.topic}
                                             </span>
                                         </div>
@@ -481,34 +487,26 @@ export default function About({ signedIn, stats }: AboutProps) {
                                             <h3 className="font-display text-[20px] sm:text-[22px] font-semibold leading-[1.28] tracking-[-0.015em] text-[#FAF8F3]">
                                                 {item.title}
                                             </h3>
-                                            <p className="mt-2 font-body text-[14.5px] leading-[1.58] text-[#E8DCC4]/90">
+                                            <p className="mt-2 font-body text-[14.5px] leading-[1.6] text-[#E8DCC4]">
                                                 {item.summary}
                                             </p>
                                         </div>
 
-                                        <div className="mt-auto pt-2 flex flex-col gap-3 min-w-0">
-                                            <div className="rounded-xl bg-[#F0B475]/[0.09] border border-[#F0B475]/25 px-4 py-3">
-                                                <p className="flex items-center gap-2 font-label text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[#F6C886]">
-                                                    <span
-                                                        aria-hidden="true"
-                                                        className="w-1.5 h-1.5 rounded-full bg-[#F6C886] shrink-0"
-                                                    />
-                                                    <span>{t('about.riskHeading')}</span>
+                                        <div className="mt-auto pt-1 flex flex-col gap-4 min-w-0">
+                                            <div className="border-t border-[#E8DCC4]/14 pt-3.5">
+                                                <p className="font-label text-[12.5px] font-semibold text-[#E8DCC4]">
+                                                    {t('about.riskHeading')}
                                                 </p>
-                                                <p className="mt-1.5 font-body text-[14px] leading-[1.55] text-[#FAF8F3]/95">
+                                                <p className="mt-1 font-body text-[14px] leading-[1.58] text-[#FAF8F3]/92">
                                                     {item.risk}
                                                 </p>
                                             </div>
 
-                                            <div className="rounded-xl bg-[#ACBD5E]/[0.10] border border-[#ACBD5E]/28 px-4 py-3">
-                                                <p className="flex items-center gap-2 font-label text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[#C8D978]">
-                                                    <span
-                                                        aria-hidden="true"
-                                                        className="w-1.5 h-1.5 rounded-full bg-[#C8D978] shrink-0"
-                                                    />
-                                                    <span>{t('about.responseHeading')}</span>
+                                            <div className="border-t border-[#E8DCC4]/14 pt-3.5">
+                                                <p className="font-label text-[12.5px] font-semibold text-[#C2D275]">
+                                                    {t('about.responseHeading')}
                                                 </p>
-                                                <p className="mt-1.5 font-body text-[14px] leading-[1.55] text-[#FAF8F3]/95">
+                                                <p className="mt-1 font-body text-[14px] leading-[1.58] text-[#FAF8F3]/92">
                                                     {item.response}
                                                 </p>
                                             </div>
@@ -533,8 +531,7 @@ export default function About({ signedIn, stats }: AboutProps) {
                                 </h2>
                             </div>
                             <p className="font-body text-[15px] leading-[1.58] text-[#3B5343] max-w-[360px]">
-                                Ringkasan batas kemampuan masing-masing cara kerja saat menangani pencairan dan pajak
-                                harian.
+                                {t('about.compareDesc')}
                             </p>
                         </Reveal>
 
@@ -583,8 +580,7 @@ export default function About({ signedIn, stats }: AboutProps) {
                                 {t('about.audienceTitle')}
                             </h2>
                             <p className="mt-4 font-body text-[15.5px] leading-[1.62] text-[#3B5343]">
-                                Hak akses setiap peran dijaga langsung oleh server agar pembagian kerja antara pemilik,
-                                keuangan, gudang, dan akuntan tetap rapi.
+                                {t('about.audienceDesc')}
                             </p>
                         </Reveal>
 
@@ -609,9 +605,7 @@ export default function About({ signedIn, stats }: AboutProps) {
                             <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
                                 {t('about.principlesEyebrow')}
                             </span>
-                            <p className="font-body text-[15px] text-[#3B5343]">
-                                Tiga batasan yang kami jaga dalam setiap pembaruan aplikasi.
-                            </p>
+                            <p className="font-body text-[15px] text-[#3B5343]">{t('about.principlesDesc')}</p>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-10 lg:gap-12">
@@ -664,8 +658,7 @@ export default function About({ signedIn, stats }: AboutProps) {
                                 {t('about.roadmapTitle')}
                             </h2>
                             <p className="mt-4 font-body text-[16px] leading-[1.6] text-[#1F3D2B]/78">
-                                Nusawache dirancang untuk berkembang dari karya kompetisi menjadi perangkat kerja harian
-                                bagi penjual UMKM multi-marketplace dan akuntan pendampingnya.
+                                {t('about.roadmapDesc')}
                             </p>
                             <figure className="mt-6">
                                 <div className="aspect-[16/10] w-full rounded-[24px] overflow-hidden border border-[#1F3D2B]/12 bg-[#1F3D2B]">
@@ -676,7 +669,7 @@ export default function About({ signedIn, stats }: AboutProps) {
                                         />
                                         <img
                                             src="/images/credix/owner-accountant-handshake.jpg"
-                                            alt="Pemilik usaha berjabat tangan dengan akuntan pendamping di ruang kerja"
+                                            alt={t('about.altHandshake')}
                                             loading="lazy"
                                             width={1280}
                                             height={855}
@@ -685,8 +678,7 @@ export default function About({ signedIn, stats }: AboutProps) {
                                     </picture>
                                 </div>
                                 <figcaption className="mt-2.5 font-body text-[13px] leading-[1.5] text-[#355240]">
-                                    Menghubungkan keputusan pemilik usaha dengan audit pencairan dan pajak bersama
-                                    akuntan pendamping.
+                                    {t('about.roadmapCaption')}
                                 </figcaption>
                             </figure>
                         </Reveal>

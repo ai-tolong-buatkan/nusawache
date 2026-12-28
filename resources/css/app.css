@@ -124,11 +124,11 @@
         'Nusawache Digits', 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC',
         'Noto Sans Devanagari', 'Nirmala UI', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
     --font-numeric:
-        'Manrope', 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC',
-        'Noto Sans Devanagari', 'Nirmala UI', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+        'Manrope', 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans Devanagari',
+        'Nirmala UI', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
     --font-mono:
-        'Manrope', 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC',
-        'Noto Sans Devanagari', 'Nirmala UI', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+        'Manrope', 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans Devanagari',
+        'Nirmala UI', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
     --font-sans:
         'Nusawache Digits', 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC',
         'Noto Sans Devanagari', 'Nirmala UI', 'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
@@ -310,20 +310,22 @@
 }
 
 .credix-hero-fade {
-    background: linear-gradient(180deg,
-            rgba(250, 248, 243, 0) 0%,
-            rgba(250, 248, 243, 0.015) 14%,
-            rgba(250, 248, 243, 0.05) 26%,
-            rgba(250, 248, 243, 0.12) 38%,
-            rgba(250, 248, 243, 0.22) 49%,
-            rgba(250, 248, 243, 0.35) 59%,
-            rgba(250, 248, 243, 0.5) 68%,
-            rgba(250, 248, 243, 0.65) 76%,
-            rgba(250, 248, 243, 0.79) 83%,
-            rgba(250, 248, 243, 0.9) 89%,
-            rgba(250, 248, 243, 0.96) 94%,
-            rgba(250, 248, 243, 0.99) 97%,
-            #faf8f3 100%);
+    background: linear-gradient(
+        180deg,
+        rgba(250, 248, 243, 0) 0%,
+        rgba(250, 248, 243, 0.015) 14%,
+        rgba(250, 248, 243, 0.05) 26%,
+        rgba(250, 248, 243, 0.12) 38%,
+        rgba(250, 248, 243, 0.22) 49%,
+        rgba(250, 248, 243, 0.35) 59%,
+        rgba(250, 248, 243, 0.5) 68%,
+        rgba(250, 248, 243, 0.65) 76%,
+        rgba(250, 248, 243, 0.79) 83%,
+        rgba(250, 248, 243, 0.9) 89%,
+        rgba(250, 248, 243, 0.96) 94%,
+        rgba(250, 248, 243, 0.99) 97%,
+        #faf8f3 100%
+    );
 }
 
 .credix-bezel {
@@ -356,92 +358,6 @@
 .credix-sand-card {
     background: #e8dcc4;
     border: 1px solid rgba(31, 61, 43, 0.14);
-}
-
-/* Interactive Core Audit Section (#fitur) — Cream, Deep Forest Green & Subtle Gold SaaS Aesthetics */
-.nw-audit-surface {
-    background: linear-gradient(180deg, #faf8f3 0%, #f5f0e5 50%, #faf8f3 100%);
-}
-
-.nw-audit-dots {
-    background-image: radial-gradient(rgba(31, 61, 43, 0.085) 1px, transparent 1px);
-    background-size: 24px 24px;
-    mask-image: radial-gradient(ellipse 84% 78% at 50% 48%, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.25) 68%, transparent 100%);
-    -webkit-mask-image: radial-gradient(ellipse 84% 78% at 50% 48%, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.25) 68%, transparent 100%);
-}
-
-.nw-audit-glow {
-    background:
-        radial-gradient(ellipse 52% 62% at 50% 18%, rgba(172, 189, 94, 0.18) 0%, transparent 66%),
-        radial-gradient(ellipse 34% 48% at 62% 28%, rgba(217, 177, 94, 0.14) 0%, transparent 68%),
-        radial-gradient(ellipse 34% 48% at 38% 28%, rgba(30, 92, 80, 0.1) 0%, transparent 68%);
-}
-
-.nw-audit-card {
-    overflow: visible;
-    box-shadow:
-        0 1px 2px rgba(15, 41, 22, 0.04),
-        0 8px 24px rgba(15, 41, 22, 0.045);
-}
-
-.nw-audit-card::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 3px;
-    border-top-left-radius: 15px;
-    border-top-right-radius: 15px;
-    background: linear-gradient(90deg, rgba(45, 106, 79, 0.85) 0%, rgba(172, 189, 94, 0.9) 52%, rgba(217, 177, 94, 0.85) 100%);
-    opacity: 0;
-    transition: opacity 300ms cubic-bezier(0.16, 1, 0.3, 1);
-    pointer-events: none;
-}
-
-.nw-audit-card:hover {
-    box-shadow:
-        0 0 0 1px rgba(45, 106, 79, 0.18),
-        0 0 26px rgba(45, 106, 79, 0.1),
-        0 16px 38px rgba(15, 41, 22, 0.09);
-}
-
-.nw-audit-card:hover::before {
-    opacity: 1;
-}
-
-@media (min-width: 1024px) {
-    .nw-audit-card {
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-    }
-}
-
-html[data-a11y-contrast='high'] .nw-audit-surface {
-    background: #ffffff !important;
-}
-
-html[data-a11y-contrast='high'] .nw-audit-dots,
-html[data-a11y-contrast='high'] .nw-audit-glow {
-    display: none !important;
-}
-
-html[data-a11y-contrast='high'] .nw-audit-card {
-    background: #ffffff !important;
-    border: 2px solid #0b1710 !important;
-    box-shadow: none !important;
-}
-
-html[data-a11y-motion='paused'] .nw-audit-card,
-html[data-a11y-motion='paused'] .nw-audit-card::before {
-    transform: none !important;
-    transition: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .nw-audit-card,
-    .nw-audit-card::before {
-        transform: none !important;
-        transition: none !important;
-    }
 }
 
 .credix-line {
@@ -880,12 +796,14 @@ html[data-kc-nav='fade-enter'] main {
     inset: 0;
     z-index: 40;
     pointer-events: none;
-    background: linear-gradient(90deg,
-            transparent 0%,
-            rgba(232, 220, 196, 0.22) 38%,
-            rgba(172, 189, 94, 0.12) 52%,
-            rgba(232, 220, 196, 0.16) 66%,
-            transparent 100%);
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(232, 220, 196, 0.22) 38%,
+        rgba(172, 189, 94, 0.12) 52%,
+        rgba(232, 220, 196, 0.16) 66%,
+        transparent 100%
+    );
     will-change: transform, opacity;
     animation: kc-curtain-sweep 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -902,28 +820,34 @@ html[data-kc-nav='fade-enter'] main {
 }
 
 .kc-skeleton {
-    background: linear-gradient(90deg,
-            rgba(232, 220, 196, 0.72) 25%,
-            rgba(250, 248, 243, 0.96) 50%,
-            rgba(232, 220, 196, 0.72) 75%);
+    background: linear-gradient(
+        90deg,
+        rgba(232, 220, 196, 0.72) 25%,
+        rgba(250, 248, 243, 0.96) 50%,
+        rgba(232, 220, 196, 0.72) 75%
+    );
     background-size: 200% 100%;
     animation: kc-shimmer 1.35s ease-in-out infinite;
 }
 
 .kc-skeleton-dark {
-    background: linear-gradient(90deg,
-            rgba(255, 255, 255, 0.1) 25%,
-            rgba(232, 220, 196, 0.24) 50%,
-            rgba(255, 255, 255, 0.1) 75%);
+    background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.1) 25%,
+        rgba(232, 220, 196, 0.24) 50%,
+        rgba(255, 255, 255, 0.1) 75%
+    );
     background-size: 200% 100%;
     animation: kc-shimmer 1.35s ease-in-out infinite;
 }
 
 .kc-skeleton-purple {
-    background: linear-gradient(90deg,
-            rgba(172, 189, 94, 0.16) 25%,
-            rgba(172, 189, 94, 0.34) 50%,
-            rgba(172, 189, 94, 0.16) 75%);
+    background: linear-gradient(
+        90deg,
+        rgba(172, 189, 94, 0.16) 25%,
+        rgba(172, 189, 94, 0.34) 50%,
+        rgba(172, 189, 94, 0.16) 75%
+    );
     background-size: 200% 100%;
     animation: kc-shimmer 1.35s ease-in-out infinite;
 }
@@ -1060,7 +984,6 @@ html[data-nw-motion='ready'] .kc-wf-stage[data-active='true'] .kc-wf-desc {
 }
 
 @media (prefers-reduced-motion: reduce) {
-
     .kc-load-1,
     .kc-load-2,
     .kc-load-3,
@@ -1345,7 +1268,7 @@ html[data-nw-motion='ready'] .kc-wf-stage[data-active='true'] .kc-wf-desc {
     transform: translate3d(0, 0, 0);
     will-change: transform;
     backface-visibility: hidden;
-    animation: kc-marquee 24s linear infinite;
+    animation: kc-marquee 44s linear infinite;
 }
 
 .credix-marquee-track[data-paused='true'],
@@ -1479,7 +1402,8 @@ html[data-a11y-contrast='high'] #app *:focus-visible {
 html[data-a11y-cursor='large'],
 html[data-a11y-cursor='large'] * {
     cursor:
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M4 3l24 14-10.5 2.4L13.2 31z' fill='%230b1710' stroke='%23ffffff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M4 3l24 14-10.5 2.4L13.2 31z' fill='%230b1710' stroke='%23ffffff' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E")
+            4 3,
         auto !important;
 }
 
@@ -1488,7 +1412,8 @@ html[data-a11y-cursor='large'] button,
 html[data-a11y-cursor='large'] select,
 html[data-a11y-cursor='large'] [role='button'] {
     cursor:
-        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M12 4l4 18 5-4 6 9 4-2.5-6-9 6-2z' fill='%230b1710' stroke='%23acbd5e' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E") 12 4,
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M12 4l4 18 5-4 6 9 4-2.5-6-9 6-2z' fill='%230b1710' stroke='%23acbd5e' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E")
+            12 4,
         pointer !important;
 }
 
@@ -1588,7 +1513,6 @@ html[data-a11y-images='hidden'] #app img:not([data-nw-brand='true']) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-
     .nw-a11y-panel,
     .nw-lockout-card,
     .nw-lockout-backdrop {
@@ -1848,7 +1772,6 @@ html[data-a11y-images='hidden'] #app img:not([data-nw-brand='true']) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-
     .nw-field-exaggerate,
     .nw-error-exaggerate,
     .nw-btn-recoil {

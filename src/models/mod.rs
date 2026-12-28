@@ -32,8 +32,8 @@ pub use promo_proposal::PromoProposal;
 pub use rbac::{
     ModelHasRole, PERMISSION_SPECS, Permission, ROLE_SPECS, Role, RoleHasPermission, access_tier_for_permissions,
     default_min_tier_for_permission, default_permissions_for_role, effective_permission_min_tier,
-    ensure_user_permission, invalidate_permission_tier_cache, max_staff_for_tier, max_stores_for_tier,
-    permission_tier_map, resolve_workspace_plan_tier, saas_tier_rank, set_role_permission, sync_user_role_pivot,
+    ensure_user_permission, format_permission_denied_message, invalidate_permission_tier_cache, max_staff_for_tier,
+    max_stores_for_tier, permission_denied_message, permission_tier_map, resolve_workspace_plan_tier, saas_tier_rank, set_role_permission, sync_user_role_pivot,
     user_has_permission, user_has_role, user_permissions,
 };
 pub use saas_subscription::SaasSubscription;

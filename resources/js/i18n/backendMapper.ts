@@ -132,6 +132,25 @@ const EXACT_MAP: Record<string, string> = {
     'Staf Keuangan': 'backend.roleFinance',
     'Staf Gudang': 'backend.roleWarehouse',
     'Akuntan Pajak': 'backend.roleAccountant',
+
+    // Flash toast messages
+    'Profil akun berhasil diperbarui.': 'backend.toastProfileUpdated',
+    'Permintaan ganti email dibatalkan.': 'backend.toastEmailOtpCancelled',
+    'Permintaan OTP kata sandi dibatalkan.': 'backend.toastPwOtpCancelled',
+    'Seluruh sesi aktif telah dikeluarkan. Silakan masuk kembali.': 'backend.toastSessionsRevoked',
+    'Persiapan 2FA dibatalkan.': 'backend.toast2faSetupCancelled',
+    '8 kode pemulihan baru dibuat. Kode lama tidak lagi berlaku.': 'backend.toastRecoveryRegenerated',
+    '2FA berhasil dinonaktifkan pada akun Anda.': 'backend.toast2faDisabled',
+    'Email Anda sudah terverifikasi.': 'backend.toastEmailAlreadyVerified',
+    'Tautan verifikasi email tidak valid.': 'backend.toastVerifyInvalid',
+    'Tautan verifikasi sudah dipakai atau tidak ditemukan.': 'backend.toastVerifyUsed',
+    'Tautan verifikasi sudah kedaluwarsa. Silakan kirim ulang.': 'backend.toastVerifyExpired',
+    'Alamat email Anda berhasil diverifikasi.': 'backend.toastEmailVerified',
+    'Sesi verifikasi 2FA kedaluwarsa. Silakan masuk ulang.': 'backend.toast2faSessionExpired',
+    'Kode OTP dicatat secara lokal karena layanan email belum aktif.': 'backend.toastOtpLocal',
+    'Selamat datang kembali di Konsol Super Admin Nusawache.': 'backend.toastWelcomeAdmin',
+    'Selamat datang kembali di Nusawache.': 'backend.toastWelcomeUser',
+    'Anda telah keluar dari Nusawache.': 'backend.toastLoggedOut',
 };
 
 interface PatternRule {
@@ -390,6 +409,24 @@ const PATTERN_RULES: PatternRule[] = [
     {
         re: /^Cabut akses anggota tim (.+) \(([^)]+)\)$/,
         render: (m, t) => t('backend.logRevokeMember', { name: m[1], email: m[2] }),
+    },
+
+    // Dynamic flash toasts
+    {
+        re: /^Kode OTP 6 digit telah dikirim ke (.+) \(berlaku 10 menit\)\.$/,
+        render: (m, t) => t('backend.toastOtpSent', { target: m[1] }),
+    },
+    {
+        re: /^Pengiriman email OTP belum berhasil \(([^)]+)\)\. Periksa konfigurasi provider email\.$/,
+        render: (m, t) => t('backend.toastOtpFailed', { delivery: m[1] }),
+    },
+    {
+        re: /^Alamat email akun berhasil dipindahkan ke (.+)\.$/,
+        render: (m, t) => t('backend.toastEmailChanged', { email: m[1] }),
+    },
+    {
+        re: /^Tautan verifikasi dikirim ke (.+)\.$/,
+        render: (m, t) => t('backend.toastVerifySent', { email: m[1] }),
     },
 ];
 

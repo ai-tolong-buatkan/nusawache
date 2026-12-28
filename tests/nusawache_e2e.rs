@@ -704,6 +704,9 @@ async fn shipping_failover_chain_and_24h_cache_work_end_to_end(_app: Application
     let cfg = NusawacheIntegrations {
         gemini_api_key: None,
         gemini_api_keys: None,
+        brevo_api_key: None,
+        plunk_api_key: None,
+        zoho_cpaas_api_key: None,
         gemini_model: None,
         gemini_cheapest_model: None,
         gemini_smartest_model: None,
@@ -2290,10 +2293,49 @@ async fn tts_validates_rotates_on_429_caches_wav_and_shares_cooldown_cache(app: 
     let cooled: Option<bool> = cache::get("nw_tts_cd_0_gemini-3.8-flash-lite-tts").await?;
     assert_eq!(cooled, Some(true));
 
-    // Second call with identical text serves directly from disk cache without hitting upstream.
-    let cached_path = synthesize_to_cache(&sample_text, Some("id"), Some("Kore"), &keys).await?;
+    // Second call with identical text (even with a different `lang`) serves directly from disk cache without hitting upstream.
+    let cached_path = synthesize_to_cache(&sample_text, Some("en"), Some("Kore"), &keys).await?;
     assert_eq!(cached_path, wav_path);
     assert_eq!(http.sent().len(), 2);
+
+    // Concurrent identical misses collapse behind the per-hash lock and hit upstream only once.
+    let race_text = format!("Uji TTS singleflight {}", laravel::str::uuid7());
+    let race_keys = vec!["tts-test-backup".to_string()];
+    let (r1, r2) = tokio::join!(
+        synthesize_to_cache(&race_text, Some("id"), Some("Kore"), &race_keys),
+        synthesize_to_cache(&race_text, Some("en"), Some("Kore"), &race_keys),
+    );
+    let race_path = r1?;
+    assert_eq!(r2?, race_path);
+    assert_eq!(http.sent().len(), 3);
+    let _ = tokio::fs::remove_file(&race_path).await;
+
+    // Empty key pool returns 503 for uncached text.
+    let empty_err = synthesize_to_cache("Teks belum di-cache untuk uji 503", Some("id"), Some("Kore"), &[])
+        .await
+        .expect_err("empty key pool must fail");
+    assert_eq!(empty_err.status().as_u16(), 503);
+
+    // 401/403 cools down the key across all TTS models; 404 cools down that model slot.
+    let _cooldown_http = client::fake()
+        .with(
+            "*tts-test-unauth*",
+            client::response().status(401).json(json!({ "error": "unauthorized" })),
+        )
+        .with(
+            "*tts-test-notfound*",
+            client::response().status(404).json(json!({ "error": "not found" })),
+        )
+        .prevent_stray_requests();
+    let cd_text = format!("Uji cooldown 401 dan 404 {}", laravel::str::uuid7());
+    let cd_keys = vec!["tts-test-unauth".to_string(), "tts-test-notfound".to_string()];
+    assert!(synthesize_to_cache(&cd_text, Some("id"), Some("Kore"), &cd_keys).await.is_err());
+    let key_cd_first: Option<bool> = cache::get("nw_tts_cd_0_gemini-3.8-flash-lite-tts").await?;
+    let key_cd_last: Option<bool> = cache::get("nw_tts_cd_0_gemini-2.5-flash-preview-tts").await?;
+    let model_404_cd: Option<bool> = cache::get("nw_tts_cd_1_gemini-3.8-flash-lite-tts").await?;
+    assert_eq!(key_cd_first, Some(true));
+    assert_eq!(key_cd_last, Some(true));
+    assert_eq!(model_404_cd, Some(true));
 
     let _ = tokio::fs::remove_file(&wav_path).await;
     Ok(())
@@ -2308,6 +2350,9 @@ async fn tracking_failover_falls_back_from_biteship_to_binderbyte_and_caches(_ap
     let cfg = NusawacheIntegrations {
         gemini_api_key: None,
         gemini_api_keys: None,
+        brevo_api_key: None,
+        plunk_api_key: None,
+        zoho_cpaas_api_key: None,
         gemini_model: None,
         gemini_cheapest_model: None,
         gemini_smartest_model: None,
@@ -2398,6 +2443,171 @@ ORD-BUPOT-B1,SKU-1,completed,non_cod,Jawa Barat,2026-12,300000,15000,0,15000,0,0
         .await?;
     assert_eq!(bupots.len(), 2);
     assert_ne!(bupots[0].bupot_number, bupots[1].bupot_number);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn email_failover_rotates_resend_to_brevo_to_plunk(_app: Application) -> laravel::Result<()> {
+    use app::config::services::NusawacheIntegrations;
+    use app::services::email::send_email_with_config;
+    use laravel::http::client;
+
+    let mut cfg = NusawacheIntegrations {
+        gemini_api_key: None,
+        gemini_api_keys: None,
+        gemini_model: None,
+        gemini_cheapest_model: None,
+        gemini_smartest_model: None,
+        telegram_bot_token: None,
+        telegram_chat_id: None,
+        resend_api_key: None,
+        brevo_api_key: None,
+        plunk_api_key: None,
+        zoho_cpaas_api_key: None,
+        alert_email: None,
+        mail_from_address: None,
+        webhook_url: None,
+        google_client_id: None,
+        google_client_secret: None,
+        google_redirect_uri: None,
+        rajaongkir_api_key: None,
+        biteship_api_key: None,
+        binderbyte_api_key: None,
+        shopee_partner_id: None,
+        shopee_partner_key: None,
+        shopee_api_base_url: None,
+        tiktok_shop_app_key: None,
+        tiktok_shop_app_secret: None,
+        tiktok_shop_api_base_url: None,
+        serpapi_api_key: None,
+    };
+
+    assert_eq!(
+        send_email_with_config(
+            &cfg,
+            "noreply@nusawache.web.id",
+            "user@example.com",
+            "Uji Kosong",
+            "<p>Halo</p>",
+            "Halo",
+            "test",
+        )
+        .await,
+        "logged_local"
+    );
+
+    cfg.resend_api_key = Some("re_test".into());
+    cfg.brevo_api_key = Some("xkeysib_test".into());
+    cfg.plunk_api_key = Some("sk_plunk_test".into());
+    cfg.zoho_cpaas_api_key = Some("zoho_test".into());
+
+    let http = client::fake()
+        .with(
+            "api.resend.com/*",
+            client::response()
+                .status(429)
+                .json(json!({ "message": "daily_quota_exceeded" })),
+        )
+        .with(
+            "api.brevo.com/*",
+            client::response()
+                .status(500)
+                .json(json!({ "message": "upstream error" })),
+        )
+        .with(
+            "next-api.useplunk.com/*",
+            client::response()
+                .status(503)
+                .json(json!({ "error": "unavailable" })),
+        )
+        .with(
+            "cpaas.zoho.com/*",
+            client::response().status(200).json(json!({ "message": "OK" })),
+        )
+        .prevent_stray_requests();
+
+    let status = send_email_with_config(
+        &cfg,
+        "noreply@nusawache.web.id",
+        "user@example.com",
+        "Uji Failover",
+        "<p>Halo</p>",
+        "Halo",
+        "test",
+    )
+    .await;
+    assert_eq!(status, "zoho:sent");
+    assert_eq!(http.sent().len(), 4);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn email_failover_stops_at_brevo_when_healthy(_app: Application) -> laravel::Result<()> {
+    use app::config::services::NusawacheIntegrations;
+    use app::services::email::send_email_with_config;
+    use laravel::http::client;
+
+    let cfg = NusawacheIntegrations {
+        gemini_api_key: None,
+        gemini_api_keys: None,
+        gemini_model: None,
+        gemini_cheapest_model: None,
+        gemini_smartest_model: None,
+        telegram_bot_token: None,
+        telegram_chat_id: None,
+        resend_api_key: Some("re_test".into()),
+        brevo_api_key: Some("xkeysib_test".into()),
+        plunk_api_key: Some("sk_plunk_test".into()),
+        zoho_cpaas_api_key: Some("zoho_test".into()),
+        alert_email: None,
+        mail_from_address: None,
+        webhook_url: None,
+        google_client_id: None,
+        google_client_secret: None,
+        google_redirect_uri: None,
+        rajaongkir_api_key: None,
+        biteship_api_key: None,
+        binderbyte_api_key: None,
+        shopee_partner_id: None,
+        shopee_partner_key: None,
+        shopee_api_base_url: None,
+        tiktok_shop_app_key: None,
+        tiktok_shop_app_secret: None,
+        tiktok_shop_api_base_url: None,
+        serpapi_api_key: None,
+    };
+
+    let http = client::fake()
+        .with(
+            "api.resend.com/*",
+            client::response()
+                .status(429)
+                .json(json!({ "message": "daily_quota_exceeded" })),
+        )
+        .with(
+            "api.brevo.com/*",
+            client::response().status(200).json(json!({ "messageId": "ok" })),
+        )
+        .with(
+            "next-api.useplunk.com/*",
+            client::response().status(200).json(json!({ "success": true })),
+        )
+        .prevent_stray_requests();
+
+    let status = send_email_with_config(
+        &cfg,
+        "noreply@nusawache.web.id",
+        "user@example.com",
+        "Uji Brevo",
+        "<p>Halo</p>",
+        "Halo",
+        "test",
+    )
+    .await;
+    assert_eq!(status, "brevo:sent");
+    assert_eq!(http.sent().len(), 2);
 
     Ok(())
 }

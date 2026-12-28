@@ -150,7 +150,11 @@ export const FEATURES_CONTENT_ID: FeaturesContent = {
                 icon: 'verified_user',
                 title: 'Antrean Persetujuan 3 Gerbang (HITL)',
                 desc: 'Di Gerbang A Anda memilih pesanan yang masuk PDF banding. Di Gerbang B Anda menyunting harga, mengatur jeda COD wilayah, atau menolak dengan catatan agar agen menghitung ulang usulan. Di Gerbang C Pemilik Toko mengunci kertas kerja pajak PMK 37/2025.',
-                points: ['Edit nominal sebelum setuju', 'Tolak & hitung ulang rencana', 'Token sah & pengunci HTTP 409'],
+                points: [
+                    'Edit nominal sebelum setuju',
+                    'Tolak & hitung ulang rencana',
+                    'Token sah & pengunci HTTP 409',
+                ],
             },
             {
                 step: '05',
@@ -297,7 +301,8 @@ export const FEATURES_CONTENT_ID: FeaturesContent = {
             {
                 key: 'replan',
                 title: 'Hitung Ulang Saat Usulan Ditolak',
-                shortDesc: 'Jika Anda menolak usulan di gerbang, agen menghitung rencana baru sesuai catatan batasan Anda.',
+                shortDesc:
+                    'Jika Anda menolak usulan di gerbang, agen menghitung rencana baru sesuai catatan batasan Anda.',
                 badge: 'Rencana Adaptif',
                 heading: 'Menyesuaikan Usulan dengan Kebijakan Promo Toko Anda',
                 summary:

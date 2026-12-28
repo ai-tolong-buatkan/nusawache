@@ -428,12 +428,20 @@ pub fn routes(route: &mut Router) {
             .middleware(require_permission("team.manage"));
 
         route.get("/security", security::show).with_head(workspace_head(
-            "Keamanan Akun & 2FA · Nusawache",
-            "Kelola verifikasi email, autentikasi dua faktor TOTP, kode pemulihan, dan status keamanan sesi.",
+            "Pengaturan Akun & Keamanan · Nusawache",
+            "Kelola profil akun, pindah email dengan OTP, ganti kata sandi dengan OTP, 2FA TOTP, dan sesi perangkat.",
             "login",
-            "Keamanan Akun dan 2FA Nusawache",
+            "Pengaturan Akun dan Keamanan Nusawache",
         ));
+        route.patch("/security/profile", security::update_profile);
         route.post("/security/email/resend", security::resend_verification);
+        route.post("/security/email/request-otp", security::request_email_change_otp);
+        route.post("/security/email/confirm-otp", security::confirm_email_change_otp);
+        route.post("/security/email/cancel-otp", security::cancel_email_change_otp);
+        route.post("/security/password/request-otp", security::request_password_otp);
+        route.post("/security/password/confirm-otp", security::confirm_password_otp);
+        route.post("/security/password/cancel-otp", security::cancel_password_otp);
+        route.post("/security/sessions/revoke-all", security::revoke_all_sessions);
         route.post("/security/2fa/enable", security::begin_two_factor);
         route.post("/security/2fa/cancel", security::cancel_two_factor_setup);
         route.post("/security/2fa/confirm", security::confirm_two_factor);

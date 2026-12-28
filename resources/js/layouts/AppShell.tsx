@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { NusawacheLogo } from '../components/NusawacheLogo';
 import { PlanTierBadge, type PlanTierDisplay } from '../components/StatusBadge';
+import { translateBackendText } from '../i18n/backendMapper';
 
 export type NavKey =
     | 'dashboard'
@@ -134,7 +135,6 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     const badgeCount = pendingCount ?? page.props.pendingGatesCount ?? 0;
     const previewQueue = page.props.pendingGatesPreview ?? [];
     const storeCount = page.props.storeCount ?? 0;
-    const engineMode = page.props.aiEngineMode ?? 'deterministic_fallback';
     const maintenanceMode = page.props.maintenanceMode ?? null;
     const flashToast = typeof page.flash?.toast === 'string' ? page.flash.toast : null;
     const isSuperAdmin = user?.role === 'super_admin';
@@ -153,7 +153,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     const navGroups: typeof NAV_GROUPS = isSuperAdmin
         ? [
               {
-                  label: 'Super Admin',
+                  labelKey: 'app.superAdminNavGroup',
                   items: [
                       {
                           key: 'admin',
@@ -362,10 +362,6 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
             </div>
 
             <div className="mt-auto shrink-0 pt-3 flex flex-col gap-3">
-                <p className="px-2 font-body text-[12px] font-medium text-[#4A551F] truncate">
-                    {engineMode === 'gemini_live' ? t('common.connectedGemini') : t('common.simulationMode')}
-                </p>
-
                 <div className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-3 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                         {user?.avatar_url ? (
@@ -392,7 +388,9 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             <div className="mt-1 flex items-center gap-1.5">
                                 <PlanTierBadge tier={resolvedAccessTier} />
                                 <span className="font-mono text-[10.5px] text-[#355240] truncate">
-                                    {isSuperAdmin ? 'Platform' : t('app.activeStores', { count: storeCount })}
+                                    {isSuperAdmin
+                                        ? t('app.platformScope')
+                                        : t('app.activeStores', { count: storeCount })}
                                 </span>
                             </div>
                         </div>
@@ -496,11 +494,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                 </>
                             ) : (
                                 <span
-                                    title={
-                                        isSuperAdmin
-                                            ? t('app.platformOwner')
-                                            : t('app.ownerAccountTitle')
-                                    }
+                                    title={isSuperAdmin ? t('app.platformOwner') : t('app.ownerAccountTitle')}
                                     className="rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B]"
                                 >
                                     {activeRoleLabel}
@@ -565,10 +559,11 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                                         className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-2.5 flex flex-col gap-0.5 hover:border-[#ACBD5E] transition-colors"
                                                     >
                                                         <span className="font-label text-[12.5px] font-semibold text-[#1F3D2B] truncate">
-                                                            {gate.title}
+                                                            {translateBackendText(gate.title, t)}
                                                         </span>
                                                         <span className="font-body text-[12px] text-[#355240]">
-                                                            {gate.detail} · {gate.sla}
+                                                            {translateBackendText(gate.detail, t)} ·{' '}
+                                                            {translateBackendText(gate.sla, t)}
                                                         </span>
                                                     </Link>
                                                 ))
@@ -624,7 +619,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             role="status"
                             className="rounded-[16px] bg-[#EDF1DC] border border-[#4A551F]/22 px-5 py-3 flex items-center justify-between gap-3 font-body text-[13.5px] text-[#1F3D2B]"
                         >
-                            <span>{activeToast}</span>
+                            <span>{translateBackendText(activeToast, t)}</span>
                             <button
                                 type="button"
                                 onClick={() => setDismissedToast(activeToast)}

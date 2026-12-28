@@ -71,18 +71,58 @@ export function getActiveLocaleCode(): SupportedLocale {
     return normalizeLocale(document.documentElement.lang);
 }
 
+const MAX_BLOB_ENTRIES = 25;
+const MAX_BLOB_BYTES = 15 * 1024 * 1024;
+const TTS_COOLDOWN_MS = 60_000;
+
 const sessionBlobCache = new Map<string, Blob>();
+let sessionBlobBytes = 0;
+let ttsCooldownUntil = 0;
+
+function evictBlobCache(neededBytes: number): void {
+    while (
+        sessionBlobCache.size > 0 &&
+        (sessionBlobCache.size >= MAX_BLOB_ENTRIES || sessionBlobBytes + neededBytes > MAX_BLOB_BYTES)
+    ) {
+        const firstKey = sessionBlobCache.keys().next().value;
+        if (!firstKey) {
+            break;
+        }
+        const evicted = sessionBlobCache.get(firstKey);
+        sessionBlobCache.delete(firstKey);
+        if (evicted) {
+            sessionBlobBytes = Math.max(0, sessionBlobBytes - evicted.size);
+        }
+    }
+}
+
+export type TtsFailureReason = 'quota' | 'device';
+
+export interface TtsFetchResult {
+    blob: Blob | null;
+    reason?: TtsFailureReason;
+}
 
 export async function fetchTtsAudioBlob(
     text: string,
     lang: SupportedLocale,
     voice: StudioVoiceId,
     signal?: AbortSignal,
-): Promise<Blob | null> {
-    const key = `${lang}|${voice}|${text.trim()}`;
+): Promise<TtsFetchResult> {
+    const normalized = text.trim().slice(0, 600);
+    if (!normalized) {
+        return { blob: null, reason: 'device' };
+    }
+
+    // Backend cache and Gemini payload ignore `lang`, so key RAM cache by voice + text only.
+    const key = `${voice}|${normalized}`;
     const cached = sessionBlobCache.get(key);
     if (cached) {
-        return cached;
+        return { blob: cached };
+    }
+
+    if (Date.now() < ttsCooldownUntil) {
+        return { blob: null, reason: 'quota' };
     }
 
     try {
@@ -92,26 +132,28 @@ export async function fetchTtsAudioBlob(
                 'Content-Type': 'application/json',
                 Accept: 'audio/wav, application/json',
             },
-            body: JSON.stringify({ text: text.trim().slice(0, 600), lang, voice }),
+            body: JSON.stringify({ text: normalized, lang, voice }),
             signal,
         });
+        if (res.status === 429 || res.status === 503) {
+            ttsCooldownUntil = Date.now() + TTS_COOLDOWN_MS;
+            return { blob: null, reason: 'quota' };
+        }
         if (!res.ok) {
-            return null;
+            return { blob: null, reason: 'device' };
         }
         const blob = await res.blob();
         if (blob.size <= 44) {
-            return null;
+            return { blob: null, reason: 'device' };
         }
-        if (sessionBlobCache.size > 60) {
-            const firstKey = sessionBlobCache.keys().next().value;
-            if (firstKey) {
-                sessionBlobCache.delete(firstKey);
-            }
+        if (blob.size <= MAX_BLOB_BYTES) {
+            evictBlobCache(blob.size);
+            sessionBlobCache.set(key, blob);
+            sessionBlobBytes += blob.size;
         }
-        sessionBlobCache.set(key, blob);
-        return blob;
+        return { blob };
     } catch {
-        return null;
+        return { blob: null, reason: 'device' };
     }
 }
 
@@ -160,12 +202,6 @@ export function pickVoiceForLang(langTag: string, preferredGender?: 'F' | 'M'): 
     if (langMatch[0]) {
         return langMatch[0];
     }
-    if (preferredGender) {
-        const anyGender = voices.find((v) => matchesGender(v, preferredGender));
-        if (anyGender) {
-            return anyGender;
-        }
-    }
     return null;
 }
 
@@ -189,7 +225,8 @@ export function splitIntoChunks(raw: string, maxLen = 220): string[] {
         return [cleaned];
     }
 
-    const sentences = cleaned.split(/(?<=[.!?。！？।؟])\s+/);
+    // Split CJK sentence endings with or without trailing whitespace.
+    const sentences = cleaned.split(/(?<=[。！？])|(?<=[.!?।؟])\s+/);
     const chunks: string[] = [];
     let current = '';
 
@@ -209,7 +246,21 @@ export function splitIntoChunks(raw: string, maxLen = 220): string[] {
                 const words = sentence.split(/\s+/);
                 let part = '';
                 for (const word of words) {
-                    if ((part + ' ' + word).trim().length <= maxLen) {
+                    if (word.length > maxLen) {
+                        if (part) {
+                            chunks.push(part);
+                            part = '';
+                        }
+                        const chars = Array.from(word);
+                        for (let i = 0; i < chars.length; i += maxLen) {
+                            const slice = chars.slice(i, i + maxLen).join('');
+                            if (i + maxLen < chars.length) {
+                                chunks.push(slice);
+                            } else {
+                                part = slice;
+                            }
+                        }
+                    } else if ((part + ' ' + word).trim().length <= maxLen) {
                         part = (part + ' ' + word).trim();
                     } else {
                         if (part) {

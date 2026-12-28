@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Modal } from '../../components/Modal';
 import { PageHeader } from '../../components/PageHeader';
@@ -64,6 +65,7 @@ export default function SuperAdminIndex({
     diagnostics,
     securitySummary,
 }: SuperAdminIndexProps) {
+    const { t } = useTranslation();
     const [maintenanceEnabled, setMaintenanceEnabled] = useState(maintenance.enabled);
     const [maintenanceMessage, setMaintenanceMessage] = useState(maintenance.message);
     const [savingMaintenance, setSavingMaintenance] = useState(false);
@@ -99,20 +101,20 @@ export default function SuperAdminIndex({
     };
 
     return (
-        <AppShell activeNav="admin" breadcrumb="Ringkasan Super Admin">
+        <AppShell activeNav="admin" breadcrumb={t('adminUi.indexBreadcrumb')}>
             <SuperAdminSubnav active="index" />
 
             <PageHeader
                 icon="admin_panel_settings"
-                title="Konsol"
-                accent="Super Admin"
-                subtitle="Kesehatan sistem, mode pemeliharaan, dan dataset demo."
+                title={t('adminUi.indexTitle')}
+                accent={t('adminUi.indexAccent')}
+                subtitle={t('adminUi.indexSubtitle')}
                 badge={
                     <StatusBadge
                         tone={maintenance.enabled ? 'danger' : 'ok'}
                         icon={maintenance.enabled ? 'construction' : 'check_circle'}
                     >
-                        {maintenance.enabled ? 'Maintenance 503' : 'Sistem Online'}
+                        {maintenance.enabled ? t('adminUi.maintenance503') : t('adminUi.systemOnline')}
                     </StatusBadge>
                 }
                 actions={
@@ -124,7 +126,7 @@ export default function SuperAdminIndex({
                         <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                             terminal
                         </span>
-                        <span>Diagnostik Server</span>
+                        <span>{t('adminUi.serverDiagnostics')}</span>
                     </button>
                 }
             />
@@ -134,45 +136,55 @@ export default function SuperAdminIndex({
                 <StatCard
                     tone="sand"
                     icon="manage_accounts"
-                    label="Total Akun"
+                    label={t('adminUi.kpiUsers')}
                     value={metrics.totalUsers}
                     badge={
                         metrics.suspendedUsers > 0 ? (
-                            <StatusBadge tone="danger">{metrics.suspendedUsers} nonaktif</StatusBadge>
+                            <StatusBadge tone="danger">
+                                {t('adminUi.suspendedCount', { count: metrics.suspendedUsers })}
+                            </StatusBadge>
                         ) : (
-                            <StatusBadge tone="ok">Aman</StatusBadge>
+                            <StatusBadge tone="ok">{t('adminUi.safeBadge')}</StatusBadge>
                         )
                     }
-                    hint={`${metrics.umkmOwners} UMKM · ${metrics.sandboxUsers} sandbox`}
+                    hint={t('adminUi.kpiUsersHint', { owners: metrics.umkmOwners, sandbox: metrics.sandboxUsers })}
                     href="/admin/users"
                 />
 
                 <StatCard
                     tone="sand"
                     icon="key"
-                    label="Hak Akses RBAC"
-                    value={`${rbacSummary.rolesCount} Role`}
-                    badge={<StatusBadge tone="accent">{rbacSummary.permissionsCount} izin</StatusBadge>}
-                    hint={`${rbacSummary.assignmentsCount} penugasan aktif`}
+                    label={t('adminUi.kpiRbac')}
+                    value={t('adminUi.rolesCount', { count: rbacSummary.rolesCount })}
+                    badge={
+                        <StatusBadge tone="accent">
+                            {t('adminUi.permsCount', { count: rbacSummary.permissionsCount })}
+                        </StatusBadge>
+                    }
+                    hint={t('adminUi.assignmentsCount', { count: rbacSummary.assignmentsCount })}
                     href="/admin/rbac"
                 />
 
                 <StatCard
                     tone="sand"
                     icon="storefront"
-                    label="Data Transaksi"
+                    label={t('adminUi.kpiOrders')}
                     value={metrics.totalOrders.toLocaleString('id-ID')}
-                    badge={<StatusBadge tone="neutral">{metrics.totalStores} toko</StatusBadge>}
-                    hint={`${metrics.pendingGates} antrean persetujuan`}
+                    badge={
+                        <StatusBadge tone="neutral">
+                            {t('adminUi.storesCount', { count: metrics.totalStores })}
+                        </StatusBadge>
+                    }
+                    hint={t('adminUi.pendingGatesHint', { count: metrics.pendingGates })}
                 />
 
                 <StatCard
                     tone="sand"
                     icon="policy"
-                    label="Log Keamanan"
+                    label={t('adminUi.kpiAudits')}
                     value={metrics.auditEntries}
                     badge={<StatusBadge tone="ok">SHA-256</StatusBadge>}
-                    hint="Riwayat lintas sistem"
+                    hint={t('adminUi.crossSystemHistory')}
                     href="/admin/audits"
                 />
             </section>
@@ -194,21 +206,21 @@ export default function SuperAdminIndex({
                                     construction
                                 </span>
                                 <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                    Mode Pemeliharaan
+                                    {t('adminUi.maintTitle')}
                                 </h2>
                             </div>
                             <StatusBadge tone={maintenanceEnabled ? 'danger' : 'ok'}>
-                                {maintenanceEnabled ? 'Terkunci 503' : 'Terbuka'}
+                                {maintenanceEnabled ? t('adminUi.locked503') : t('adminUi.openBadge')}
                             </StatusBadge>
                         </div>
 
                         <label className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 flex items-center justify-between gap-3 cursor-pointer">
                             <div>
                                 <span className="block font-title text-[14px] font-semibold text-[#1F3D2B]">
-                                    Aktifkan Maintenance (HTTP 503)
+                                    {t('adminUi.maintToggleTitle')}
                                 </span>
                                 <span className="font-body text-[12.5px] text-[#355240]">
-                                    Portal Super Admin tetap online saat aktif.
+                                    {t('adminUi.maintToggleHint')}
                                 </span>
                             </div>
                             <input
@@ -224,7 +236,7 @@ export default function SuperAdminIndex({
                                 htmlFor="maintenance-message"
                                 className="font-label text-[12.5px] font-semibold text-[#355240]"
                             >
-                                Pesan Pengumuman
+                                {t('adminUi.maintMsgLabel')}
                             </label>
                             <textarea
                                 id="maintenance-message"
@@ -239,14 +251,16 @@ export default function SuperAdminIndex({
 
                     <div className="pt-2 border-t border-[#1F3D2B]/10 flex flex-wrap items-center justify-between gap-3">
                         <span className="font-mono text-[11.5px] text-[#355240]">
-                            {maintenance.updated_at ? `Diubah ${maintenance.updated_at}` : 'Belum pernah diubah'}
+                            {maintenance.updated_at
+                                ? t('adminUi.updatedAt', { time: maintenance.updated_at })
+                                : t('adminUi.neverUpdated')}
                         </span>
                         <button
                             type="submit"
                             disabled={savingMaintenance}
                             className="credix-btn-solid h-[40px] px-5 text-[13px]"
                         >
-                            {savingMaintenance ? 'Menyimpan...' : 'Simpan Status'}
+                            {savingMaintenance ? t('security.saving') : t('adminUi.saveStatus')}
                         </button>
                     </div>
                 </form>
@@ -263,7 +277,7 @@ export default function SuperAdminIndex({
                                     dns
                                 </span>
                                 <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                    Status Integrasi
+                                    {t('adminUi.integrationsTitle')}
                                 </h2>
                             </div>
                             <StatusBadge tone="accent">{diagnostics.aiModelName}</StatusBadge>
@@ -279,11 +293,13 @@ export default function SuperAdminIndex({
                                         smart_toy
                                     </span>
                                     <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">
-                                        Mesin AI
+                                        {t('adminUi.aiEngine')}
                                     </span>
                                 </div>
                                 <StatusBadge tone={diagnostics.aiEngineMode === 'gemini_live' ? 'ok' : 'warn'}>
-                                    {diagnostics.aiEngineMode === 'gemini_live' ? 'Gemini Live' : 'Lokal'}
+                                    {diagnostics.aiEngineMode === 'gemini_live'
+                                        ? 'Gemini Live'
+                                        : t('adminUi.localBadge')}
                                 </StatusBadge>
                             </div>
 
@@ -298,7 +314,7 @@ export default function SuperAdminIndex({
                                     <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">Email</span>
                                 </div>
                                 <StatusBadge tone={diagnostics.hasResend ? 'ok' : 'warn'}>
-                                    {diagnostics.hasResend ? 'Resend Aktif' : 'Simulasi'}
+                                    {diagnostics.hasResend ? t('adminUi.activeBadge') : t('adminUi.simBadge')}
                                 </StatusBadge>
                             </div>
 
@@ -315,7 +331,7 @@ export default function SuperAdminIndex({
                                     </span>
                                 </div>
                                 <StatusBadge tone={diagnostics.hasTelegram ? 'ok' : 'warn'}>
-                                    {diagnostics.hasTelegram ? 'Aktif' : 'Simulasi'}
+                                    {diagnostics.hasTelegram ? t('adminUi.activeBadge') : t('adminUi.simBadge')}
                                 </StatusBadge>
                             </div>
 
@@ -330,7 +346,7 @@ export default function SuperAdminIndex({
                                     <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">Webhook</span>
                                 </div>
                                 <StatusBadge tone={diagnostics.hasWebhook ? 'ok' : 'warn'}>
-                                    {diagnostics.hasWebhook ? 'Aktif' : 'Simulasi'}
+                                    {diagnostics.hasWebhook ? t('adminUi.activeBadge') : t('adminUi.simBadge')}
                                 </StatusBadge>
                             </div>
                         </div>
@@ -343,9 +359,9 @@ export default function SuperAdminIndex({
                             </span>
                             <div>
                                 <p className="font-title text-[14px] font-semibold text-[#1F3D2B]">
-                                    Dataset Judge Sandbox
+                                    {t('adminUi.sandboxDatasetTitle')}
                                 </p>
-                                <p className="font-body text-[12px] text-[#355240]">450 pesanan demo siap uji QA</p>
+                                <p className="font-body text-[12px] text-[#355240]">{t('adminUi.sandboxDatasetSub')}</p>
                             </div>
                         </div>
                         <button
@@ -357,7 +373,7 @@ export default function SuperAdminIndex({
                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                 refresh
                             </span>
-                            <span>{seedingSandbox ? 'Menyemai...' : 'Semai Ulang'}</span>
+                            <span>{seedingSandbox ? t('adminUi.seeding') : t('adminUi.reseedBtn')}</span>
                         </button>
                     </div>
                 </div>
@@ -368,28 +384,32 @@ export default function SuperAdminIndex({
                 open={diagModalOpen}
                 onClose={() => setDiagModalOpen(false)}
                 icon="terminal"
-                title="Diagnostik Sesi & Guard Server"
+                title={t('adminUi.diagTitle')}
                 subtitle={securitySummary.email}
                 size="md"
             >
                 <div className="flex flex-col gap-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
-                            <p className="font-label text-[11px] uppercase text-[#4A551F]">Login Terakhir</p>
+                            <p className="font-label text-[11px] uppercase text-[#4A551F]">
+                                {t('security.lastLoginLabel')}
+                            </p>
                             <p className="font-mono text-[13px] font-semibold text-[#1F3D2B] mt-0.5">
-                                {securitySummary.lastLoginAt ?? 'Sesi aktif'}
+                                {securitySummary.lastLoginAt ?? t('adminUi.activeSession')}
                             </p>
                         </div>
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
-                            <p className="font-label text-[11px] uppercase text-[#4A551F]">Alamat IP</p>
+                            <p className="font-label text-[11px] uppercase text-[#4A551F]">{t('adminUi.ipLabel')}</p>
                             <p className="font-mono text-[13px] font-semibold text-[#1F3D2B] mt-0.5">
-                                {securitySummary.lastLoginIp ?? 'Lokal / Test'}
+                                {securitySummary.lastLoginIp ?? t('adminUi.localTestIp')}
                             </p>
                         </div>
                     </div>
 
                     <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-4 flex flex-col gap-2">
-                        <p className="font-label text-[12px] font-semibold text-[#1F3D2B]">Middleware Keamanan Aktif</p>
+                        <p className="font-label text-[12px] font-semibold text-[#1F3D2B]">
+                            {t('adminUi.activeMiddleware')}
+                        </p>
                         <ul className="flex flex-col gap-1.5">
                             {securitySummary.middlewareGuards.map((guard) => (
                                 <li

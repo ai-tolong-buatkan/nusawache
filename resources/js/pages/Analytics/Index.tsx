@@ -1,5 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { DataTable, type DataTableColumn } from '../../components/DataTable';
 import { FeatureGate, useFeatureAccess } from '../../components/FeatureGate';
@@ -10,6 +11,7 @@ import { SpringSlider, useSpringValue } from '../../components/SpringSlider';
 import { StatCard } from '../../components/StatCard';
 import { StatusBadge, type BadgeTone } from '../../components/StatusBadge';
 import { usePrefersReducedMotion } from '../../hooks/useScrollMotion';
+import { translateBackendText } from '../../i18n/backendMapper';
 import { AppShell } from '../../layouts/AppShell';
 import { scanDocumentWithFallback } from '../../lib/ocrClient';
 
@@ -168,48 +170,54 @@ function formatRp(val: number): string {
     return neg ? `-Rp ${formatted}` : `Rp ${formatted}`;
 }
 
-function shortCodAction(tone: CodRegionProp['tone']): { label: string; icon: string; badgeTone: BadgeTone } {
+function shortCodAction(
+    tone: CodRegionProp['tone'],
+    t: (key: string) => string,
+): { label: string; icon: string; badgeTone: BadgeTone } {
     if (tone === 'urgent') {
-        return { label: 'Batasi COD >250rb', icon: 'block', badgeTone: 'danger' };
+        return { label: t('analytics.codLimitAction'), icon: 'block', badgeTone: 'danger' };
     }
     if (tone === 'warning') {
-        return { label: 'Konfirmasi WA', icon: 'chat', badgeTone: 'warn' };
+        return { label: t('analytics.codConfirmWa'), icon: 'chat', badgeTone: 'warn' };
     }
-    return { label: 'COD Aman', icon: 'check_circle', badgeTone: 'ok' };
+    return { label: t('analytics.codSafe'), icon: 'check_circle', badgeTone: 'ok' };
 }
 
-function skuZoneMeta(classification: string): { label: string; tone: BadgeTone; icon: string } {
+function skuZoneMeta(
+    classification: string,
+    t: (key: string) => string,
+): { label: string; tone: BadgeTone; icon: string } {
     if (classification === 'bleeding') {
-        return { label: 'Rugi', tone: 'danger', icon: 'trending_down' };
+        return { label: t('analytics.zoneBleeding'), tone: 'danger', icon: 'trending_down' };
     }
     if (classification === 'thin') {
-        return { label: 'Tipis', tone: 'warn', icon: 'warning' };
+        return { label: t('analytics.zoneThin'), tone: 'warn', icon: 'warning' };
     }
-    return { label: 'Sehat', tone: 'ok', icon: 'check_circle' };
+    return { label: t('analytics.zoneHealthy'), tone: 'ok', icon: 'check_circle' };
 }
 
-function marketPositionLabel(pos?: 'below_market' | 'competitive' | 'above_market' | null): {
-    text: string;
-    tone: BadgeTone;
-} | null {
+function marketPositionLabel(
+    pos: 'below_market' | 'competitive' | 'above_market' | null | undefined,
+    t: (key: string) => string,
+): { text: string; tone: BadgeTone } | null {
     if (pos === 'below_market') {
-        return { text: 'Di bawah pasar', tone: 'ok' };
+        return { text: t('analytics.posBelow'), tone: 'ok' };
     }
     if (pos === 'competitive') {
-        return { text: 'Kompetitif', tone: 'accent' };
+        return { text: t('analytics.posCompetitive'), tone: 'accent' };
     }
     if (pos === 'above_market') {
-        return { text: 'Di atas pasar', tone: 'danger' };
+        return { text: t('analytics.posAbove'), tone: 'danger' };
     }
     return null;
 }
 
-const COD_STATUS_MAP: Record<string, { label: string; tone: BadgeTone }> = {
-    pending: { label: 'Menunggu WA', tone: 'warn' },
-    wa_confirmed: { label: 'WA Konfirmasi', tone: 'ok' },
-    ship_approved: { label: 'Siap Kirim', tone: 'ok' },
-    converted_non_cod: { label: 'Ubah Non-COD', tone: 'accent' },
-    canceled: { label: 'Dibatalkan', tone: 'danger' },
+const COD_STATUS_MAP: Record<string, { labelKey: string; tone: BadgeTone }> = {
+    pending: { labelKey: 'analytics.codPendingWa', tone: 'warn' },
+    wa_confirmed: { labelKey: 'analytics.codWaConfirmed', tone: 'ok' },
+    ship_approved: { labelKey: 'analytics.codShipApproved', tone: 'ok' },
+    converted_non_cod: { labelKey: 'analytics.codConverted', tone: 'accent' },
+    canceled: { labelKey: 'analytics.codCanceled', tone: 'danger' },
 };
 
 export default function AnalyticsIndex({
@@ -229,6 +237,7 @@ export default function AnalyticsIndex({
     canViewFinancials,
     serpapiConfigured = false,
 }: AnalyticsProps) {
+    const { t } = useTranslation();
     const [activeTab, setActiveTab] = useState<AnalyticsTab>('sim');
     const [selectedSkuCode, setSelectedSkuCode] = useState(skus[0]?.sku_code ?? '');
     const [promo, setPromo] = useState(5);
@@ -269,7 +278,7 @@ export default function AnalyticsIndex({
     }>({
         period_month: '2026-12',
         category: 'packaging',
-        title: 'Pembelian Kardus & Lakban Gudang',
+        title: t('analytics.defaultExpenseTitle'),
         vendor_name: '',
         amount_idr: 450_000,
         ocr_extracted_json: '',
@@ -280,7 +289,7 @@ export default function AnalyticsIndex({
     const defaultBundlePrice = Math.max(1_000, Math.round((defaultBundleNormal * 0.92) / 1_000) * 1_000);
 
     const promoForm = useForm({
-        bundle_name: 'Paket Hemat Gajian 2 Pcs',
+        bundle_name: t('analytics.defaultBundleName'),
         platform: 'shopee',
         primary_sku: skus[0]?.sku_code ?? 'Kamis-Batik-M',
         primary_qty: 1,
@@ -304,7 +313,7 @@ export default function AnalyticsIndex({
 
     if (!canViewFinancials) {
         return (
-            <AppShell activeNav="analytics" breadcrumb="Margin & COD Lab">
+            <AppShell activeNav="analytics" breadcrumb={t('analytics.breadcrumb')}>
                 <section className="rounded-[24px] bg-white border border-[#1F3D2B]/12 p-6 sm:p-8 flex flex-col gap-4 max-w-[700px]">
                     <div className="flex items-start gap-3.5">
                         <div className="w-11 h-11 rounded-[14px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
@@ -314,18 +323,18 @@ export default function AnalyticsIndex({
                         </div>
                         <div>
                             <StatusBadge tone="accent" icon="inventory_2">
-                                Akses Tim Gudang
+                                {t('agent.warehouseBadge')}
                             </StatusBadge>
                             <h1 className="font-display text-[24px] font-bold text-[#1F3D2B] mt-2">
-                                Margin &amp; HPP Khusus Pemilik &amp; Keuangan
+                                {t('analytics.restrictedTitle')}
                             </h1>
                             <p className="font-body text-[13.5px] text-[#355240] mt-1">
-                                Buka Impor &amp; Vault untuk inspeksi paket retur dan foto timbangan.
+                                {t('analytics.restrictedSub')}
                             </p>
                         </div>
                     </div>
                     <Link href="/ingest" className="credix-btn-solid w-fit">
-                        Buka Impor &amp; Vault
+                        {t('agent.openIngestBtn')}
                     </Link>
                 </section>
             </AppShell>
@@ -334,7 +343,7 @@ export default function AnalyticsIndex({
 
     const handleScanReceiptOcr = async () => {
         if (!expenseForm.data.receipt) {
-            setReceiptOcrError('Pilih foto nota terlebih dahulu.');
+            setReceiptOcrError(t('analytics.errPickReceipt'));
             return;
         }
         setReceiptOcrError(null);
@@ -350,7 +359,7 @@ export default function AnalyticsIndex({
                 ocr_extracted_json: JSON.stringify(res),
             }));
         } catch (err) {
-            setReceiptOcrError(err instanceof Error ? err.message : 'Gagal membaca nota.');
+            setReceiptOcrError(err instanceof Error ? err.message : t('analytics.errReadReceipt'));
         } finally {
             setReceiptOcrStage(null);
         }
@@ -359,7 +368,7 @@ export default function AnalyticsIndex({
     const runMarketCheck = async (targetQuery: string, skuObj: SkuProp | null) => {
         const clean = targetQuery.trim();
         if (clean.length < 3) {
-            setMarketError('Masukkan minimal 3 karakter.');
+            setMarketError(t('analytics.errMinChars'));
             return;
         }
         setMarketLoading(true);
@@ -381,13 +390,13 @@ export default function AnalyticsIndex({
             });
             if (!resp.ok) {
                 const payload = (await resp.json().catch(() => ({}))) as { message?: string };
-                throw new Error(payload.message ?? `Permintaan gagal (HTTP ${resp.status}).`);
+                throw new Error(payload.message ?? t('analytics.errRequestHttp', { status: resp.status }));
             }
             const data = (await resp.json()) as MarketPriceReportProp;
             setMarketReport(data);
         } catch (err) {
             setMarketReport(null);
-            setMarketError(err instanceof Error ? err.message : 'Gagal memeriksa harga pasar.');
+            setMarketError(err instanceof Error ? err.message : t('analytics.errMarketCheck'));
         } finally {
             setMarketLoading(false);
         }
@@ -492,17 +501,17 @@ export default function AnalyticsIndex({
     const finalStoreNet = marketplaceNetTotal - approvedExpensesTotalIdr;
 
     const tabs: IconTabItem<AnalyticsTab>[] = [
-        { key: 'sim', label: 'Simulasi & SKU', icon: 'calculate', count: skus.length },
+        { key: 'sim', label: t('analytics.tabSim'), icon: 'calculate', count: skus.length },
         {
             key: 'cod',
-            label: 'Wilayah & Saring COD',
+            label: t('analytics.tabCod'),
             icon: 'local_shipping',
             count: urgentZones,
             tone: urgentZones > 0 ? 'danger' : 'ok',
         },
         {
             key: 'ops',
-            label: 'Biaya Luar & Bundling',
+            label: t('analytics.tabOps'),
             icon: 'payments',
             count: operatingExpenses.length + promoProposals.length,
         },
@@ -511,24 +520,24 @@ export default function AnalyticsIndex({
     const channelColumns: DataTableColumn<ChannelProfitProp>[] = [
         {
             key: 'label',
-            header: 'Kanal',
+            header: t('analytics.colChannel'),
             render: (ch) => <span className="font-title font-semibold text-[#1F3D2B]">{ch.label}</span>,
         },
         {
             key: 'orders',
-            header: 'Pesanan',
+            header: t('analytics.colOrders'),
             align: 'right',
             render: (ch) => <span className="font-mono text-[12.5px] tabular-nums">{ch.orders_count}</span>,
         },
         {
             key: 'gross',
-            header: 'Omzet',
+            header: t('analytics.colGross'),
             align: 'right',
             render: (ch) => <span className="font-mono text-[12.5px] tabular-nums">{formatRp(ch.gross_idr)}</span>,
         },
         {
             key: 'fees',
-            header: 'Admin + Iklan',
+            header: t('analytics.colAdminAds'),
             align: 'right',
             render: (ch) => (
                 <span className="font-mono text-[12.5px] tabular-nums">
@@ -538,7 +547,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'hpp',
-            header: 'HPP + Kemas',
+            header: t('approvals.colCogsPack'),
             align: 'right',
             render: (ch) => (
                 <span className="font-mono text-[12.5px] tabular-nums">{formatRp(ch.cogs_and_packaging_idr)}</span>
@@ -546,7 +555,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'net',
-            header: 'Laba Bersih',
+            header: t('analytics.colNetProfit'),
             align: 'right',
             render: (ch) => (
                 <StatusBadge tone={ch.net_profit_idr >= 0 ? 'ok' : 'danger'}>
@@ -559,7 +568,7 @@ export default function AnalyticsIndex({
     const skuColumns: DataTableColumn<SkuProp>[] = [
         {
             key: 'sku',
-            header: 'SKU & Produk',
+            header: t('analytics.colSkuProduct'),
             render: (row) => (
                 <div>
                     <p className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">{row.sku_code}</p>
@@ -569,7 +578,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'price',
-            header: 'Harga Jual',
+            header: t('analytics.colSellPrice'),
             align: 'right',
             render: (row) => (
                 <span className="font-mono text-[12.5px] tabular-nums">{formatRp(row.current_price_idr)}</span>
@@ -577,7 +586,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'hpp',
-            header: 'HPP + Kemas',
+            header: t('approvals.colCogsPack'),
             align: 'right',
             render: (row) => (
                 <span className="font-mono text-[12.5px] tabular-nums">{formatRp(row.hpp_per_unit_idr)}</span>
@@ -585,7 +594,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'fees',
-            header: 'Potongan + COD',
+            header: t('analytics.colFeesCod'),
             align: 'right',
             render: (row) => (
                 <span className="font-mono text-[12.5px] tabular-nums">
@@ -595,7 +604,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'profit',
-            header: 'Laba / Unit',
+            header: t('analytics.colProfitUnit'),
             align: 'right',
             render: (row) => (
                 <span
@@ -609,9 +618,9 @@ export default function AnalyticsIndex({
         },
         {
             key: 'zone',
-            header: 'Status',
+            header: t('adminUi.colStatus'),
             render: (row) => {
-                const meta = skuZoneMeta(row.classification);
+                const meta = skuZoneMeta(row.classification, t);
                 return (
                     <StatusBadge tone={meta.tone} icon={meta.icon}>
                         {meta.label}
@@ -621,7 +630,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'market',
-            header: 'Pasar',
+            header: t('analytics.colMarket'),
             align: 'right',
             render: (row) => (
                 <button
@@ -633,7 +642,7 @@ export default function AnalyticsIndex({
                     <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                         travel_explore
                     </span>
-                    <span>Cek Pasar</span>
+                    <span>{t('analytics.checkMarketBtn')}</span>
                 </button>
             ),
         },
@@ -642,7 +651,7 @@ export default function AnalyticsIndex({
     const codColumns: DataTableColumn<CodRiskReviewProp>[] = [
         {
             key: 'order',
-            header: 'Pesanan & Pembeli',
+            header: t('analytics.colOrderBuyer'),
             render: (item) => (
                 <div>
                     <p className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">{item.orderCode}</p>
@@ -654,7 +663,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'region',
-            header: 'Wilayah',
+            header: t('analytics.colRegion'),
             render: (item) => (
                 <span className="font-body text-[13px] text-[#1F3D2B]">
                     {item.shippingRegion} ({item.regionRtsPct.toFixed(1).replace('.', ',')}%)
@@ -663,7 +672,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'total',
-            header: 'Tagihan COD',
+            header: t('analytics.colCodTotal'),
             align: 'right',
             render: (item) => (
                 <span className="font-mono text-[12.5px] font-semibold tabular-nums">{formatRp(item.codTotalIdr)}</span>
@@ -671,27 +680,31 @@ export default function AnalyticsIndex({
         },
         {
             key: 'risk',
-            header: 'Risiko',
+            header: t('analytics.colRisk'),
             render: (item) => (
                 <StatusBadge
                     tone={item.riskLevel === 'high' ? 'danger' : item.riskLevel === 'medium' ? 'warn' : 'ok'}
                     icon="shield"
                 >
-                    {item.riskLevel === 'high' ? 'Tinggi' : item.riskLevel === 'medium' ? 'Sedang' : 'Rendah'}
+                    {item.riskLevel === 'high'
+                        ? t('analytics.riskHigh')
+                        : item.riskLevel === 'medium'
+                          ? t('analytics.riskMedium')
+                          : t('analytics.riskLow')}
                 </StatusBadge>
             ),
         },
         {
             key: 'status',
-            header: 'Status',
+            header: t('adminUi.colStatus'),
             render: (item) => {
-                const st = COD_STATUS_MAP[item.status] ?? { label: item.status, tone: 'neutral' as BadgeTone };
-                return <StatusBadge tone={st.tone}>{st.label}</StatusBadge>;
+                const st = COD_STATUS_MAP[item.status];
+                return <StatusBadge tone={st?.tone ?? 'neutral'}>{st ? t(st.labelKey) : item.status}</StatusBadge>;
             },
         },
         {
             key: 'action',
-            header: 'Aksi',
+            header: t('adminUi.colActions'),
             align: 'right',
             render: (item) => (
                 <button
@@ -702,7 +715,7 @@ export default function AnalyticsIndex({
                     <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                         chat
                     </span>
-                    <span>WA &amp; Aksi</span>
+                    <span>{t('analytics.waActionBtn')}</span>
                 </button>
             ),
         },
@@ -711,7 +724,7 @@ export default function AnalyticsIndex({
     const expenseColumns: DataTableColumn<OperatingExpenseProp>[] = [
         {
             key: 'title',
-            header: 'Pengeluaran',
+            header: t('approvals.colExpense'),
             render: (exp) => (
                 <div>
                     <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{exp.title}</p>
@@ -723,7 +736,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'amount',
-            header: 'Nominal',
+            header: t('approvals.colAmount'),
             align: 'right',
             render: (exp) => (
                 <span className="font-mono text-[12.5px] font-semibold tabular-nums">{exp.amountFormatted}</span>
@@ -731,7 +744,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'status',
-            header: 'Status',
+            header: t('adminUi.colStatus'),
             align: 'right',
             render: (exp) =>
                 exp.status === 'pending' && isOwner ? (
@@ -742,7 +755,7 @@ export default function AnalyticsIndex({
                             onClick={() => decideExpenseInline(exp.id, 'approve')}
                             className="credix-btn-solid px-3 h-[32px] text-[11.5px]"
                         >
-                            Setujui
+                            {t('approvals.approveBtn')}
                         </button>
                         <button
                             type="button"
@@ -750,14 +763,18 @@ export default function AnalyticsIndex({
                             onClick={() => decideExpenseInline(exp.id, 'reject')}
                             className="credix-btn px-2.5 h-[32px] text-[11.5px]"
                         >
-                            Tolak
+                            {t('approvals.rejectBtn')}
                         </button>
                     </div>
                 ) : (
                     <StatusBadge
                         tone={exp.status === 'approved' ? 'ok' : exp.status === 'rejected' ? 'danger' : 'warn'}
                     >
-                        {exp.status === 'approved' ? 'Disetujui' : exp.status === 'rejected' ? 'Ditolak' : 'Menunggu'}
+                        {exp.status === 'approved'
+                            ? t('approvals.statusApproved')
+                            : exp.status === 'rejected'
+                              ? t('approvals.statusRejected')
+                              : t('analytics.statusPending')}
                     </StatusBadge>
                 ),
         },
@@ -766,7 +783,7 @@ export default function AnalyticsIndex({
     const promoColumns: DataTableColumn<PromoProposalProp>[] = [
         {
             key: 'bundle',
-            header: 'Paket Bundling',
+            header: t('analytics.colBundle'),
             render: (p) => (
                 <div>
                     <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{p.bundleName}</p>
@@ -776,13 +793,13 @@ export default function AnalyticsIndex({
         },
         {
             key: 'price',
-            header: 'Harga',
+            header: t('analytics.colPrice'),
             align: 'right',
             render: (p) => <span className="font-mono text-[12.5px] tabular-nums">{formatRp(p.bundlePriceIdr)}</span>,
         },
         {
             key: 'profit',
-            header: 'Laba',
+            header: t('analytics.colProfit'),
             align: 'right',
             render: (p) => (
                 <span className="font-mono text-[12.5px] font-semibold tabular-nums">
@@ -792,11 +809,15 @@ export default function AnalyticsIndex({
         },
         {
             key: 'status',
-            header: 'Status',
+            header: t('adminUi.colStatus'),
             align: 'right',
             render: (p) => (
                 <StatusBadge tone={p.status === 'approved' ? 'ok' : p.status === 'rejected' ? 'danger' : 'warn'}>
-                    {p.status === 'approved' ? 'Disetujui' : p.status === 'rejected' ? 'Ditolak' : 'Menunggu'}
+                    {p.status === 'approved'
+                        ? t('approvals.statusApproved')
+                        : p.status === 'rejected'
+                          ? t('approvals.statusRejected')
+                          : t('analytics.statusPending')}
                 </StatusBadge>
             ),
         },
@@ -805,17 +826,17 @@ export default function AnalyticsIndex({
     const listingColumns: DataTableColumn<MarketListingProp>[] = [
         {
             key: 'title',
-            header: 'Produk',
+            header: t('approvals.colProduct'),
             render: (item) => <span className="font-body text-[12.5px] text-[#1F3D2B]">{item.title}</span>,
         },
         {
             key: 'source',
-            header: 'Sumber',
+            header: t('analytics.colSource'),
             render: (item) => <span className="font-body text-[12px] text-[#355240]">{item.source}</span>,
         },
         {
             key: 'price',
-            header: 'Harga',
+            header: t('analytics.colPrice'),
             align: 'right',
             render: (item) => (
                 <span className="font-mono text-[12.5px] font-semibold tabular-nums">{formatRp(item.price_idr)}</span>
@@ -823,7 +844,7 @@ export default function AnalyticsIndex({
         },
         {
             key: 'link',
-            header: 'Tautan',
+            header: t('analytics.colLink'),
             align: 'right',
             render: (item) =>
                 item.link && item.link.startsWith('https://') ? (
@@ -833,7 +854,7 @@ export default function AnalyticsIndex({
                         rel="noopener noreferrer"
                         className="font-label text-[12px] font-semibold text-[#4A551F] underline underline-offset-2"
                     >
-                        Buka
+                        {t('analytics.openBtn')}
                     </a>
                 ) : (
                     <span className="text-[12px] text-[#355240]/60">-</span>
@@ -857,12 +878,12 @@ export default function AnalyticsIndex({
         promoForm.data.bundle_price_idr > 0 ? (bundleEstNet / promoForm.data.bundle_price_idr) * 100 : 0;
 
     return (
-        <AppShell activeNav="analytics" breadcrumb="Margin & COD Lab">
+        <AppShell activeNav="analytics" breadcrumb={t('analytics.breadcrumb')}>
             <PageHeader
                 icon="analytics"
-                title="Margin"
-                accent="& Risiko COD"
-                subtitle="Simulasi komisi promo, laba per kanal, dan skrining pesanan COD."
+                title={t('analytics.title')}
+                accent={t('analytics.accent')}
+                subtitle={t('analytics.subtitle')}
                 actions={
                     <button
                         type="button"
@@ -872,7 +893,7 @@ export default function AnalyticsIndex({
                         <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                             travel_explore
                         </span>
-                        <span>Cek Harga Pasar</span>
+                        <span>{t('analytics.checkMarketPriceBtn')}</span>
                     </button>
                 }
             />
@@ -888,15 +909,15 @@ export default function AnalyticsIndex({
                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                 trending_up
                             </span>
-                            <span>{alert.message}</span>
-                            <span className="underline">Gerbang B</span>
+                            <span>{translateBackendText(alert.message, t)}</span>
+                            <span className="underline">{t('analytics.gateBLink')}</span>
                         </Link>
                     ))}
                 </div>
             )}
 
             <IconTabs
-                ariaLabel="Kategori simulasi margin dan COD"
+                ariaLabel={t('analytics.tabsAria')}
                 tabs={tabs}
                 activeKey={activeTab}
                 onChange={setActiveTab}
@@ -918,7 +939,7 @@ export default function AnalyticsIndex({
                                             tune
                                         </span>
                                         <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                            Simulasi Promo &amp; Impas
+                                            {t('analytics.simTitle')}
                                         </h2>
                                     </div>
                                     <StatusBadge tone="neutral">PPh 22: {pph22Pct}%</StatusBadge>
@@ -926,7 +947,7 @@ export default function AnalyticsIndex({
 
                                 <div>
                                     <label htmlFor="sim-sku-select" className="sr-only">
-                                        Pilih SKU yang disimulasikan
+                                        {t('analytics.selectSkuAria')}
                                     </label>
                                     <select
                                         id="sim-sku-select"
@@ -945,7 +966,7 @@ export default function AnalyticsIndex({
                                 <div className="flex flex-col gap-2.5">
                                     <SpringSlider
                                         id="sim-promo"
-                                        label="Voucher Toko"
+                                        label={t('analytics.sliderPromo')}
                                         value={promo}
                                         min={0}
                                         max={25}
@@ -954,7 +975,7 @@ export default function AnalyticsIndex({
                                     />
                                     <SpringSlider
                                         id="sim-admin"
-                                        label="Biaya Admin"
+                                        label={t('analytics.sliderAdmin')}
                                         value={admin}
                                         min={4}
                                         max={16}
@@ -964,7 +985,7 @@ export default function AnalyticsIndex({
                                     />
                                     <SpringSlider
                                         id="sim-affiliate"
-                                        label="Komisi Afiliasi"
+                                        label={t('analytics.sliderAffiliate')}
                                         value={affiliate}
                                         min={0}
                                         max={20}
@@ -973,7 +994,7 @@ export default function AnalyticsIndex({
                                     />
                                     <SpringSlider
                                         id="sim-cod"
-                                        label="Rasio Retur COD"
+                                        label={t('analytics.sliderCodReturn')}
                                         value={codReturnPct}
                                         min={0}
                                         max={30}
@@ -982,7 +1003,7 @@ export default function AnalyticsIndex({
                                     />
                                     <SpringSlider
                                         id="sim-ongkir"
-                                        label="Subsidi Ongkir"
+                                        label={t('analytics.sliderShipping')}
                                         value={ongkir}
                                         min={0}
                                         max={15000}
@@ -996,7 +1017,7 @@ export default function AnalyticsIndex({
                                     <div className="flex items-center justify-between gap-3">
                                         <div>
                                             <span className="font-label text-[11px] uppercase tracking-wider text-[#ACBD5E]">
-                                                Laba Bersih / Unit
+                                                {t('analytics.netProfitUnitLabel')}
                                             </span>
                                             <p className="font-mono text-[22px] font-bold text-white tabular-nums">
                                                 {formatRp(animatedNet)}
@@ -1009,7 +1030,7 @@ export default function AnalyticsIndex({
                                         </StatusBadge>
                                     </div>
                                     <div className="flex items-center justify-between pt-2 border-t border-[#E8DCC4]/15 font-mono text-[12px] text-[#E8DCC4]">
-                                        <span>Impas minimum</span>
+                                        <span>{t('analytics.breakEvenLabel')}</span>
                                         <span className="font-bold text-white">{formatRp(animatedBreakEven)}</span>
                                     </div>
                                 </div>
@@ -1025,27 +1046,29 @@ export default function AnalyticsIndex({
                                 <StatCard
                                     tone="sand"
                                     icon="storefront"
-                                    label="Laba Marketplace"
+                                    label={t('analytics.statMarketplaceProfit')}
                                     value={formatRp(marketplaceNetTotal)}
-                                    hint={`${channelPnl.length} kanal aktif`}
+                                    hint={t('analytics.activeChannelsHint', { count: channelPnl.length })}
                                 />
                                 <StatCard
                                     tone="sand"
                                     icon="receipt_long"
-                                    label="Biaya Luar"
+                                    label={t('analytics.statOutsideExpenses')}
                                     value={`-${formatRp(approvedExpensesTotalIdr)}`}
                                     hint={
                                         pendingExpensesTotalIdr > 0
-                                            ? `+${formatRp(pendingExpensesTotalIdr)} menunggu`
-                                            : 'Semua tercatat'
+                                            ? t('analytics.pendingExpenseHint', {
+                                                  amount: formatRp(pendingExpensesTotalIdr),
+                                              })
+                                            : t('analytics.allRecordedHint')
                                     }
                                 />
                                 <StatCard
                                     tone="hero"
                                     icon="account_balance_wallet"
-                                    label="Laba Akhir Toko"
+                                    label={t('analytics.statFinalStoreNet')}
                                     value={formatRp(finalStoreNet)}
-                                    hint="Bersih setelah biaya"
+                                    hint={t('analytics.afterExpensesHint')}
                                 />
                             </div>
 
@@ -1058,16 +1081,16 @@ export default function AnalyticsIndex({
                                         bar_chart
                                     </span>
                                     <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                        Laba Rugi per Kanal
+                                        {t('analytics.channelPnlTitle')}
                                     </h2>
                                 </div>
                                 <DataTable
-                                    caption="Laba rugi bersih per kanal marketplace"
+                                    caption={t('analytics.channelPnlCaption')}
                                     columns={channelColumns}
                                     rows={channelPnl}
                                     rowKey={(ch) => ch.platform}
                                     emptyIcon="bar_chart"
-                                    emptyTitle="Belum ada data laba per kanal"
+                                    emptyTitle={t('analytics.channelPnlEmpty')}
                                 />
                             </section>
                         </FeatureGate>
@@ -1084,20 +1107,20 @@ export default function AnalyticsIndex({
                                         inventory
                                     </span>
                                     <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                        Ekonomi Unit per SKU
+                                        {t('analytics.skuEconTitle')}
                                     </h2>
                                 </div>
                                 <StatusBadge tone="accent">{skus.length} SKU</StatusBadge>
                             </div>
                             <DataTable
-                                caption="Rincian ekonomi unit per SKU"
+                                caption={t('analytics.skuEconCaption')}
                                 columns={skuColumns}
                                 rows={skus}
                                 rowKey={(row) => row.sku_code}
                                 pageSize={6}
                                 itemLabel="SKU"
                                 emptyIcon="inventory"
-                                emptyTitle="Belum ada data SKU"
+                                emptyTitle={t('analytics.skuEconEmpty')}
                             />
                         </section>
                     </FeatureGate>
@@ -1117,17 +1140,17 @@ export default function AnalyticsIndex({
                                     map
                                 </span>
                                 <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                    Peta Wilayah Retur COD
+                                    {t('analytics.codMapTitle')}
                                 </h2>
                             </div>
                             <StatusBadge tone={urgentZones > 0 ? 'danger' : 'ok'} icon="warning">
-                                {urgentZones} zona merah
+                                {t('analytics.redZonesCount', { count: urgentZones })}
                             </StatusBadge>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                             {codHeatmap.map((item) => {
-                                const action = shortCodAction(item.tone);
+                                const action = shortCodAction(item.tone, t);
                                 return (
                                     <div
                                         key={item.province}
@@ -1151,8 +1174,11 @@ export default function AnalyticsIndex({
                                         </div>
 
                                         <p className="font-mono text-[12px] text-[#355240] tabular-nums">
-                                            {item.returned_orders}/{item.total_cod_orders} retur · Rugi{' '}
-                                            {formatRp(item.loss_idr)}
+                                            {t('analytics.codCardStat', {
+                                                returned: item.returned_orders,
+                                                total: item.total_cod_orders,
+                                                loss: formatRp(item.loss_idr),
+                                            })}
                                         </p>
 
                                         <StatusBadge tone={action.badgeTone} icon={action.icon} className="w-fit">
@@ -1168,7 +1194,7 @@ export default function AnalyticsIndex({
                         featureKey="analytics.cod_screening"
                         permission="cod.screen"
                         minTier="plus"
-                        title="Antrean Saring COD Pra-Kirim & Konfirmasi WhatsApp"
+                        title={t('analytics.codGateTitle')}
                     >
                         <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
@@ -1180,7 +1206,7 @@ export default function AnalyticsIndex({
                                         verified_user
                                     </span>
                                     <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                        Antrean Saring COD Pra-Kirim
+                                        {t('analytics.codQueueTitle')}
                                     </h2>
                                 </div>
 
@@ -1193,20 +1219,20 @@ export default function AnalyticsIndex({
                                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                             add
                                         </span>
-                                        <span>Saring Pesanan COD</span>
+                                        <span>{t('analytics.screenCodBtn')}</span>
                                     </button>
                                 )}
                             </div>
 
                             <DataTable
-                                caption="Daftar pesanan COD yang disaring sebelum kirim"
+                                caption={t('analytics.codQueueCaption')}
                                 columns={codColumns}
                                 rows={codRiskReviews}
                                 rowKey={(item) => item.id}
                                 pageSize={6}
-                                itemLabel="pesanan COD"
+                                itemLabel={t('analytics.codItemLabel')}
                                 emptyIcon="local_shipping"
-                                emptyTitle="Belum ada pesanan COD disaring"
+                                emptyTitle={t('analytics.codQueueEmpty')}
                                 emptyAction={
                                     canScreenCod ? (
                                         <button
@@ -1214,7 +1240,7 @@ export default function AnalyticsIndex({
                                             onClick={() => setCodCreateModalOpen(true)}
                                             className="credix-btn-solid h-[38px] px-4 text-[12.5px]"
                                         >
-                                            Saring Pesanan Pertama
+                                            {t('analytics.screenFirstBtn')}
                                         </button>
                                     ) : undefined
                                 }
@@ -1235,7 +1261,7 @@ export default function AnalyticsIndex({
                         featureKey="analytics.expenses"
                         permission="ops.manage"
                         minTier="plus"
-                        title="Catatan Biaya Operasional Luar & Scan Nota OCR"
+                        title={t('analytics.expensesGateTitle')}
                     >
                         <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4 h-full">
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
@@ -1247,7 +1273,7 @@ export default function AnalyticsIndex({
                                         receipt_long
                                     </span>
                                     <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                        Biaya Operasional Luar
+                                        {t('analytics.outsideExpensesTitle')}
                                     </h2>
                                 </div>
                                 {canManageFin && (
@@ -1259,20 +1285,20 @@ export default function AnalyticsIndex({
                                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                             document_scanner
                                         </span>
-                                        <span>Catat / Scan Nota</span>
+                                        <span>{t('analytics.logScanReceiptBtn')}</span>
                                     </button>
                                 )}
                             </div>
 
                             <DataTable
-                                caption="Catatan biaya operasional luar marketplace"
+                                caption={t('analytics.outsideExpensesCaption')}
                                 columns={expenseColumns}
                                 rows={operatingExpenses}
                                 rowKey={(exp) => exp.id}
                                 pageSize={5}
-                                itemLabel="biaya"
+                                itemLabel={t('approvals.expenseItemLabel')}
                                 emptyIcon="receipt_long"
-                                emptyTitle="Belum ada biaya luar tercatat"
+                                emptyTitle={t('analytics.outsideExpensesEmpty')}
                             />
                         </section>
                     </FeatureGate>
@@ -1281,7 +1307,7 @@ export default function AnalyticsIndex({
                         featureKey="analytics.bundling"
                         permission="ops.manage"
                         minTier="plus"
-                        title="Simulasi & Pengajuan Paket Promo Bundling"
+                        title={t('analytics.bundlingGateTitle')}
                     >
                         <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4 h-full">
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
@@ -1293,7 +1319,7 @@ export default function AnalyticsIndex({
                                         redeem
                                     </span>
                                     <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                        Paket Promo Bundling
+                                        {t('analytics.bundlingTitle')}
                                     </h2>
                                 </div>
                                 {canManageFin && (
@@ -1305,20 +1331,20 @@ export default function AnalyticsIndex({
                                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                             add
                                         </span>
-                                        <span>Buat Bundling</span>
+                                        <span>{t('analytics.createBundleBtn')}</span>
                                     </button>
                                 )}
                             </div>
 
                             <DataTable
-                                caption="Daftar usulan paket promo bundling"
+                                caption={t('analytics.bundlingCaption')}
                                 columns={promoColumns}
                                 rows={promoProposals}
                                 rowKey={(p) => p.id}
                                 pageSize={5}
-                                itemLabel="paket promo"
+                                itemLabel={t('analytics.bundleItemLabel')}
                                 emptyIcon="redeem"
-                                emptyTitle="Belum ada paket bundling diajukan"
+                                emptyTitle={t('analytics.bundlingEmpty')}
                             />
                         </section>
                     </FeatureGate>
@@ -1330,20 +1356,20 @@ export default function AnalyticsIndex({
                 open={marketModalOpen}
                 onClose={() => setMarketModalOpen(false)}
                 icon="travel_explore"
-                title="Pembanding Harga Pasar"
-                subtitle={serpapiConfigured ? 'Google Shopping · Cache 24 jam' : 'SerpApi opsional belum diatur'}
+                title={t('analytics.marketModalTitle')}
+                subtitle={serpapiConfigured ? t('analytics.marketSerpActive') : t('analytics.marketSerpUnset')}
                 size="lg"
             >
                 <FeatureGate
                     featureKey="analytics.market_price"
                     permission="market.price"
                     minTier="pro"
-                    title="Pembanding Harga Pasar Kompetitor (Google Shopping)"
+                    title={t('analytics.marketGateTitle')}
                 >
                     <div className="flex flex-col gap-4">
                         <form onSubmit={handleMarketFormSubmit} className="flex flex-col sm:flex-row gap-2.5">
                             <label htmlFor="market-query-input" className="sr-only">
-                                Kata kunci produk pembanding
+                                {t('analytics.marketQueryAria')}
                             </label>
                             <input
                                 id="market-query-input"
@@ -1356,7 +1382,7 @@ export default function AnalyticsIndex({
                                         setMarketSkuRef(null);
                                     }
                                 }}
-                                placeholder="Cari nama produk pembanding..."
+                                placeholder={t('analytics.marketQueryPlaceholder')}
                                 className="flex-1 h-[42px] rounded-[12px] border border-[#1F3D2B]/20 bg-white px-3.5 text-[13.5px] text-[#1F3D2B]"
                             />
                             <button
@@ -1364,7 +1390,7 @@ export default function AnalyticsIndex({
                                 disabled={marketLoading}
                                 className="credix-btn-solid h-[42px] px-5 text-[13px] shrink-0"
                             >
-                                {marketLoading ? 'Mencari...' : 'Cari Harga'}
+                                {marketLoading ? t('analytics.searchingBtn') : t('analytics.searchPriceBtn')}
                             </button>
                         </form>
 
@@ -1380,34 +1406,44 @@ export default function AnalyticsIndex({
                         {marketReport && (
                             <div className="flex flex-col gap-4">
                                 <div className="flex items-center justify-between gap-2 text-[12.5px] text-[#355240]">
-                                    <span>{marketReport.message}</span>
-                                    {marketReport.cache_hit && <StatusBadge tone="accent">Cache 24j</StatusBadge>}
+                                    <span>{translateBackendText(marketReport.message, t)}</span>
+                                    {marketReport.cache_hit && (
+                                        <StatusBadge tone="accent">{t('analytics.cache24h')}</StatusBadge>
+                                    )}
                                 </div>
 
                                 {marketReport.summary && (
                                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                            <p className="font-label text-[11px] text-[#355240]">Terendah</p>
+                                            <p className="font-label text-[11px] text-[#355240]">
+                                                {t('analytics.priceLowest')}
+                                            </p>
                                             <p className="font-mono text-[15px] font-bold text-[#1F3D2B] mt-0.5">
                                                 {formatRp(marketReport.summary.min_price_idr)}
                                             </p>
                                         </div>
                                         <div className="rounded-[14px] bg-[#1F3D2B] text-[#FAF8F3] p-3">
-                                            <p className="font-label text-[11px] text-[#ACBD5E]">Median Pasar</p>
+                                            <p className="font-label text-[11px] text-[#ACBD5E]">
+                                                {t('analytics.priceMedian')}
+                                            </p>
                                             <p className="font-mono text-[15px] font-bold text-white mt-0.5">
                                                 {formatRp(marketReport.summary.median_price_idr)}
                                             </p>
                                         </div>
                                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                            <p className="font-label text-[11px] text-[#355240]">Tertinggi</p>
+                                            <p className="font-label text-[11px] text-[#355240]">
+                                                {t('analytics.priceHighest')}
+                                            </p>
                                             <p className="font-mono text-[15px] font-bold text-[#1F3D2B] mt-0.5">
                                                 {formatRp(marketReport.summary.max_price_idr)}
                                             </p>
                                         </div>
                                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3 flex flex-col justify-between">
-                                            <p className="font-label text-[11px] text-[#355240]">Posisi SKU</p>
+                                            <p className="font-label text-[11px] text-[#355240]">
+                                                {t('analytics.skuPosition')}
+                                            </p>
                                             {(() => {
-                                                const cur = marketPositionLabel(marketReport.current_position);
+                                                const cur = marketPositionLabel(marketReport.current_position, t);
                                                 return cur ? (
                                                     <StatusBadge tone={cur.tone} className="w-fit mt-1">
                                                         {cur.text}
@@ -1424,12 +1460,12 @@ export default function AnalyticsIndex({
 
                                 {marketReport.listings.length > 0 && (
                                     <DataTable
-                                        caption="Daftar harga produk pembanding"
+                                        caption={t('analytics.listingsCaption')}
                                         columns={listingColumns}
                                         rows={marketReport.listings}
                                         rowKey={(item, idx) => `${item.source}-${idx}`}
                                         pageSize={5}
-                                        itemLabel="produk"
+                                        itemLabel={t('analytics.productItemLabel')}
                                     />
                                 )}
                             </div>
@@ -1443,15 +1479,15 @@ export default function AnalyticsIndex({
                 open={codCreateModalOpen}
                 onClose={() => setCodCreateModalOpen(false)}
                 icon="local_shipping"
-                title="Saring Pesanan COD"
-                subtitle="Hitung risiko retur wilayah dan siapkan pesan WhatsApp."
+                title={t('analytics.codCreateTitle')}
+                subtitle={t('analytics.codCreateSub')}
                 size="md"
             >
                 <form onSubmit={submitCodReview} className="flex flex-col gap-3.5">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="flex flex-col gap-1">
                             <label htmlFor="cod-order" className="font-label text-[12px] text-[#355240]">
-                                No. Pesanan
+                                {t('billing.colOrderNo')}
                             </label>
                             <input
                                 id="cod-order"
@@ -1464,7 +1500,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="cod-buyer" className="font-label text-[12px] text-[#355240]">
-                                Nama Pembeli
+                                {t('analytics.buyerNameLabel')}
                             </label>
                             <input
                                 id="cod-buyer"
@@ -1477,7 +1513,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="cod-phone" className="font-label text-[12px] text-[#355240]">
-                                No. WhatsApp
+                                {t('analytics.waNumberLabel')}
                             </label>
                             <input
                                 id="cod-phone"
@@ -1490,7 +1526,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="cod-region" className="font-label text-[12px] text-[#355240]">
-                                Provinsi Tujuan
+                                {t('analytics.destProvinceLabel')}
                             </label>
                             <input
                                 id="cod-region"
@@ -1503,7 +1539,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1 sm:col-span-2">
                             <label htmlFor="cod-total" className="font-label text-[12px] text-[#355240]">
-                                Nilai Tagihan COD (Rp)
+                                {t('analytics.codAmountLabel')}
                             </label>
                             <input
                                 id="cod-total"
@@ -1522,14 +1558,14 @@ export default function AnalyticsIndex({
                             onClick={() => setCodCreateModalOpen(false)}
                             className="credix-btn h-[40px] px-4 text-[12.5px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="submit"
                             disabled={codForm.processing}
                             className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
                         >
-                            {codForm.processing ? 'Menyaring...' : 'Saring Risiko'}
+                            {codForm.processing ? t('analytics.screeningBtn') : t('analytics.screenRiskBtn')}
                         </button>
                     </div>
                 </form>
@@ -1540,7 +1576,7 @@ export default function AnalyticsIndex({
                 open={Boolean(selectedCodReview)}
                 onClose={() => setSelectedCodReview(null)}
                 icon="chat"
-                title={selectedCodReview ? `Konfirmasi ${selectedCodReview.orderCode}` : ''}
+                title={selectedCodReview ? t('analytics.waModalTitle', { code: selectedCodReview.orderCode }) : ''}
                 subtitle={
                     selectedCodReview
                         ? `${selectedCodReview.buyerName} · ${selectedCodReview.shippingRegion} · ${formatRp(selectedCodReview.codTotalIdr)}`
@@ -1550,7 +1586,9 @@ export default function AnalyticsIndex({
             >
                 {selectedCodReview && (
                     <div className="flex flex-col gap-4">
-                        <p className="font-body text-[13px] text-[#355240]">{selectedCodReview.riskReason}</p>
+                        <p className="font-body text-[13px] text-[#355240]">
+                            {translateBackendText(selectedCodReview.riskReason, t)}
+                        </p>
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/14 p-3.5 font-body text-[13px] text-[#1F3D2B]">
                             {selectedCodReview.whatsappDraft}
                         </div>
@@ -1565,7 +1603,11 @@ export default function AnalyticsIndex({
                                 <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                     content_copy
                                 </span>
-                                <span>{copiedReviewId === selectedCodReview.id ? 'Tersalin' : 'Salin Pesan'}</span>
+                                <span>
+                                    {copiedReviewId === selectedCodReview.id
+                                        ? t('security.copied')
+                                        : t('analytics.copyMessageBtn')}
+                                </span>
                             </button>
                             {selectedCodReview.buyerPhone &&
                                 selectedCodReview.buyerPhone.replace(/\D/g, '').length >= 8 && (
@@ -1578,7 +1620,7 @@ export default function AnalyticsIndex({
                                         <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                             open_in_new
                                         </span>
-                                        <span>Buka WhatsApp</span>
+                                        <span>{t('analytics.openWaBtn')}</span>
                                     </a>
                                 )}
                         </div>
@@ -1590,7 +1632,7 @@ export default function AnalyticsIndex({
                                     onClick={() => decideCodReview(selectedCodReview.id, 'wa_confirmed')}
                                     className="credix-btn-purple h-[38px] px-4 text-[12.5px]"
                                 >
-                                    WA Terkonfirmasi
+                                    {t('analytics.codWaConfirmed')}
                                 </button>
                                 <button
                                     type="button"
@@ -1598,7 +1640,7 @@ export default function AnalyticsIndex({
                                     onClick={() => decideCodReview(selectedCodReview.id, 'converted_non_cod')}
                                     className="credix-btn h-[38px] px-4 text-[12.5px]"
                                 >
-                                    Ubah Non-COD
+                                    {t('analytics.codConverted')}
                                 </button>
                                 <button
                                     type="button"
@@ -1606,7 +1648,7 @@ export default function AnalyticsIndex({
                                     onClick={() => decideCodReview(selectedCodReview.id, 'canceled')}
                                     className="rounded-full border border-[#9B2C26]/35 bg-[#F7E4E2] px-4 h-[38px] font-label text-[12.5px] font-semibold text-[#7A1F1A]"
                                 >
-                                    Batalkan Kirim
+                                    {t('analytics.cancelShipmentBtn')}
                                 </button>
                             </div>
                         )}
@@ -1619,14 +1661,14 @@ export default function AnalyticsIndex({
                 open={expenseModalOpen}
                 onClose={() => setExpenseModalOpen(false)}
                 icon="document_scanner"
-                title="Catat Biaya Operasional"
-                subtitle="Opsional: pindai foto nota dengan OCR untuk isi otomatis."
+                title={t('analytics.expenseModalTitle')}
+                subtitle={t('analytics.expenseModalSub')}
                 size="md"
             >
                 <form onSubmit={submitExpense} className="flex flex-col gap-3.5">
                     <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3 flex flex-col gap-2">
                         <label htmlFor="exp-receipt" className="font-label text-[12px] text-[#355240]">
-                            Foto Nota / Struk (Opsional)
+                            {t('analytics.receiptFileLabel')}
                         </label>
                         <div className="flex flex-col sm:flex-row gap-2">
                             <input
@@ -1646,7 +1688,7 @@ export default function AnalyticsIndex({
                                 onClick={handleScanReceiptOcr}
                                 className="credix-btn px-3.5 h-[38px] text-[12px] shrink-0"
                             >
-                                {receiptOcrStage ? receiptOcrStage : 'Scan OCR'}
+                                {receiptOcrStage ? receiptOcrStage : t('analytics.scanOcrBtn')}
                             </button>
                         </div>
                         {receiptOcrError && (
@@ -1659,7 +1701,7 @@ export default function AnalyticsIndex({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="flex flex-col gap-1">
                             <label htmlFor="exp-title" className="font-label text-[12px] text-[#355240]">
-                                Nama Pengeluaran
+                                {t('analytics.expenseNameLabel')}
                             </label>
                             <input
                                 id="exp-title"
@@ -1672,7 +1714,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="exp-cat" className="font-label text-[12px] text-[#355240]">
-                                Kategori
+                                {t('analytics.categoryLabel')}
                             </label>
                             <select
                                 id="exp-cat"
@@ -1680,21 +1722,21 @@ export default function AnalyticsIndex({
                                 onChange={(e) => expenseForm.setData('category', e.target.value)}
                                 className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px]"
                             >
-                                <option value="packaging">Kardus &amp; Kemasan</option>
-                                <option value="payroll">Gaji &amp; Lembur</option>
-                                <option value="external_ads">Iklan Luar</option>
-                                <option value="utilities">Listrik &amp; Sewa</option>
-                                <option value="other">Lainnya</option>
+                                <option value="packaging">{t('analytics.catPackaging')}</option>
+                                <option value="payroll">{t('analytics.catPayroll')}</option>
+                                <option value="external_ads">{t('analytics.catExternalAds')}</option>
+                                <option value="utilities">{t('analytics.catUtilities')}</option>
+                                <option value="other">{t('analytics.catOther')}</option>
                             </select>
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="exp-vendor" className="font-label text-[12px] text-[#355240]">
-                                Vendor / Toko
+                                {t('analytics.vendorLabel')}
                             </label>
                             <input
                                 id="exp-vendor"
                                 type="text"
-                                placeholder="Toko Kemasan Jaya"
+                                placeholder={t('analytics.vendorPlaceholder')}
                                 value={expenseForm.data.vendor_name}
                                 onChange={(e) => expenseForm.setData('vendor_name', e.target.value)}
                                 className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
@@ -1702,7 +1744,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="exp-amount" className="font-label text-[12px] text-[#355240]">
-                                Nominal (Rp)
+                                {t('analytics.amountIdrLabel')}
                             </label>
                             <input
                                 id="exp-amount"
@@ -1723,14 +1765,18 @@ export default function AnalyticsIndex({
                             onClick={() => setExpenseModalOpen(false)}
                             className="credix-btn h-[40px] px-4 text-[12.5px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="submit"
                             disabled={expenseForm.processing}
                             className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
                         >
-                            {expenseForm.processing ? 'Menyimpan...' : isOwner ? 'Simpan Biaya' : 'Ajukan ke Pemilik'}
+                            {expenseForm.processing
+                                ? t('security.saving')
+                                : isOwner
+                                  ? t('analytics.saveExpenseBtn')
+                                  : t('analytics.submitToOwnerBtn')}
                         </button>
                     </div>
                 </form>
@@ -1741,15 +1787,15 @@ export default function AnalyticsIndex({
                 open={promoModalOpen}
                 onClose={() => setPromoModalOpen(false)}
                 icon="redeem"
-                title="Simulasi Paket Bundling"
-                subtitle="Margin di bawah 5% wajib disetujui Pemilik Toko."
+                title={t('analytics.promoModalTitle')}
+                subtitle={t('analytics.promoModalSub')}
                 size="md"
             >
                 <form onSubmit={submitPromoProposal} className="flex flex-col gap-3.5">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="flex flex-col gap-1">
                             <label htmlFor="prm-name" className="font-label text-[12px] text-[#355240]">
-                                Nama Paket
+                                {t('analytics.bundleNameLabel')}
                             </label>
                             <input
                                 id="prm-name"
@@ -1762,7 +1808,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="prm-plat" className="font-label text-[12px] text-[#355240]">
-                                Kanal
+                                {t('analytics.colChannel')}
                             </label>
                             <select
                                 id="prm-plat"
@@ -1777,7 +1823,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="prm-sku1" className="font-label text-[12px] text-[#355240]">
-                                SKU Utama
+                                {t('analytics.primarySkuLabel')}
                             </label>
                             <select
                                 id="prm-sku1"
@@ -1794,7 +1840,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="prm-sku2" className="font-label text-[12px] text-[#355240]">
-                                SKU Kedua (Opsional)
+                                {t('analytics.secondarySkuLabel')}
                             </label>
                             <select
                                 id="prm-sku2"
@@ -1809,7 +1855,7 @@ export default function AnalyticsIndex({
                                 }}
                                 className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[12.5px]"
                             >
-                                <option value="">Tanpa SKU kedua</option>
+                                <option value="">{t('analytics.noSecondarySku')}</option>
                                 {skus.map((s) => (
                                     <option key={s.sku_code} value={s.sku_code}>
                                         {s.sku_code}
@@ -1819,7 +1865,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="prm-price" className="font-label text-[12px] text-[#355240]">
-                                Harga Bundling (Rp)
+                                {t('analytics.bundlePriceIdrLabel')}
                             </label>
                             <input
                                 id="prm-price"
@@ -1833,7 +1879,7 @@ export default function AnalyticsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="prm-fee" className="font-label text-[12px] text-[#355240]">
-                                Komisi &amp; Admin (%)
+                                {t('analytics.commissionFeePctLabel')}
                             </label>
                             <input
                                 id="prm-fee"
@@ -1851,10 +1897,13 @@ export default function AnalyticsIndex({
                     <div className="rounded-[14px] bg-[#1F3D2B] text-[#FAF8F3] p-3.5 flex items-center justify-between gap-2">
                         <div>
                             <p className="font-mono text-[11.5px] text-[#E8DCC4]">
-                                Normal {formatRp(bundleNormalTotal)} · HPP {formatRp(bundleCogsTotal)}
+                                {t('analytics.bundleCalcLine', {
+                                    normal: formatRp(bundleNormalTotal),
+                                    cogs: formatRp(bundleCogsTotal),
+                                })}
                             </p>
                             <p className="font-mono text-[15px] font-bold text-white tabular-nums mt-0.5">
-                                Laba {formatRp(bundleEstNet)}
+                                {t('analytics.bundleProfitLine', { profit: formatRp(bundleEstNet) })}
                             </p>
                         </div>
                         <StatusBadge tone={bundleEstMarginPct < 5 ? 'danger' : 'accent'}>
@@ -1868,14 +1917,14 @@ export default function AnalyticsIndex({
                             onClick={() => setPromoModalOpen(false)}
                             className="credix-btn h-[40px] px-4 text-[12.5px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="submit"
                             disabled={promoForm.processing}
                             className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
                         >
-                            {promoForm.processing ? 'Mengajukan...' : 'Ajukan ke Persetujuan'}
+                            {promoForm.processing ? t('analytics.submittingBtn') : t('analytics.submitApprovalBtn')}
                         </button>
                     </div>
                 </form>

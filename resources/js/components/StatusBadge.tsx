@@ -37,8 +37,8 @@ export function StatusBadge({ tone = 'neutral', icon, children, className = '' }
 
 export type PlanTierDisplay = SaasPlanTier | 'internal';
 
-const PLAN_TIER_META: Record<PlanTierDisplay, { label: string; icon: string; tone: BadgeTone }> = {
-    free: { label: 'Free', icon: 'layers', tone: 'neutral' },
+const PLAN_TIER_META: Record<PlanTierDisplay, { label: string; icon?: string; tone: BadgeTone }> = {
+    free: { label: 'Free', tone: 'neutral' },
     plus: { label: 'Plus', icon: 'bolt', tone: 'accent' },
     pro: { label: 'Pro', icon: 'workspace_premium', tone: 'dark' },
     internal: { label: 'Internal', icon: 'admin_panel_settings', tone: 'warn' },

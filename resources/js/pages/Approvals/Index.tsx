@@ -1,5 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { DataTable, type DataTableColumn } from '../../components/DataTable';
 import { FeatureGate } from '../../components/FeatureGate';
@@ -8,6 +9,7 @@ import { Modal } from '../../components/Modal';
 import { PageHeader } from '../../components/PageHeader';
 import { StatCard } from '../../components/StatCard';
 import { StatusBadge, type BadgeTone } from '../../components/StatusBadge';
+import { translateBackendText } from '../../i18n/backendMapper';
 import { AppShell } from '../../layouts/AppShell';
 
 type GateCode = 'GATE_A' | 'GATE_B' | 'GATE_C';
@@ -171,55 +173,58 @@ function formatRp(val: number): string {
     return neg ? `-Rp ${formatted}` : `Rp ${formatted}`;
 }
 
-function summarizeDisputeIssue(issue: string): { label: string; icon: string; tone: BadgeTone } {
+function summarizeDisputeIssue(
+    issue: string,
+    t: (key: string) => string,
+): { label: string; icon: string; tone: BadgeTone } {
     const lower = issue.toLowerCase();
     if (lower.includes('volumetrik') || lower.includes('berat') || lower.includes('timbang')) {
-        return { label: 'Selisih Berat/Ongkir', icon: 'scale', tone: 'danger' };
+        return { label: t('approvals.issueWeightDiff'), icon: 'scale', tone: 'danger' };
     }
     if (lower.includes('retur') || lower.includes('cod')) {
-        return { label: 'Ongkir Retur Ganda', icon: 'assignment_return', tone: 'danger' };
+        return { label: t('approvals.issueDoubleReturn'), icon: 'assignment_return', tone: 'danger' };
     }
     if (lower.includes('pph') || lower.includes('pajak') || lower.includes('voucher')) {
-        return { label: 'Pajak PPh 22', icon: 'percent', tone: 'warn' };
+        return { label: t('approvals.issuePph22'), icon: 'percent', tone: 'warn' };
     }
     if (lower.includes('admin') || lower.includes('komisi')) {
-        return { label: 'Komisi Admin', icon: 'payments', tone: 'warn' };
+        return { label: t('approvals.issueAdminFee'), icon: 'payments', tone: 'warn' };
     }
-    return { label: 'Selisih Cair', icon: 'receipt_long', tone: 'accent' };
+    return { label: t('approvals.issuePayoutDiff'), icon: 'receipt_long', tone: 'accent' };
 }
 
-function summarizeTaxIssue(note: string): { label: string; icon: string; tone: BadgeTone } {
+function summarizeTaxIssue(note: string, t: (key: string) => string): { label: string; icon: string; tone: BadgeTone } {
     const lower = note.toLowerCase();
     if (lower.includes('retur')) {
-        return { label: 'Retur COD', icon: 'assignment_return', tone: 'danger' };
+        return { label: t('approvals.taxCodReturn'), icon: 'assignment_return', tone: 'danger' };
     }
     if (lower.includes('voucher') || lower.includes('dpp')) {
-        return { label: 'Voucher DPP', icon: 'sell', tone: 'warn' };
+        return { label: t('approvals.taxVoucherDpp'), icon: 'sell', tone: 'warn' };
     }
-    return { label: 'Koreksi PPh 22', icon: 'percent', tone: 'accent' };
+    return { label: t('approvals.taxPphCorrection'), icon: 'percent', tone: 'accent' };
 }
 
-function conditionMeta(cond: string): { label: string; tone: BadgeTone; icon: string } {
+function conditionMeta(cond: string, t: (key: string) => string): { label: string; tone: BadgeTone; icon: string } {
     if (cond === 'damaged_or_swapped') {
-        return { label: 'Rusak / Ditukar', tone: 'danger', icon: 'broken_image' };
+        return { label: t('approvals.condDamaged'), tone: 'danger', icon: 'broken_image' };
     }
     if (cond === 'lost_in_transit') {
-        return { label: 'Hilang Ekspedisi', tone: 'danger', icon: 'search_off' };
+        return { label: t('approvals.condLost'), tone: 'danger', icon: 'search_off' };
     }
-    return { label: 'Utuh (Restock)', tone: 'ok', icon: 'inventory_2' };
+    return { label: t('approvals.condRestock'), tone: 'ok', icon: 'inventory_2' };
 }
 
-function ruleTypeLabel(ruleType: string): string {
+function ruleTypeLabel(ruleType: string, t: (key: string) => string): string {
     if (ruleType === 'max_price_increase_pct') {
-        return 'Batas Kenaikan Harga (%)';
+        return t('approvals.ruleMaxPricePct');
     }
     if (ruleType === 'sku_price_lock') {
-        return 'Kunci Harga Maksimum SKU (Rp)';
+        return t('approvals.ruleSkuPriceLock');
     }
     if (ruleType === 'min_claim_amount_idr') {
-        return 'Minimum Nilai Klaim (Rp)';
+        return t('approvals.ruleMinClaim');
     }
-    return 'Catatan Kebijakan Toko';
+    return t('approvals.ruleStoreNote');
 }
 
 export default function ApprovalsIndex({
@@ -235,9 +240,10 @@ export default function ApprovalsIndex({
     canDecideReturns = false,
     canViewFinancials,
 }: ApprovalsProps) {
+    const { t } = useTranslation();
     const [activeTab, setActiveTab] = useState<ApprovalTopTab>('GATE_A');
     const [opsTab, setOpsTab] = useState<OpsSubTab>('returns');
-    const [replanNote, setReplanNote] = useState('Naikkan harga maksimal 6% saja selama masa kampanye toko.');
+    const [replanNote, setReplanNote] = useState(() => t('approvals.defaultReplanNote'));
     const [submitting, setSubmitting] = useState(false);
     const [busyItemKey, setBusyItemKey] = useState<string | null>(null);
     const [editedPrices, setEditedPrices] = useState<Record<string, number>>({});
@@ -259,12 +265,12 @@ export default function ApprovalsIndex({
         rule_type: 'max_price_increase_pct',
         target_key: 'ALL',
         value_text: '6',
-        reason: 'Batasi kenaikan harga selama periode kampanye toko agar konversi terjaga.',
+        reason: t('approvals.defaultRuleReason'),
     });
 
     if (!canViewFinancials) {
         return (
-            <AppShell activeNav="approvals" breadcrumb="Approval Inbox" pendingCount={0}>
+            <AppShell activeNav="approvals" breadcrumb={t('approvals.breadcrumb')} pendingCount={0}>
                 <section className="rounded-[24px] bg-white border border-[#1F3D2B]/12 p-6 sm:p-8 flex flex-col gap-4 max-w-[700px]">
                     <div className="flex items-start gap-3.5">
                         <div className="w-11 h-11 rounded-[14px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
@@ -274,18 +280,18 @@ export default function ApprovalsIndex({
                         </div>
                         <div>
                             <StatusBadge tone="accent" icon="inventory_2">
-                                Akses Tim Gudang
+                                {t('agent.warehouseBadge')}
                             </StatusBadge>
                             <h1 className="font-display text-[24px] font-bold text-[#1F3D2B] mt-2">
-                                Persetujuan Khusus Pemilik &amp; Keuangan
+                                {t('approvals.restrictedTitle')}
                             </h1>
                             <p className="font-body text-[13.5px] text-[#355240] mt-1">
-                                Gunakan menu Impor &amp; Vault untuk foto timbangan dan inspeksi retur.
+                                {t('approvals.restrictedSub')}
                             </p>
                         </div>
                     </div>
                     <Link href="/ingest" className="credix-btn-solid w-fit">
-                        Buka Impor &amp; Vault
+                        {t('agent.openIngestBtn')}
                     </Link>
                 </section>
             </AppShell>
@@ -413,28 +419,28 @@ export default function ApprovalsIndex({
     const topTabs: IconTabItem<ApprovalTopTab>[] = [
         {
             key: 'GATE_A',
-            label: 'Gerbang A · Klaim',
+            label: t('approvals.tabGateA'),
             icon: 'gavel',
             count: gateAItems.length,
             tone: gateA?.status === 'approved' ? 'ok' : 'warn',
         },
         {
             key: 'GATE_B',
-            label: 'Gerbang B · Harga',
+            label: t('approvals.tabGateB'),
             icon: 'sell',
             count: gateBItems.length,
             tone: gateB?.status === 'approved' ? 'ok' : 'warn',
         },
         {
             key: 'GATE_C',
-            label: 'Gerbang C · Pajak',
+            label: t('approvals.tabGateC'),
             icon: 'account_balance',
             count: gateCItems.length,
             tone: gateC?.status === 'approved' ? 'ok' : 'warn',
         },
         {
             key: 'OPS',
-            label: 'Tim & Aturan',
+            label: t('approvals.tabOps'),
             icon: 'rule_folder',
             count: pendingOpsCount,
             tone: pendingOpsCount > 0 ? 'warn' : 'ok',
@@ -447,7 +453,7 @@ export default function ApprovalsIndex({
             header: (
                 <input
                     type="checkbox"
-                    aria-label="Pilih semua pesanan Gerbang A"
+                    aria-label={t('approvals.selectAllGateAAria')}
                     checked={allGateASelected}
                     disabled={gateA?.status === 'approved'}
                     onChange={toggleSelectAllGateA}
@@ -458,7 +464,7 @@ export default function ApprovalsIndex({
                 return (
                     <input
                         type="checkbox"
-                        aria-label={`Sertakan pesanan ${item.order_code}`}
+                        aria-label={t('approvals.includeOrderAria', { code: item.order_code })}
                         checked={checked}
                         disabled={gateA?.status === 'approved'}
                         onChange={(e) =>
@@ -473,7 +479,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'order',
-            header: 'Pesanan',
+            header: t('approvals.colOrder'),
             render: (item) => (
                 <div className="flex flex-col">
                     <span className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">{item.order_code}</span>
@@ -483,9 +489,9 @@ export default function ApprovalsIndex({
         },
         {
             key: 'issue',
-            header: 'Masalah',
+            header: t('approvals.colIssue'),
             render: (item) => {
-                const summary = summarizeDisputeIssue(item.issue);
+                const summary = summarizeDisputeIssue(item.issue, t);
                 return (
                     <StatusBadge tone={summary.tone} icon={summary.icon}>
                         {summary.label}
@@ -495,21 +501,21 @@ export default function ApprovalsIndex({
         },
         {
             key: 'evidence',
-            header: 'Bukti',
+            header: t('approvals.colEvidence'),
             render: (item) =>
                 item.evidence_hash ? (
                     <StatusBadge tone="ok" icon="photo_camera">
-                        Foto SHA-256
+                        {t('approvals.evidencePhoto')}
                     </StatusBadge>
                 ) : (
                     <StatusBadge tone="neutral" icon="receipt">
-                        Mutasi
+                        {t('approvals.evidenceMutation')}
                     </StatusBadge>
                 ),
         },
         {
             key: 'amount',
-            header: 'Nilai Klaim',
+            header: t('approvals.colClaimAmount'),
             align: 'right',
             render: (item) => (
                 <span className="font-mono text-[12.5px] font-semibold text-[#1F3D2B] tabular-nums whitespace-nowrap">
@@ -519,22 +525,22 @@ export default function ApprovalsIndex({
         },
         {
             key: 'sla',
-            header: 'Batas SLA',
+            header: t('approvals.colSla'),
             align: 'right',
             render: (item) => (
                 <StatusBadge tone={item.urgent ? 'danger' : 'neutral'} icon="schedule">
-                    {item.sla_hours_left}j
+                    {t('approvals.hoursShort', { count: item.sla_hours_left })}
                 </StatusBadge>
             ),
         },
         {
             key: 'detail',
-            header: 'Detail',
+            header: t('adminUi.colDetail'),
             align: 'right',
             render: (item) => (
                 <button
                     type="button"
-                    aria-label={`Detail klaim ${item.order_code}`}
+                    aria-label={t('approvals.claimDetailAria', { code: item.order_code })}
                     onClick={() => setSelectedDispute(item)}
                     className="w-8 h-8 rounded-full border border-[#1F3D2B]/14 bg-[#FAF8F3] inline-flex items-center justify-center text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors"
                 >
@@ -549,7 +555,7 @@ export default function ApprovalsIndex({
     const gateBColumns: DataTableColumn<SkuGateItemProp>[] = [
         {
             key: 'sku',
-            header: 'Produk',
+            header: t('approvals.colProduct'),
             render: (item) => (
                 <div>
                     <p className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">{item.sku_code}</p>
@@ -559,7 +565,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'hpp',
-            header: 'HPP + Kemas',
+            header: t('approvals.colCogsPack'),
             align: 'right',
             render: (item) => (
                 <span className="font-mono text-[12.5px] tabular-nums">{formatRp(item.hpp_per_unit_idr)}</span>
@@ -567,7 +573,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'oldPrice',
-            header: 'Harga Lama',
+            header: t('approvals.colOldPrice'),
             align: 'right',
             render: (item) => (
                 <span className="font-mono text-[12.5px] tabular-nums">{formatRp(item.current_price_idr)}</span>
@@ -575,7 +581,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'newPrice',
-            header: 'Harga Baru',
+            header: t('approvals.colNewPrice'),
             align: 'right',
             render: (item) => {
                 const nextPrice = editedPrices[item.sku_code] ?? item.recommended_price_idr;
@@ -587,7 +593,7 @@ export default function ApprovalsIndex({
                     <div className="inline-flex items-center gap-2">
                         <input
                             type="number"
-                            aria-label={`Harga baru untuk ${item.sku_code}`}
+                            aria-label={t('approvals.newPriceAria', { sku: item.sku_code })}
                             step={1000}
                             disabled={gateB?.status === 'approved'}
                             value={nextPrice}
@@ -609,7 +615,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'margin',
-            header: 'Margin',
+            header: t('approvals.colMargin'),
             align: 'right',
             render: (item) => {
                 const nextPrice = editedPrices[item.sku_code] ?? item.recommended_price_idr;
@@ -635,14 +641,14 @@ export default function ApprovalsIndex({
         },
         {
             key: 'cod',
-            header: 'Jeda COD',
+            header: t('approvals.colPauseCod'),
             render: (item) =>
                 pauseHighRiskCod && item.pause_cod_regions.length > 0 ? (
                     <StatusBadge tone="warn" icon="block">
-                        {item.pause_cod_regions.length} wilayah
+                        {t('approvals.regionsCount', { count: item.pause_cod_regions.length })}
                     </StatusBadge>
                 ) : (
-                    <StatusBadge tone="neutral">Tetap aktif</StatusBadge>
+                    <StatusBadge tone="neutral">{t('approvals.codStayActive')}</StatusBadge>
                 ),
         },
     ];
@@ -650,7 +656,7 @@ export default function ApprovalsIndex({
     const gateCColumns: DataTableColumn<TaxGateItemProp>[] = [
         {
             key: 'order',
-            header: 'Pesanan',
+            header: t('approvals.colOrder'),
             render: (item) => (
                 <div className="flex flex-col">
                     <span className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">{item.order_code}</span>
@@ -660,7 +666,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'reported',
-            header: 'DPP Platform',
+            header: t('approvals.colReportedDpp'),
             align: 'right',
             render: (item) => (
                 <span className="font-mono text-[12.5px] tabular-nums">{formatRp(item.reported_dpp_idr)}</span>
@@ -668,7 +674,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'valid',
-            header: 'DPP Valid',
+            header: t('approvals.colValidDpp'),
             align: 'right',
             render: (item) => (
                 <span className="font-mono text-[12.5px] tabular-nums">{formatRp(item.valid_dpp_idr)}</span>
@@ -676,7 +682,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'diff',
-            header: 'Selisih PPh 22',
+            header: t('approvals.colPphDiff'),
             align: 'right',
             render: (item) => (
                 <span className="font-mono text-[12.5px] font-semibold text-[#15473E] tabular-nums">
@@ -686,9 +692,9 @@ export default function ApprovalsIndex({
         },
         {
             key: 'type',
-            header: 'Temuan',
+            header: t('approvals.colFinding'),
             render: (item) => {
-                const badge = summarizeTaxIssue(item.issue_note);
+                const badge = summarizeTaxIssue(item.issue_note, t);
                 return (
                     <StatusBadge tone={badge.tone} icon={badge.icon}>
                         {badge.label}
@@ -698,12 +704,12 @@ export default function ApprovalsIndex({
         },
         {
             key: 'detail',
-            header: 'Detail',
+            header: t('adminUi.colDetail'),
             align: 'right',
             render: (item) => (
                 <button
                     type="button"
-                    aria-label={`Detail pajak ${item.order_code}`}
+                    aria-label={t('approvals.taxDetailAria', { code: item.order_code })}
                     onClick={() => setSelectedTaxItem(item)}
                     className="w-8 h-8 rounded-full border border-[#1F3D2B]/14 bg-[#FAF8F3] inline-flex items-center justify-center text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors"
                 >
@@ -718,7 +724,7 @@ export default function ApprovalsIndex({
     const returnColumns: DataTableColumn<ReturnReviewProp>[] = [
         {
             key: 'order',
-            header: 'Pesanan',
+            header: t('approvals.colOrder'),
             render: (item) => (
                 <div>
                     <p className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">{item.orderCode}</p>
@@ -730,9 +736,9 @@ export default function ApprovalsIndex({
         },
         {
             key: 'cond',
-            header: 'Kondisi',
+            header: t('approvals.colCondition'),
             render: (item) => {
-                const meta = conditionMeta(item.physicalCondition);
+                const meta = conditionMeta(item.physicalCondition, t);
                 return (
                     <StatusBadge tone={meta.tone} icon={meta.icon}>
                         {meta.label}
@@ -742,7 +748,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'claim',
-            header: 'Klaim',
+            header: t('approvals.colClaim'),
             align: 'right',
             render: (item) => (
                 <span className="font-mono text-[12.5px] font-semibold tabular-nums">{item.claimAmountFormatted}</span>
@@ -750,13 +756,13 @@ export default function ApprovalsIndex({
         },
         {
             key: 'action',
-            header: 'Keputusan',
+            header: t('approvals.colDecision'),
             align: 'right',
             render: (item) => (
                 <div className="inline-flex items-center justify-end gap-2">
                     <button
                         type="button"
-                        aria-label={`Detail retur ${item.orderCode}`}
+                        aria-label={t('approvals.returnDetailAria', { code: item.orderCode })}
                         onClick={() => setSelectedReturn(item)}
                         className="w-8 h-8 rounded-full border border-[#1F3D2B]/14 bg-[#FAF8F3] inline-flex items-center justify-center text-[#1F3D2B] hover:bg-[#E8DCC4]"
                     >
@@ -779,7 +785,7 @@ export default function ApprovalsIndex({
                                     }
                                     className="credix-btn-solid px-3 h-[34px] text-[12px]"
                                 >
-                                    Setujui
+                                    {t('approvals.approveBtn')}
                                 </button>
                                 <button
                                     type="button"
@@ -793,19 +799,19 @@ export default function ApprovalsIndex({
                                     }
                                     className="credix-btn px-3 h-[34px] text-[12px]"
                                 >
-                                    Tutup
+                                    {t('common.close')}
                                 </button>
                             </>
                         ) : (
-                            <StatusBadge tone="warn">Pemilik / Keuangan</StatusBadge>
+                            <StatusBadge tone="warn">{t('approvals.ownerFinanceBadge')}</StatusBadge>
                         )
                     ) : (
                         <StatusBadge tone="ok" icon="check_circle">
                             {item.reviewStatus === 'approved_claim'
-                                ? 'Masuk Klaim'
+                                ? t('approvals.statusApprovedClaim')
                                 : item.reviewStatus === 'restocked'
-                                  ? 'Restock'
-                                  : 'Ditutup'}
+                                  ? t('approvals.statusRestocked')
+                                  : t('approvals.statusDismissed')}
                         </StatusBadge>
                     )}
                 </div>
@@ -816,7 +822,7 @@ export default function ApprovalsIndex({
     const expenseColumns: DataTableColumn<ExpenseApprovalProp>[] = [
         {
             key: 'title',
-            header: 'Pengeluaran',
+            header: t('approvals.colExpense'),
             render: (exp) => (
                 <div>
                     <p className="font-semibold text-[#1F3D2B]">{exp.title}</p>
@@ -828,12 +834,12 @@ export default function ApprovalsIndex({
         },
         {
             key: 'submitter',
-            header: 'Pengaju',
+            header: t('approvals.colSubmitter'),
             render: (exp) => <span className="text-[12.5px] text-[#355240]">{exp.submittedBy}</span>,
         },
         {
             key: 'amount',
-            header: 'Nominal',
+            header: t('approvals.colAmount'),
             align: 'right',
             render: (exp) => (
                 <span className="font-mono text-[12.5px] font-semibold tabular-nums">{exp.amountFormatted}</span>
@@ -841,7 +847,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'action',
-            header: 'Keputusan',
+            header: t('approvals.colDecision'),
             align: 'right',
             render: (exp) =>
                 exp.status === 'pending' ? (
@@ -855,7 +861,7 @@ export default function ApprovalsIndex({
                                 }
                                 className="credix-btn-solid px-3 h-[34px] text-[12px]"
                             >
-                                Setujui
+                                {t('approvals.approveBtn')}
                             </button>
                             <button
                                 type="button"
@@ -865,15 +871,15 @@ export default function ApprovalsIndex({
                                 }
                                 className="credix-btn px-3 h-[34px] text-[12px]"
                             >
-                                Tolak
+                                {t('approvals.rejectBtn')}
                             </button>
                         </div>
                     ) : (
-                        <StatusBadge tone="warn">Menunggu Pemilik</StatusBadge>
+                        <StatusBadge tone="warn">{t('approvals.awaitingOwner')}</StatusBadge>
                     )
                 ) : (
                     <StatusBadge tone={exp.status === 'approved' ? 'ok' : 'danger'}>
-                        {exp.status === 'approved' ? 'Disetujui' : 'Ditolak'}
+                        {exp.status === 'approved' ? t('approvals.statusApproved') : t('approvals.statusRejected')}
                     </StatusBadge>
                 ),
         },
@@ -882,19 +888,19 @@ export default function ApprovalsIndex({
     const promoColumns: DataTableColumn<PromoApprovalProp>[] = [
         {
             key: 'name',
-            header: 'Paket Promo',
+            header: t('approvals.colPromoBundle'),
             render: (promo) => (
                 <div className="flex flex-col gap-0.5">
                     <span className="font-semibold text-[#1F3D2B]">{promo.bundleName}</span>
                     <span className="font-mono text-[11px] uppercase text-[#4A551F]">
-                        {promo.platform} · Normal {formatRp(promo.normalPriceIdr)}
+                        {promo.platform} · {t('approvals.normalPriceShort', { price: formatRp(promo.normalPriceIdr) })}
                     </span>
                 </div>
             ),
         },
         {
             key: 'price',
-            header: 'Harga Paket',
+            header: t('approvals.colBundlePrice'),
             align: 'right',
             render: (promo) => (
                 <span className="font-mono text-[12.5px] tabular-nums">{formatRp(promo.bundlePriceIdr)}</span>
@@ -902,7 +908,7 @@ export default function ApprovalsIndex({
         },
         {
             key: 'profit',
-            header: 'Laba & Margin',
+            header: t('approvals.colProfitMargin'),
             align: 'right',
             render: (promo) => (
                 <StatusBadge tone={promo.netMarginPct >= 5 ? 'ok' : promo.netProfitIdr >= 0 ? 'warn' : 'danger'}>
@@ -912,19 +918,21 @@ export default function ApprovalsIndex({
         },
         {
             key: 'action',
-            header: 'Keputusan',
+            header: t('approvals.colDecision'),
             align: 'right',
             render: (promo) => {
                 const canApproveThis = isOwner || (userRole === 'finance_admin' && !promo.requiresOwnerOnly);
                 if (promo.status !== 'pending') {
                     return (
                         <StatusBadge tone={promo.status === 'approved' ? 'ok' : 'danger'}>
-                            {promo.status === 'approved' ? 'Disetujui' : 'Ditolak'}
+                            {promo.status === 'approved'
+                                ? t('approvals.statusApproved')
+                                : t('approvals.statusRejected')}
                         </StatusBadge>
                     );
                 }
                 if (!canApproveThis) {
-                    return <StatusBadge tone="warn">Khusus Pemilik</StatusBadge>;
+                    return <StatusBadge tone="warn">{t('approvals.ownerOnlyBadge')}</StatusBadge>;
                 }
                 return (
                     <div className="inline-flex items-center gap-2">
@@ -936,7 +944,7 @@ export default function ApprovalsIndex({
                             }
                             className="credix-btn-solid px-3 h-[34px] text-[12px]"
                         >
-                            Setujui
+                            {t('approvals.approveBtn')}
                         </button>
                         <button
                             type="button"
@@ -946,7 +954,7 @@ export default function ApprovalsIndex({
                             }
                             className="credix-btn px-3 h-[34px] text-[12px]"
                         >
-                            Tolak
+                            {t('approvals.rejectBtn')}
                         </button>
                     </div>
                 );
@@ -957,17 +965,17 @@ export default function ApprovalsIndex({
     const ruleColumns: DataTableColumn<StoreRuleProp>[] = [
         {
             key: 'rule',
-            header: 'Aturan',
+            header: t('approvals.colRule'),
             render: (rule) => (
                 <div>
-                    <p className="font-semibold text-[#1F3D2B]">{ruleTypeLabel(rule.ruleType)}</p>
+                    <p className="font-semibold text-[#1F3D2B]">{ruleTypeLabel(rule.ruleType, t)}</p>
                     <p className="text-[12px] text-[#355240]">{rule.reason}</p>
                 </div>
             ),
         },
         {
             key: 'target',
-            header: 'Target & Batas',
+            header: t('approvals.colTargetLimit'),
             render: (rule) => (
                 <StatusBadge tone="accent" icon="tune">
                     {rule.targetKey}: {rule.valueText}
@@ -976,14 +984,16 @@ export default function ApprovalsIndex({
         },
         {
             key: 'status',
-            header: 'Status',
+            header: t('adminUi.colStatus'),
             render: (rule) => (
-                <StatusBadge tone={rule.active ? 'ok' : 'neutral'}>{rule.active ? 'Aktif' : 'Nonaktif'}</StatusBadge>
+                <StatusBadge tone={rule.active ? 'ok' : 'neutral'}>
+                    {rule.active ? t('approvals.ruleActive') : t('approvals.ruleInactive')}
+                </StatusBadge>
             ),
         },
         {
             key: 'action',
-            header: 'Aksi',
+            header: t('adminUi.colActions'),
             align: 'right',
             render: (rule) =>
                 isOwner ? (
@@ -993,7 +1003,7 @@ export default function ApprovalsIndex({
                         onClick={() => handleToggleRule(rule.id)}
                         className="credix-btn px-3 h-[34px] text-[12px]"
                     >
-                        {rule.active ? 'Matikan' : 'Aktifkan'}
+                        {rule.active ? t('approvals.disableBtn') : t('approvals.enableBtn')}
                     </button>
                 ) : (
                     <span className="text-[12px] text-[#355240]">{rule.createdBy}</span>
@@ -1008,7 +1018,7 @@ export default function ApprovalsIndex({
                     tone={gate.status === 'approved' ? 'ok' : 'warn'}
                     icon={gate.status === 'approved' ? 'check_circle' : 'schedule'}
                 >
-                    {gate.status === 'approved' ? 'Disetujui' : `SLA ${gate.sla_text}`}
+                    {gate.status === 'approved' ? t('approvals.statusApproved') : `SLA ${gate.sla_text}`}
                 </StatusBadge>
                 <span className="font-mono text-[13px] font-bold text-[#1F3D2B] tabular-nums">{metricText}</span>
                 {gatePacks.map((pack) => (
@@ -1035,7 +1045,7 @@ export default function ApprovalsIndex({
                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                         refresh
                     </span>
-                    <span>Tolak &amp; Hitung Ulang</span>
+                    <span>{t('approvals.rejectReplanBtn')}</span>
                 </button>
                 <button
                     type="button"
@@ -1048,10 +1058,10 @@ export default function ApprovalsIndex({
                     </span>
                     <span>
                         {gate.status === 'approved'
-                            ? 'Sudah Disetujui'
+                            ? t('approvals.alreadyApprovedBtn')
                             : submitting
-                              ? 'Memproses...'
-                              : 'Setujui & Terbitkan'}
+                              ? t('security.processing')
+                              : t('approvals.approvePublishBtn')}
                     </span>
                 </button>
             </div>
@@ -1059,21 +1069,21 @@ export default function ApprovalsIndex({
     );
 
     return (
-        <AppShell activeNav="approvals" breadcrumb="Approval Inbox" pendingCount={pendingCount}>
+        <AppShell activeNav="approvals" breadcrumb={t('approvals.breadcrumb')} pendingCount={pendingCount}>
             <PageHeader
                 icon="verified_user"
-                title="Kotak"
-                accent="Persetujuan"
-                subtitle="Putuskan klaim banding, harga SKU, pajak PMK 37, dan pengajuan tim."
+                title={t('approvals.title')}
+                accent={t('approvals.accent')}
+                subtitle={t('approvals.subtitle', { count: pendingGateCount })}
                 badge={
                     <StatusBadge tone={pendingCount > 0 ? 'warn' : 'ok'} icon="pending_actions">
-                        {pendingCount} menunggu
+                        {t('approvals.pendingCount', { count: pendingCount })}
                     </StatusBadge>
                 }
             />
 
             <IconTabs
-                ariaLabel="Kategori gerbang persetujuan"
+                ariaLabel={t('approvals.tabsAria')}
                 tabs={topTabs}
                 activeKey={activeTab}
                 onChange={setActiveTab}
@@ -1086,7 +1096,7 @@ export default function ApprovalsIndex({
                     <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
                         gpp_bad
                     </span>
-                    <span>{activeGate.permission_message}</span>
+                    <span>{translateBackendText(activeGate.permission_message, t)}</span>
                 </div>
             )}
 
@@ -1096,7 +1106,9 @@ export default function ApprovalsIndex({
                         warning
                     </span>
                     <span>
-                        Kenaikan {maxEditedIncreasePct.toFixed(1).replace('.', ',')}% melebihi batas 10% Admin Keuangan.
+                        {t('approvals.financeCapWarn', {
+                            pct: maxEditedIncreasePct.toFixed(1).replace('.', ','),
+                        })}
                     </span>
                 </div>
             )}
@@ -1106,7 +1118,7 @@ export default function ApprovalsIndex({
                     <span className="material-symbols-outlined text-[18px] text-[#4A551F] shrink-0" aria-hidden="true">
                         refresh
                     </span>
-                    <span>{replanSummary}</span>
+                    <span>{translateBackendText(replanSummary, t)}</span>
                 </div>
             )}
 
@@ -1119,10 +1131,10 @@ export default function ApprovalsIndex({
                                 gavel
                             </span>
                             <p className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                Belum ada antrean Gerbang A
+                                {t('approvals.emptyGateA')}
                             </p>
                             <Link href="/agent" className="credix-btn-solid">
-                                Jalankan Cek Toko
+                                {t('approvals.runCheckBtn')}
                             </Link>
                         </section>
                     ) : (
@@ -1130,12 +1142,16 @@ export default function ApprovalsIndex({
                             <div className="flex flex-col gap-4">
                                 {renderGateDecisionBar(
                                     gateA,
-                                    `${selectedGateAItems.length} pesanan dipilih · ${formatRp(selectedGateATotal)} · ${linkedEvidenceCount} foto SHA-256`,
+                                    t('approvals.gateASummary', {
+                                        count: selectedGateAItems.length,
+                                        total: formatRp(selectedGateATotal),
+                                        evidence: linkedEvidenceCount,
+                                    }),
                                 )}
 
                                 <section className="credix-card rounded-[24px] p-5 sm:p-6">
                                     <DataTable
-                                        caption="Daftar klaim selisih pencairan dan retur COD Gerbang A"
+                                        caption={t('approvals.gateACaption')}
                                         columns={gateAColumns}
                                         rows={gateAItems}
                                         rowKey={(item) => item.order_code}
@@ -1143,9 +1159,9 @@ export default function ApprovalsIndex({
                                         page={gateAPage}
                                         pageSize={8}
                                         onPageChange={setGateAPage}
-                                        itemLabel="klaim"
+                                        itemLabel={t('approvals.claimItemLabel')}
                                         emptyIcon="gavel"
-                                        emptyTitle="Tidak ada klaim selisih"
+                                        emptyTitle={t('approvals.gateAEmptyTable')}
                                     />
                                 </section>
                             </div>
@@ -1161,7 +1177,7 @@ export default function ApprovalsIndex({
                         featureKey="gates.pricing_b"
                         permission="gate.approve_b"
                         minTier="plus"
-                        title="Gerbang B: Koreksi Harga SKU & Jeda COD Wilayah"
+                        title={t('approvals.gateBGateTitle')}
                     >
                         {!gateB ? (
                             <section className="credix-card rounded-[24px] p-8 text-center flex flex-col items-center gap-3">
@@ -1172,26 +1188,29 @@ export default function ApprovalsIndex({
                                     sell
                                 </span>
                                 <p className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                    Belum ada usulan penyesuaian harga
+                                    {t('approvals.emptyGateB')}
                                 </p>
                                 <Link href="/agent" className="credix-btn-solid">
-                                    Jalankan Cek Toko
+                                    {t('approvals.runCheckBtn')}
                                 </Link>
                             </section>
                         ) : (
                             <div className="flex flex-col gap-4">
-                                {renderGateDecisionBar(gateB, `Potensi hemat ${formatRp(gateB.impact_idr)}/bulan`)}
+                                {renderGateDecisionBar(
+                                    gateB,
+                                    t('approvals.gateBSummary', { amount: formatRp(gateB.impact_idr) }),
+                                )}
 
                                 <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
                                     <DataTable
-                                        caption="Perbandingan harga SKU Gerbang B"
+                                        caption={t('approvals.gateBCaption')}
                                         columns={gateBColumns}
                                         rows={gateBItems}
                                         rowKey={(item) => item.sku_code}
                                         pageSize={6}
                                         itemLabel="SKU"
                                         emptyIcon="sell"
-                                        emptyTitle="Semua SKU memiliki margin sehat"
+                                        emptyTitle={t('approvals.gateBEmptyTable')}
                                     />
                                     <label className="pt-3 border-t border-[#1F3D2B]/10 inline-flex items-center gap-2.5 font-body text-[13px] text-[#1F3D2B]">
                                         <input
@@ -1200,7 +1219,7 @@ export default function ApprovalsIndex({
                                             disabled={gateB.status === 'approved'}
                                             onChange={(e) => setPauseHighRiskCod(e.target.checked)}
                                         />
-                                        <span>Jeda COD pada wilayah dengan rasio retur tinggi</span>
+                                        <span>{t('approvals.pauseCodToggle')}</span>
                                     </label>
                                 </section>
                             </div>
@@ -1216,7 +1235,7 @@ export default function ApprovalsIndex({
                         featureKey="gates.tax_c"
                         permission="gate.approve_c"
                         minTier="pro"
-                        title="Gerbang C: Kunci Kertas Kerja Pajak PMK 37/2025"
+                        title={t('approvals.gateCGateTitle')}
                     >
                         {!gateC ? (
                             <section className="credix-card rounded-[24px] p-8 text-center flex flex-col items-center gap-3">
@@ -1227,10 +1246,10 @@ export default function ApprovalsIndex({
                                     account_balance
                                 </span>
                                 <p className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                    Belum ada kertas kerja pajak PMK 37/2025
+                                    {t('approvals.emptyGateC')}
                                 </p>
                                 <Link href="/agent" className="credix-btn-solid">
-                                    Jalankan Cek Toko
+                                    {t('approvals.runCheckBtn')}
                                 </Link>
                             </section>
                         ) : (
@@ -1240,47 +1259,63 @@ export default function ApprovalsIndex({
                                         <StatCard
                                             tone="sand"
                                             icon="account_balance"
-                                            label="Omzet Gabungan"
+                                            label={t('approvals.statYtdGross')}
                                             value={formatRp(taxSummary.ytdGrossIdr)}
                                             badge={
                                                 <StatusBadge tone="accent">
                                                     {taxSummary.utilizationPct.toFixed(1).replace('.', ',')}%
                                                 </StatusBadge>
                                             }
-                                            hint={`Sisa ${formatRp(taxSummary.remainingQuotaIdr)}`}
+                                            hint={t('approvals.remainingHint', {
+                                                amount: formatRp(taxSummary.remainingQuotaIdr),
+                                            })}
                                         />
                                         <StatCard
                                             tone="sand"
                                             icon="percent"
-                                            label="Lebih Potong PPh 22"
+                                            label={t('approvals.statOverDeducted')}
                                             value={formatRp(taxSummary.overDeductedDiffIdr)}
-                                            badge={<StatusBadge tone="danger">Koreksi</StatusBadge>}
-                                            hint={`Terpotong ${formatRp(taxSummary.reportedPph22Idr)}`}
+                                            badge={
+                                                <StatusBadge tone="danger">
+                                                    {t('approvals.correctionBadge')}
+                                                </StatusBadge>
+                                            }
+                                            hint={t('approvals.withheldHint', {
+                                                amount: formatRp(taxSummary.reportedPph22Idr),
+                                            })}
                                         />
                                         <StatCard
                                             tone="sand"
                                             icon="receipt_long"
-                                            label="Pesanan Terdampak"
-                                            value={`${taxSummary.wrongDppOrders + taxSummary.unreversedReturnOrders} pesanan`}
-                                            hint={`${taxSummary.wrongDppOrders} voucher · ${taxSummary.unreversedReturnOrders} retur`}
+                                            label={t('approvals.statAffectedOrders')}
+                                            value={t('approvals.ordersCount', {
+                                                count: taxSummary.wrongDppOrders + taxSummary.unreversedReturnOrders,
+                                            })}
+                                            hint={t('approvals.affectedBreakdown', {
+                                                voucher: taxSummary.wrongDppOrders,
+                                                returns: taxSummary.unreversedReturnOrders,
+                                            })}
                                         />
                                     </div>
                                 )}
 
-                                {renderGateDecisionBar(gateC, `Selisih PPh 22 ${formatRp(gateC.impact_idr)}`)}
+                                {renderGateDecisionBar(
+                                    gateC,
+                                    t('approvals.gateCSummary', { amount: formatRp(gateC.impact_idr) }),
+                                )}
 
                                 <section className="credix-card rounded-[24px] p-5 sm:p-6">
                                     <DataTable
-                                        caption="Kertas kerja rekonsiliasi PPh 22 Gerbang C"
+                                        caption={t('approvals.gateCCaption')}
                                         columns={gateCColumns}
                                         rows={gateCItems}
                                         rowKey={(item) => item.order_code}
                                         page={gateCPage}
                                         pageSize={8}
                                         onPageChange={setGateCPage}
-                                        itemLabel="pesanan"
+                                        itemLabel={t('approvals.orderItemLabel')}
                                         emptyIcon="account_balance"
-                                        emptyTitle="Tidak ada selisih PPh 22"
+                                        emptyTitle={t('approvals.gateCEmptyTable')}
                                     />
                                 </section>
                             </div>
@@ -1296,33 +1331,38 @@ export default function ApprovalsIndex({
                         featureKey="approvals.ops_team"
                         permission="ops.manage"
                         minTier="plus"
-                        title="Persetujuan Operasional Tim, Promo & Aturan Toko"
+                        title={t('approvals.opsGateTitle')}
                     >
                         <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
                                 <div
                                     className="flex flex-wrap items-center gap-2"
                                     role="group"
-                                    aria-label="Kategori tim"
+                                    aria-label={t('approvals.opsGroupAria')}
                                 >
                                     {(
                                         [
                                             {
                                                 key: 'returns',
-                                                label: 'Retur COD',
+                                                label: t('approvals.opsReturns'),
                                                 icon: 'assignment_return',
                                                 count: pendingReturnCount,
                                             },
                                             {
                                                 key: 'expenses',
-                                                label: 'Biaya Luar',
+                                                label: t('approvals.opsExpenses'),
                                                 icon: 'receipt_long',
                                                 count: pendingExpenseCount,
                                             },
-                                            { key: 'promos', label: 'Promo', icon: 'redeem', count: pendingPromoCount },
+                                            {
+                                                key: 'promos',
+                                                label: t('approvals.opsPromos'),
+                                                icon: 'redeem',
+                                                count: pendingPromoCount,
+                                            },
                                             {
                                                 key: 'rules',
-                                                label: 'Aturan Toko',
+                                                label: t('approvals.opsRules'),
                                                 icon: 'tune',
                                                 count: storeRules.length,
                                             },
@@ -1363,60 +1403,60 @@ export default function ApprovalsIndex({
                                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                             add
                                         </span>
-                                        <span>Tambah Aturan</span>
+                                        <span>{t('approvals.addRuleBtn')}</span>
                                     </button>
                                 )}
                             </div>
 
                             {opsTab === 'returns' && (
                                 <DataTable
-                                    caption="Tinjauan retur fisik COD dari tim gudang"
+                                    caption={t('approvals.returnsCaption')}
                                     columns={returnColumns}
                                     rows={returnReviews}
                                     rowKey={(item) => item.id}
                                     pageSize={6}
-                                    itemLabel="retur"
+                                    itemLabel={t('approvals.returnItemLabel')}
                                     emptyIcon="assignment_return"
-                                    emptyTitle="Belum ada laporan retur gudang"
+                                    emptyTitle={t('approvals.returnsEmpty')}
                                 />
                             )}
 
                             {opsTab === 'expenses' && (
                                 <DataTable
-                                    caption="Pengajuan biaya operasional luar marketplace"
+                                    caption={t('approvals.expensesCaption')}
                                     columns={expenseColumns}
                                     rows={pendingExpenses}
                                     rowKey={(item) => item.id}
                                     pageSize={6}
-                                    itemLabel="biaya"
+                                    itemLabel={t('approvals.expenseItemLabel')}
                                     emptyIcon="receipt_long"
-                                    emptyTitle="Belum ada pengajuan biaya luar"
+                                    emptyTitle={t('approvals.expensesEmpty')}
                                 />
                             )}
 
                             {opsTab === 'promos' && (
                                 <DataTable
-                                    caption="Pengajuan paket promo bundling"
+                                    caption={t('approvals.promosCaption')}
                                     columns={promoColumns}
                                     rows={promoProposals}
                                     rowKey={(item) => item.id}
                                     pageSize={6}
-                                    itemLabel="promo"
+                                    itemLabel={t('approvals.promoItemLabel')}
                                     emptyIcon="redeem"
-                                    emptyTitle="Belum ada pengajuan paket promo"
+                                    emptyTitle={t('approvals.promosEmpty')}
                                 />
                             )}
 
                             {opsTab === 'rules' && (
                                 <DataTable
-                                    caption="Daftar aturan kebijakan toko"
+                                    caption={t('approvals.rulesCaption')}
                                     columns={ruleColumns}
                                     rows={storeRules}
                                     rowKey={(item) => item.id}
                                     pageSize={6}
-                                    itemLabel="aturan"
+                                    itemLabel={t('approvals.ruleItemLabel')}
                                     emptyIcon="tune"
-                                    emptyTitle="Belum ada aturan toko tersimpan"
+                                    emptyTitle={t('approvals.rulesEmpty')}
                                 />
                             )}
                         </section>
@@ -1429,8 +1469,8 @@ export default function ApprovalsIndex({
                 open={replanModalOpen}
                 onClose={() => setReplanModalOpen(false)}
                 icon="refresh"
-                title="Tolak & Hitung Ulang Usulan"
-                subtitle="Masukkan batasan baru agar sistem menyusun ulang rekomendasi."
+                title={t('approvals.replanModalTitle')}
+                subtitle={t('approvals.replanModalSub')}
                 size="sm"
                 footer={
                     <>
@@ -1439,7 +1479,7 @@ export default function ApprovalsIndex({
                             onClick={() => setReplanModalOpen(false)}
                             className="credix-btn h-[40px] px-4 text-[12.5px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="button"
@@ -1447,14 +1487,14 @@ export default function ApprovalsIndex({
                             onClick={() => submitDecision('reject')}
                             className="rounded-full bg-[#9B2C26] text-white px-5 h-[40px] font-label text-[12.5px] font-semibold hover:bg-[#7A1F1A] disabled:opacity-60"
                         >
-                            {submitting ? 'Memproses...' : 'Hitung Ulang'}
+                            {submitting ? t('security.processing') : t('approvals.replanSubmitBtn')}
                         </button>
                     </>
                 }
             >
                 <div className="flex flex-col gap-1.5">
                     <label htmlFor="replan-note" className="font-label text-[12.5px] font-semibold text-[#1F3D2B]">
-                        Catatan Batasan
+                        {t('approvals.replanNoteLabel')}
                     </label>
                     <input
                         id="replan-note"
@@ -1471,10 +1511,10 @@ export default function ApprovalsIndex({
                 open={Boolean(selectedDispute)}
                 onClose={() => setSelectedDispute(null)}
                 icon="gavel"
-                title={selectedDispute ? `Klaim ${selectedDispute.order_code}` : ''}
+                title={selectedDispute ? t('approvals.claimModalTitle', { code: selectedDispute.order_code }) : ''}
                 subtitle={
                     selectedDispute
-                        ? `${selectedDispute.platform.toUpperCase()} · SLA ${selectedDispute.sla_hours_left} jam`
+                        ? `${selectedDispute.platform.toUpperCase()} · ${t('approvals.slaHoursLong', { count: selectedDispute.sla_hours_left })}`
                         : undefined
                 }
                 size="sm"
@@ -1482,19 +1522,27 @@ export default function ApprovalsIndex({
                 {selectedDispute && (
                     <div className="flex flex-col gap-3">
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex items-center justify-between">
-                            <span className="font-label text-[12px] text-[#355240]">Nilai Klaim</span>
+                            <span className="font-label text-[12px] text-[#355240]">
+                                {t('approvals.colClaimAmount')}
+                            </span>
                             <span className="font-mono text-[16px] font-bold text-[#1F3D2B] tabular-nums">
                                 {formatRp(selectedDispute.claim_amount_idr)}
                             </span>
                         </div>
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
-                            <p className="font-label text-[11.5px] uppercase text-[#4A551F]">Rincian Selisih</p>
-                            <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">{selectedDispute.issue}</p>
+                            <p className="font-label text-[11.5px] uppercase text-[#4A551F]">
+                                {t('approvals.diffDetailLabel')}
+                            </p>
+                            <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">
+                                {translateBackendText(selectedDispute.issue, t)}
+                            </p>
                         </div>
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
-                            <p className="font-label text-[11.5px] uppercase text-[#4A551F]">Lampiran Bukti</p>
+                            <p className="font-label text-[11.5px] uppercase text-[#4A551F]">
+                                {t('approvals.evidenceAttachLabel')}
+                            </p>
                             <p className="font-body text-[13px] text-[#355240] mt-1">
-                                {selectedDispute.evidence_label}
+                                {translateBackendText(selectedDispute.evidence_label, t)}
                             </p>
                             {selectedDispute.evidence_hash && (
                                 <code className="block mt-2 rounded-[8px] bg-[#FAF8F3] px-2.5 py-1.5 font-mono text-[11px] text-[#4A551F] break-all">
@@ -1511,7 +1559,7 @@ export default function ApprovalsIndex({
                 open={Boolean(selectedTaxItem)}
                 onClose={() => setSelectedTaxItem(null)}
                 icon="account_balance"
-                title={selectedTaxItem ? `Pajak ${selectedTaxItem.order_code}` : ''}
+                title={selectedTaxItem ? t('approvals.taxModalTitle', { code: selectedTaxItem.order_code }) : ''}
                 subtitle={selectedTaxItem ? selectedTaxItem.platform.toUpperCase() : undefined}
                 size="sm"
             >
@@ -1519,21 +1567,25 @@ export default function ApprovalsIndex({
                     <div className="flex flex-col gap-3">
                         <div className="grid grid-cols-2 gap-3">
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                <p className="font-label text-[11px] text-[#355240]">DPP Platform</p>
+                                <p className="font-label text-[11px] text-[#355240]">{t('approvals.colReportedDpp')}</p>
                                 <p className="font-mono text-[14px] font-bold text-[#1F3D2B] mt-0.5">
                                     {formatRp(selectedTaxItem.reported_dpp_idr)}
                                 </p>
                             </div>
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                <p className="font-label text-[11px] text-[#355240]">DPP Valid</p>
+                                <p className="font-label text-[11px] text-[#355240]">{t('approvals.colValidDpp')}</p>
                                 <p className="font-mono text-[14px] font-bold text-[#15473E] mt-0.5">
                                     {formatRp(selectedTaxItem.valid_dpp_idr)}
                                 </p>
                             </div>
                         </div>
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
-                            <p className="font-label text-[11.5px] uppercase text-[#4A551F]">Catatan Temuan</p>
-                            <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">{selectedTaxItem.issue_note}</p>
+                            <p className="font-label text-[11.5px] uppercase text-[#4A551F]">
+                                {t('approvals.findingNoteLabel')}
+                            </p>
+                            <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">
+                                {translateBackendText(selectedTaxItem.issue_note, t)}
+                            </p>
                         </div>
                     </div>
                 )}
@@ -1544,7 +1596,7 @@ export default function ApprovalsIndex({
                 open={Boolean(selectedReturn)}
                 onClose={() => setSelectedReturn(null)}
                 icon="assignment_return"
-                title={selectedReturn ? `Retur ${selectedReturn.orderCode}` : ''}
+                title={selectedReturn ? t('approvals.returnModalTitle', { code: selectedReturn.orderCode }) : ''}
                 subtitle={
                     selectedReturn ? `${selectedReturn.platform.toUpperCase()} · ${selectedReturn.skuCode}` : undefined
                 }
@@ -1553,13 +1605,17 @@ export default function ApprovalsIndex({
                 {selectedReturn && (
                     <div className="flex flex-col gap-3">
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex items-center justify-between">
-                            <span className="font-label text-[12px] text-[#355240]">Diperiksa oleh</span>
+                            <span className="font-label text-[12px] text-[#355240]">
+                                {t('approvals.inspectedByLabel')}
+                            </span>
                             <span className="font-semibold text-[13px] text-[#1F3D2B]">
                                 {selectedReturn.inspectedBy}
                             </span>
                         </div>
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
-                            <p className="font-label text-[11.5px] uppercase text-[#4A551F]">Catatan Fisik</p>
+                            <p className="font-label text-[11.5px] uppercase text-[#4A551F]">
+                                {t('approvals.physicalNoteLabel')}
+                            </p>
                             <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">{selectedReturn.notes}</p>
                         </div>
                         {selectedReturn.evidenceUrl && (
@@ -1572,7 +1628,7 @@ export default function ApprovalsIndex({
                                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                     photo_camera
                                 </span>
-                                <span>Buka Foto Bukti</span>
+                                <span>{t('approvals.openEvidencePhoto')}</span>
                             </a>
                         )}
                     </div>
@@ -1584,14 +1640,14 @@ export default function ApprovalsIndex({
                 open={ruleModalOpen}
                 onClose={() => setRuleModalOpen(false)}
                 icon="tune"
-                title="Tambah Aturan Toko"
-                subtitle="Dipakai otomatis pada perhitungan Gerbang A dan B berikutnya."
+                title={t('approvals.addRuleModalTitle')}
+                subtitle={t('approvals.addRuleModalSub')}
                 size="sm"
             >
                 <form onSubmit={handleAddRule} className="flex flex-col gap-3.5">
                     <div className="flex flex-col gap-1">
                         <label htmlFor="rule-type" className="font-label text-[12px] text-[#355240]">
-                            Jenis Aturan
+                            {t('approvals.ruleTypeLabel')}
                         </label>
                         <select
                             id="rule-type"
@@ -1599,16 +1655,16 @@ export default function ApprovalsIndex({
                             onChange={(e) => ruleForm.setData('rule_type', e.target.value)}
                             className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px] text-[#1F3D2B]"
                         >
-                            <option value="max_price_increase_pct">Batas Kenaikan Harga (%)</option>
-                            <option value="sku_price_lock">Kunci Harga Maksimum SKU (Rp)</option>
-                            <option value="min_claim_amount_idr">Minimum Nilai Klaim (Rp)</option>
-                            <option value="owner_replan_note">Catatan Kebijakan Toko</option>
+                            <option value="max_price_increase_pct">{t('approvals.ruleMaxPricePct')}</option>
+                            <option value="sku_price_lock">{t('approvals.ruleSkuPriceLock')}</option>
+                            <option value="min_claim_amount_idr">{t('approvals.ruleMinClaim')}</option>
+                            <option value="owner_replan_note">{t('approvals.ruleStoreNote')}</option>
                         </select>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         <div className="flex flex-col gap-1">
                             <label htmlFor="rule-target" className="font-label text-[12px] text-[#355240]">
-                                Target (ALL / SKU)
+                                {t('approvals.ruleTargetLabel')}
                             </label>
                             <input
                                 id="rule-target"
@@ -1620,7 +1676,7 @@ export default function ApprovalsIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="rule-val" className="font-label text-[12px] text-[#355240]">
-                                Nilai Batas
+                                {t('approvals.ruleValueLabel')}
                             </label>
                             <input
                                 id="rule-val"
@@ -1634,7 +1690,7 @@ export default function ApprovalsIndex({
                     </div>
                     <div className="flex flex-col gap-1">
                         <label htmlFor="rule-reason" className="font-label text-[12px] text-[#355240]">
-                            Alasan Kebijakan
+                            {t('approvals.ruleReasonLabel')}
                         </label>
                         <input
                             id="rule-reason"
@@ -1651,14 +1707,14 @@ export default function ApprovalsIndex({
                             onClick={() => setRuleModalOpen(false)}
                             className="credix-btn h-[40px] px-4 text-[12.5px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="submit"
                             disabled={ruleForm.processing}
                             className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
                         >
-                            {ruleForm.processing ? 'Menyimpan...' : 'Simpan Aturan'}
+                            {ruleForm.processing ? t('security.saving') : t('approvals.saveRuleBtn')}
                         </button>
                     </div>
                 </form>
