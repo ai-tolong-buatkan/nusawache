@@ -7,8 +7,10 @@ use laravel::validation::{InvalidInput, ValidRequest};
 use serde_json::{Value, json};
 
 use crate::config::services::NusawacheIntegrations;
-use crate::models::User;
+use crate::http::handlers::billing::midtrans_client_props;
+use crate::models::{User, user_permissions};
 use crate::services::crypto::sha256_hex;
+use crate::services::midtrans::SAAS_PLAN_CATALOG;
 use crate::services::sanitize;
 
 const CONTACT_MAX_PER_WINDOW: u32 = 5;
@@ -48,7 +50,18 @@ async fn load_public_stats() -> laravel::Result<Value> {
 }
 
 pub async fn show(auth: Auth<User>) -> laravel::Result<Page> {
-    let signed_in = auth.check().await?;
+    let user = auth.user().await?;
+    let signed_in = user.is_some();
+    let (current_plan, can_purchase) = match user {
+        Some(ref account) => {
+            let permissions = user_permissions(account).await?;
+            (
+                Some(account.effective_plan_tier(&permissions)),
+                account.can_manage_team(),
+            )
+        }
+        None => (None, false),
+    };
     let app_cfg = laravel::config();
     let integrations = app_cfg.section::<NusawacheIntegrations>();
     let stats = load_public_stats().await?;
@@ -57,8 +70,38 @@ pub async fn show(auth: Auth<User>) -> laravel::Result<Page> {
         "Landing",
         props! {
             signedIn => signed_in,
+            currentPlan => current_plan,
+            canPurchase => can_purchase,
             aiEngineMode => integrations.engine_mode(),
             stats,
+            plans => SAAS_PLAN_CATALOG.to_vec(),
+            midtrans => midtrans_client_props(),
+        },
+    ))
+}
+
+pub async fn pricing(auth: Auth<User>) -> laravel::Result<Page> {
+    let user = auth.user().await?;
+    let signed_in = user.is_some();
+    let (current_plan, can_purchase) = match user {
+        Some(ref account) => {
+            let permissions = user_permissions(account).await?;
+            (
+                Some(account.effective_plan_tier(&permissions)),
+                account.can_manage_team(),
+            )
+        }
+        None => (None, false),
+    };
+
+    Ok(inertia::render(
+        "Pricing",
+        props! {
+            signedIn => signed_in,
+            currentPlan => current_plan,
+            canPurchase => can_purchase,
+            plans => SAAS_PLAN_CATALOG.to_vec(),
+            midtrans => midtrans_client_props(),
         },
     ))
 }

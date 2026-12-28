@@ -2,7 +2,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::services::NusawacheIntegrations;
-use crate::http::handlers::{sandbox_api, system};
+use crate::http::handlers::{midtrans_notifications, sandbox_api, system};
 
 pub fn routes(route: &mut Router) {
     route.get("/system-status", system::status);
@@ -17,6 +17,8 @@ pub fn routes(route: &mut Router) {
     });
 
     route.post("/tts", crate::http::handlers::tts::synthesize);
+
+    route.post("/midtrans/notification", midtrans_notifications::store);
 
     // Signature-gated sandbox contract routes matching official Shopee v2 & TikTok Shop/Tokopedia schemas.
     route.get(

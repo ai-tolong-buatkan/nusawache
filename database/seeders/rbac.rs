@@ -1,5 +1,5 @@
 use laravel::db::seeder;
-use laravel::model::create;
+use laravel::model::{create, update};
 
 use crate::models::{PERMISSION_SPECS, Permission, ROLE_SPECS, Role, RoleHasPermission, default_permissions_for_role};
 
@@ -20,17 +20,27 @@ pub async fn rbac() -> laravel::Result<()> {
     }
 
     for spec in PERMISSION_SPECS {
-        Permission::first_or_create(
+        let mut perm = Permission::first_or_create(
             Permission::name.eq(spec.name) & Permission::guard_name.eq("web"),
             create!(Permission {
                 name: spec.name,
                 guard_name: "web",
                 group_name: spec.group_name,
                 description: spec.description,
+                min_tier: spec.min_tier,
                 ..
             }),
         )
         .await?;
+
+        if perm.min_tier.trim().is_empty() {
+            update!(perm {
+                min_tier: spec.min_tier.to_string(),
+                group_name: spec.group_name.to_string(),
+                description: spec.description.to_string(),
+            })
+            .await?;
+        }
     }
 
     for spec in ROLE_SPECS {

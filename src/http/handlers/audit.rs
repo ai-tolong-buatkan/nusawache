@@ -84,6 +84,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             };
             json!({
                 "id": p.id,
+                "packType": p.pack_type,
                 "category": category,
                 "title": p.title,
                 "fileName": p.file_name,
@@ -143,16 +144,18 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         })
         .collect();
 
+    let perms = crate::models::user_permissions(&user).await?;
+
     Ok(inertia::render(
         "Audit/Index",
         props! {
             packs => pack_props,
             logs => log_props,
             teamMembers => team_members,
-            canExportTax => user.can_export_tax(),
-            canDispatchAlerts => user.can_dispatch_alerts(),
-            canUpdateClaimStatus => user.can_dispatch_alerts(),
-            canManageTeam => user.can_manage_team(),
+            canExportTax => user.can_export_tax() && perms.iter().any(|p| p == "tax.coretax"),
+            canDispatchAlerts => user.can_dispatch_alerts() && perms.iter().any(|p| p == "alerts.dispatch"),
+            canUpdateClaimStatus => user.can_dispatch_alerts() && perms.iter().any(|p| p == "gate.approve_low"),
+            canManageTeam => user.can_manage_team() && perms.iter().any(|p| p == "team.manage"),
             isSandbox => user.is_sandbox,
             canViewFinancials => true,
         },
@@ -280,11 +283,24 @@ pub async fn download_pack(Authenticated(user): Authenticated<User>, Params(id):
         .first_or_fail()
         .await?;
 
-    if matches!(pack.pack_type.as_str(), "coretax_csv" | "pmk37_letter_pdf") && !user.can_export_tax() {
-        return Err(laravel::abort_with(
-            403,
-            "Peran Anda tidak punya izin mengunduh dokumen pajak PMK 37/2025.",
-        ));
+    match pack.pack_type.as_str() {
+        "coretax_csv" | "pmk37_letter_pdf" => {
+            crate::models::ensure_user_permission(&user, "tax.coretax", "Unduh Dokumen Pajak Coretax PMK 37/2025")
+                .await?;
+            if !user.can_export_tax() {
+                return Err(laravel::abort_with(
+                    403,
+                    "Peran Anda tidak punya izin mengunduh dokumen pajak PMK 37/2025.",
+                ));
+            }
+        }
+        "pricing_snapshot" => {
+            crate::models::ensure_user_permission(&user, "gate.approve_b", "Unduh Lampiran Revisi Harga Gerbang B")
+                .await?;
+        }
+        _ => {
+            crate::models::ensure_user_permission(&user, "tax.export", "Unduh PDF Berkas Banding").await?;
+        }
     }
 
     if !sanitize::is_safe_storage_path(&pack.file_path, &["storage/app/nusawache/packs/"]) {

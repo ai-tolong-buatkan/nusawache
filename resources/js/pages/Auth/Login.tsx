@@ -7,21 +7,18 @@ import { CredixNavbar } from '../../components/CredixNavbar';
 import { FormError } from '../../components/FormError';
 import type { SharedPageProps } from '../../layouts/AppShell';
 
-interface LoginProps {
-    googleAuthEnabled?: boolean;
+interface SeedShortcut {
+    label: string;
+    email: string;
+    password: string;
 }
 
-const SANDBOX_CHIPS: readonly {
-    key: string;
-    label?: string;
-    labelKey?: string;
-    desc: string;
-}[] = [
-    {
-        key: 'super_admin',
-        label: 'Super Admin',
-        desc: 'Pemilik website Nusawache: akses konsol /admin, saklar Mode Maintenance (HTTP 503), tata kelola peran & diagnostik.',
-    },
+interface LoginProps {
+    googleAuthEnabled?: boolean;
+    seedShortcuts?: SeedShortcut[];
+}
+
+const SANDBOX_CHIPS = [
     {
         key: 'owner',
         labelKey: 'auth.chipOwner',
@@ -42,7 +39,7 @@ const SANDBOX_CHIPS: readonly {
         labelKey: 'auth.chipAccountant',
         desc: 'Akuntan pajak eksternal: mode baca-saja audit penjualan, kuota PMK 37/2025 & unduh CSV Coretax.',
     },
-];
+] as const;
 
 function GoogleMark() {
     return (
@@ -116,7 +113,7 @@ function parseWaitSeconds(message?: string): number {
     return 0;
 }
 
-export default function Login({ googleAuthEnabled = false }: LoginProps) {
+export default function Login({ googleAuthEnabled = false, seedShortcuts = [] }: LoginProps) {
     const { t } = useTranslation();
     const page = usePage<SharedPageProps>();
     const statusMessage = typeof page.props.status === 'string' ? page.props.status : null;
@@ -371,6 +368,39 @@ export default function Login({ googleAuthEnabled = false }: LoginProps) {
                                     />
                                 </div>
 
+                                {seedShortcuts.length > 0 && (
+                                    <div className="rounded-[14px] border border-[#E8DCC4]/20 bg-white/8 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                                        <span className="font-mono text-[11.5px] text-[#E8DCC4]/85">
+                                            Shortcut Data Seed:
+                                        </span>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {seedShortcuts.map((shortcut) => (
+                                                <button
+                                                    key={shortcut.email}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        form.clearErrors();
+                                                        form.setData((prev) => ({
+                                                            ...prev,
+                                                            email: shortcut.email,
+                                                            password: shortcut.password,
+                                                        }));
+                                                    }}
+                                                    className="inline-flex items-center gap-1.5 rounded-full border border-[#ACBD5E]/50 bg-[#ACBD5E]/20 px-3 py-1 font-label text-[12px] font-semibold text-[#FAF8F3] hover:bg-[#ACBD5E] hover:text-[#1F3D2B] transition-colors"
+                                                >
+                                                    <span
+                                                        className="material-symbols-outlined text-[15px]"
+                                                        aria-hidden="true"
+                                                    >
+                                                        bolt
+                                                    </span>
+                                                    <span>Isi {shortcut.label}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
                                 <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                     <label className="inline-flex items-center gap-2.5 text-[#FAF8F3]">
                                         <input
@@ -413,7 +443,7 @@ export default function Login({ googleAuthEnabled = false }: LoginProps) {
                                     </button>
                                 </div>
                                 <div
-                                    className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white/10 border border-[#E8DCC4]/25"
+                                    className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-2xl sm:rounded-full bg-white/10 border border-[#E8DCC4]/25"
                                     role="group"
                                     aria-label={t('app.activeRoleAria')}
                                 >
@@ -431,7 +461,7 @@ export default function Login({ googleAuthEnabled = false }: LoginProps) {
                                                         : 'py-1.5 px-2 rounded-full font-label text-[12px] text-[#E8DCC4] hover:text-[#FAF8F3]'
                                                 }
                                             >
-                                                {chip.labelKey ? t(chip.labelKey) : chip.label}
+                                                {t(chip.labelKey)}
                                             </button>
                                         );
                                     })}

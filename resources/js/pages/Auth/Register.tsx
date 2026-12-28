@@ -35,6 +35,7 @@ function GoogleMark() {
 
 export default function Register({ googleAuthEnabled = false }: RegisterProps) {
     const { t } = useTranslation();
+    const [selectedPlan, setSelectedPlan] = useState<'free' | 'plus' | 'pro' | ''>('');
     const [errorPulse, setErrorPulse] = useState(0);
 
     const form = useForm({
@@ -48,13 +49,25 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
         tiktok: true,
         tokopedia: true,
         load_sample: false,
+        intended_plan: '',
     });
 
     useEffect(() => {
         if (typeof window === 'undefined') return;
-        const queryEmail = new URLSearchParams(window.location.search).get('email')?.trim() ?? '';
-        if (queryEmail && !form.data.email) {
-            form.setData('email', queryEmail);
+        const params = new URLSearchParams(window.location.search);
+        const queryEmail = params.get('email')?.trim() ?? '';
+        const rawPlan = (params.get('plan') ?? '').trim().toLowerCase();
+        const queryPlan = rawPlan === 'free' || rawPlan === 'plus' || rawPlan === 'pro' ? rawPlan : '';
+
+        if (queryPlan) {
+            setSelectedPlan(queryPlan);
+        }
+        if (queryEmail || queryPlan) {
+            form.setData((prev) => ({
+                ...prev,
+                email: queryEmail && !prev.email ? queryEmail : prev.email,
+                intended_plan: queryPlan || prev.intended_plan,
+            }));
         }
     }, []);
 
@@ -91,6 +104,28 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
                         <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
                             {t('auth.registerSubtitle')}
                         </p>
+                        {selectedPlan && (
+                            <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2 rounded-full bg-[#EDF1DC] border border-[#4A551F]/28 px-4 py-1.5 font-label text-[13px] font-semibold text-[#1F3D2B]">
+                                <span
+                                    className="material-symbols-outlined text-[16px] text-[#4A551F]"
+                                    aria-hidden="true"
+                                >
+                                    workspace_premium
+                                </span>
+                                <span>
+                                    Paket dipilih: {selectedPlan.toUpperCase()} ·{' '}
+                                    {selectedPlan === 'free'
+                                        ? 'Langsung aktif setelah daftar'
+                                        : 'Lanjut pembayaran Midtrans setelah daftar'}
+                                </span>
+                                <Link
+                                    href="/pricing"
+                                    className="text-[#4A551F] underline underline-offset-2 hover:text-[#1F3D2B]"
+                                >
+                                    Ganti paket
+                                </Link>
+                            </div>
+                        )}
                     </div>
 
                     <div className="mt-[38px] sm:mt-[46px] w-full max-w-[850px] rounded-[20px] p-[10px] sm:p-[29px] bg-[#1F3D2B] relative overflow-hidden credix-shadow">

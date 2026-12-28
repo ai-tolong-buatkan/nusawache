@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { NusawacheLogo } from './NusawacheLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
-export type PublicNavRoute = 'home' | 'features' | 'about' | 'blog' | 'contact' | 'login' | 'register';
+export type PublicNavRoute = 'home' | 'features' | 'pricing' | 'about' | 'blog' | 'contact' | 'login' | 'register';
 
 interface CredixNavbarProps {
     mode?: 'hero-overlay' | 'solid';
@@ -13,9 +13,14 @@ interface CredixNavbarProps {
     signedIn?: boolean;
 }
 
-const NAV_LINKS: { key: 'home' | 'features' | 'about' | 'blog' | 'contact'; href: string; match: PublicNavRoute }[] = [
+const NAV_LINKS: {
+    key: 'home' | 'features' | 'pricing' | 'about' | 'blog' | 'contact';
+    href: string;
+    match: PublicNavRoute;
+}[] = [
     { key: 'home', href: '/', match: 'home' },
     { key: 'features', href: '/features', match: 'features' },
+    { key: 'pricing', href: '/pricing', match: 'pricing' },
     { key: 'about', href: '/about', match: 'about' },
     { key: 'blog', href: '/blog', match: 'blog' },
     { key: 'contact', href: '/contact', match: 'contact' },

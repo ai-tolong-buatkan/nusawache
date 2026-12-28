@@ -153,10 +153,7 @@ pub async fn require_permission(
         )
         .await;
 
-        return Err(laravel::abort_with(
-            403,
-            format!("Izin RBAC `{permission}` diperlukan untuk tindakan ini."),
-        ));
+        crate::models::ensure_user_permission(&user, permission, "Tindakan ini").await?;
     }
 
     Ok(next.run(request).await)

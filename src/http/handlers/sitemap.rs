@@ -26,6 +26,7 @@ pub async fn show() -> Response {
     let static_entries: &[(&str, &str, &str, &str)] = &[
         ("/", "2026-12-27", "weekly", "1.0"),
         ("/features", "2026-12-27", "monthly", "0.9"),
+        ("/pricing", "2026-12-28", "monthly", "0.9"),
         ("/about", "2026-12-27", "monthly", "0.8"),
         ("/blog", "2026-12-27", "weekly", "0.9"),
         ("/contact", "2026-12-27", "monthly", "0.8"),

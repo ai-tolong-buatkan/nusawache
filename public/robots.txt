@@ -9,6 +9,7 @@ Disallow: /agent
 Disallow: /approvals
 Disallow: /analytics
 Disallow: /audit
+Disallow: /billing
 Disallow: /security
 Disallow: /sandbox/
 Disallow: /email/

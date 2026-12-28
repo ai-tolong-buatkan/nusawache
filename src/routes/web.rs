@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::handlers::{
-    agent, analytics, approvals, audit, auth, blog, dashboard, ingest, landing, market, operations, sandbox,
+    agent, analytics, approvals, audit, auth, billing, blog, dashboard, ingest, landing, market, operations, sandbox,
     sandbox_api, security, sitemap, social, super_admin,
 };
 use crate::http::middleware::{ensure_active_account, require_permission, require_super_admin};
@@ -140,6 +140,27 @@ pub fn routes(route: &mut Router) {
             Breadcrumbs::new()
                 .item("Nusawache.web.id", PUBLIC_ORIGIN)
                 .item("Fitur Audit & Pajak UMKM", format!("{PUBLIC_ORIGIN}/features")),
+        ),
+    );
+    route.get("/pricing", landing::pricing).with_head(
+        public_page_head(
+            "/pricing",
+            "Paket & Harga SaaS · Nusawache.web.id",
+            "Pilih paket Free, Plus, atau Pro untuk audit pencairan, kontrol margin SKU, dan kepatuhan PPh 22 PMK 37/2025. Aktivasi instan via Midtrans.",
+            "features",
+            "Paket Langganan Nusawache.web.id: Free, Plus, dan Pro",
+            OgType::Website,
+        )
+        .schema(
+            WebPage::new()
+                .name("Paket & Harga SaaS · Nusawache.web.id")
+                .description("Pilih paket Free, Plus, atau Pro untuk audit pencairan, kontrol margin SKU, dan kepatuhan PPh 22 PMK 37/2025. Aktivasi instan via Midtrans.")
+                .url(format!("{PUBLIC_ORIGIN}/pricing")),
+        )
+        .schema(
+            Breadcrumbs::new()
+                .item("Nusawache.web.id", PUBLIC_ORIGIN)
+                .item("Paket & Harga SaaS", format!("{PUBLIC_ORIGIN}/pricing")),
         ),
     );
     route.get("/about", landing::about).with_head(
@@ -298,18 +319,32 @@ pub fn routes(route: &mut Router) {
             "ingest",
             "Impor CSV, Brankas Bukti SHA-256, dan OCR Resi Nusawache",
         ));
-        route.post("/ingest/csv", ingest::store_csv);
-        route.post("/ingest/bupot", ingest::store_bupot);
-        route.post("/ingest/skus", ingest::store_sku);
-        route.post("/ingest/evidence", ingest::store_evidence);
+        route
+            .post("/ingest/csv", ingest::store_csv)
+            .middleware(require_permission("sales.ingest"));
+        route
+            .post("/ingest/bupot", ingest::store_bupot)
+            .middleware(require_permission("tax.coretax"));
+        route
+            .post("/ingest/skus", ingest::store_sku)
+            .middleware(require_permission("sales.ingest"));
+        route
+            .post("/ingest/evidence", ingest::store_evidence)
+            .middleware(require_permission("vault.upload"));
         route.get("/ingest/evidence/{id}/file", ingest::show_evidence_file);
         route.get("/ingest/samples/{kind}", ingest::download_sample);
         route.post("/ingest/connectors/check-ongkir", sandbox_api::check_ongkir);
         route.post("/ingest/connectors/check-tracking", sandbox_api::check_tracking);
         route.post("/ingest/connectors/test-contract", sandbox_api::test_contract);
-        route.post("/ingest/ocr/scan", operations::scan_ocr);
-        route.post("/ingest/ocr/verify-text", operations::verify_ocr_text);
-        route.post("/ingest/returns", operations::store_return_inspection);
+        route
+            .post("/ingest/ocr/scan", operations::scan_ocr)
+            .middleware(require_permission("ocr.scan"));
+        route
+            .post("/ingest/ocr/verify-text", operations::verify_ocr_text)
+            .middleware(require_permission("ocr.scan"));
+        route
+            .post("/ingest/returns", operations::store_return_inspection)
+            .middleware(require_permission("vault.upload"));
 
         route.get("/agent", agent::index).with_head(workspace_head(
             "Cek Toko Otomatis · Nusawache",
@@ -317,8 +352,12 @@ pub fn routes(route: &mut Router) {
             "agent",
             "Cek Toko Otomatis dengan Batas Aman di Nusawache",
         ));
-        route.post("/agent/runs", agent::store);
-        route.get("/agent/runs/{id}/stream", agent::stream);
+        route
+            .post("/agent/runs", agent::store)
+            .middleware(require_permission("agent.run"));
+        route
+            .get("/agent/runs/{id}/stream", agent::stream)
+            .middleware(require_permission("agent.run"));
 
         route.get("/approvals", approvals::index).with_head(workspace_head(
             "HITL Approval Inbox · Nusawache",
@@ -327,11 +366,21 @@ pub fn routes(route: &mut Router) {
             "3 Gerbang Persetujuan Sebelum Eksekusi di Nusawache",
         ));
         route.post("/approvals/{id}/decide", approvals::decide);
-        route.post("/approvals/returns/{id}/decide", operations::decide_return_inspection);
-        route.post("/approvals/expenses/{id}/decide", operations::decide_operating_expense);
-        route.post("/approvals/promos/{id}/decide", operations::decide_promo_proposal);
-        route.post("/approvals/rules", operations::store_rule);
-        route.post("/approvals/rules/{id}/toggle", operations::toggle_rule);
+        route
+            .post("/approvals/returns/{id}/decide", operations::decide_return_inspection)
+            .middleware(require_permission("ops.manage"));
+        route
+            .post("/approvals/expenses/{id}/decide", operations::decide_operating_expense)
+            .middleware(require_permission("ops.manage"));
+        route
+            .post("/approvals/promos/{id}/decide", operations::decide_promo_proposal)
+            .middleware(require_permission("ops.manage"));
+        route
+            .post("/approvals/rules", operations::store_rule)
+            .middleware(require_permission("ops.manage"));
+        route
+            .post("/approvals/rules/{id}/toggle", operations::toggle_rule)
+            .middleware(require_permission("ops.manage"));
 
         route.get("/analytics", analytics::index).with_head(workspace_head(
             "Margin & COD Lab · Nusawache",
@@ -339,11 +388,21 @@ pub fn routes(route: &mut Router) {
             "analytics",
             "Margin dan COD Lab Nusawache",
         ));
-        route.post("/analytics/expenses", operations::store_operating_expense);
-        route.post("/analytics/promos", operations::store_promo_proposal);
-        route.post("/analytics/cod-reviews", operations::store_cod_risk_review);
-        route.post("/analytics/cod-reviews/{id}/decide", operations::decide_cod_risk_review);
-        route.post("/analytics/market-price", market::check);
+        route
+            .post("/analytics/expenses", operations::store_operating_expense)
+            .middleware(require_permission("ops.manage"));
+        route
+            .post("/analytics/promos", operations::store_promo_proposal)
+            .middleware(require_permission("ops.manage"));
+        route
+            .post("/analytics/cod-reviews", operations::store_cod_risk_review)
+            .middleware(require_permission("cod.screen"));
+        route
+            .post("/analytics/cod-reviews/{id}/decide", operations::decide_cod_risk_review)
+            .middleware(require_permission("cod.screen"));
+        route
+            .post("/analytics/market-price", market::check)
+            .middleware(require_permission("market.price"));
 
         route.get("/audit", audit::index).with_head(workspace_head(
             "Audit Trail & Arsip · Nusawache",
@@ -352,11 +411,21 @@ pub fn routes(route: &mut Router) {
             "Jejak Audit, Paket Klaim, dan Manajemen Tim Nusawache",
         ));
         route.get("/audit/packs/{id}/download", audit::download_pack);
-        route.patch("/audit/packs/{id}/status", audit::update_pack_status);
-        route.post("/audit/alerts/dispatch", audit::dispatch_alerts);
-        route.post("/audit/team", operations::store_team_member);
-        route.patch("/audit/team/{id}/role", operations::update_team_member_role);
-        route.delete("/audit/team/{id}", operations::remove_team_member);
+        route
+            .patch("/audit/packs/{id}/status", audit::update_pack_status)
+            .middleware(require_permission("gate.approve_low"));
+        route
+            .post("/audit/alerts/dispatch", audit::dispatch_alerts)
+            .middleware(require_permission("alerts.dispatch"));
+        route
+            .post("/audit/team", operations::store_team_member)
+            .middleware(require_permission("team.manage"));
+        route
+            .patch("/audit/team/{id}/role", operations::update_team_member_role)
+            .middleware(require_permission("team.manage"));
+        route
+            .delete("/audit/team/{id}", operations::remove_team_member)
+            .middleware(require_permission("team.manage"));
 
         route.get("/security", security::show).with_head(workspace_head(
             "Keamanan Akun & 2FA · Nusawache",
@@ -370,6 +439,15 @@ pub fn routes(route: &mut Router) {
         route.post("/security/2fa/confirm", security::confirm_two_factor);
         route.post("/security/2fa/recovery-codes", security::regenerate_recovery_codes);
         route.post("/security/2fa/disable", security::disable_two_factor);
+
+        route.get("/billing", billing::index).with_head(workspace_head(
+            "Paket & Tagihan · Nusawache",
+            "Kelola paket langganan Free, Plus, atau Pro dan riwayat pembayaran Midtrans toko Anda.",
+            "dashboard",
+            "Paket dan Tagihan Nusawache",
+        ));
+        route.post("/billing/checkout", billing::store);
+        route.patch("/billing/subscriptions/{order}", billing::update);
     });
 
     route.middleware(require_super_admin).group(|route| {
@@ -389,6 +467,18 @@ pub fn routes(route: &mut Router) {
                     .exact_title("Kelola Akun & Keamanan · Super Admin")
                     .robots([Robots::NoIndex, Robots::NoFollow]),
             );
+        route
+            .post("/admin/users", super_admin::store_user)
+            .middleware(require_permission("platform.users.manage"));
+        route
+            .patch("/admin/users/{id}", super_admin::update_user)
+            .middleware(require_permission("platform.users.manage"));
+        route
+            .patch("/admin/users/{id}/password", super_admin::reset_user_password)
+            .middleware(require_permission("platform.users.manage"));
+        route
+            .delete("/admin/users/{id}", super_admin::destroy_user)
+            .middleware(require_permission("platform.users.manage"));
         route
             .get("/admin/rbac", super_admin::rbac)
             .middleware(require_permission("platform.rbac.manage"))
@@ -412,6 +502,9 @@ pub fn routes(route: &mut Router) {
             .patch("/admin/users/{id}/role", super_admin::update_user_role)
             .middleware(require_permission("platform.users.manage"));
         route
+            .patch("/admin/users/{id}/plan", super_admin::update_user_plan)
+            .middleware(require_permission("platform.users.manage"));
+        route
             .post("/admin/users/{id}/status", super_admin::toggle_user_status)
             .middleware(require_permission("platform.users.manage"));
         route
@@ -419,6 +512,9 @@ pub fn routes(route: &mut Router) {
             .middleware(require_permission("platform.users.manage"));
         route
             .post("/admin/rbac/permissions", super_admin::update_role_permission)
+            .middleware(require_permission("platform.rbac.manage"));
+        route
+            .patch("/admin/rbac/permissions/{id}/tier", super_admin::update_permission_tier)
             .middleware(require_permission("platform.rbac.manage"));
         route
             .post("/admin/rbac/seed", super_admin::seed_rbac)

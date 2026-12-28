@@ -39,6 +39,10 @@ async fn only_super_admin_can_access_admin_console(app: Application) -> laravel:
         .assert_inertia()
         .component("SuperAdmin/Users")
         .has("summary")
+        .equals("summary.internal", 1)
+        .equals("summary.pro", 1)
+        .equals("summary.plus", 1)
+        .equals("summary.free", 2)
         .has("users");
 
     app.get("/admin/rbac")
@@ -77,7 +81,10 @@ async fn seeder_creates_spatie_rbac_and_super_admin_portal_login_works(app: Appl
     app.seed(app::seeders::super_admin).await;
 
     assert_eq!(Role::query().count().await?, 5);
-    assert_eq!(Permission::query().count().await?, 11);
+    assert_eq!(
+        Permission::query().count().await?,
+        app::models::PERMISSION_SPECS.len() as u64
+    );
     assert!(RoleHasPermission::query().count().await? >= 15);
 
     let seeded_admin = User::query()
@@ -367,6 +374,162 @@ async fn super_admin_manages_user_roles_but_cannot_approve_merchant_hitl_gates(
         .form([("role", ROLE_OWNER)])
         .await
         .assert_status(422);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn super_admin_can_create_update_and_delete_user_accounts_with_spatie_sync(
+    app: Application,
+) -> laravel::Result<()> {
+    app.seed(app::seeders::super_admin).await;
+    let super_admin = User::query()
+        .filter(User::email.eq("root@nusawache.id"))
+        .first_or_fail()
+        .await?;
+    let non_admin = User::factory().with_role(ROLE_OWNER).create().await?;
+
+    // Non-super-admin cannot create, update, or delete accounts
+    app.post("/admin/users")
+        .acting_as(&non_admin)
+        .json(json!({
+            "name": "Blocked User",
+            "email": "blocked@toko.id",
+            "password": "Password#2026",
+            "role": ROLE_OWNER,
+        }))
+        .await
+        .assert_forbidden();
+
+    // Create new account via Super Admin CRUD with explicit SaaS plan_tier
+    app.post("/admin/users")
+        .header("Referer", "/admin/users")
+        .acting_as(&super_admin)
+        .json(json!({
+            "name": "Sari Dewi",
+            "email": "SARI@TokoBatik.id",
+            "password": "Password#2026",
+            "role": ROLE_OWNER,
+            "plan_tier": "free",
+            "entity_name": "Batik Sari Nusantara",
+            "npwp16": "3273012345670009",
+            "tax_status": "under_500m",
+            "is_active": true,
+        }))
+        .await
+        .assert_redirect_to("/admin/users");
+
+    let created = User::query()
+        .filter(User::email.eq("sari@tokobatik.id"))
+        .first_or_fail()
+        .await?;
+    assert_eq!(created.name, "Sari Dewi");
+    assert_eq!(created.role, ROLE_OWNER);
+    assert_eq!(created.plan_tier, "free");
+    assert_eq!(created.entity_name, "Batik Sari Nusantara");
+    assert!(created.is_active);
+
+    // Change SaaS plan_tier via inline dropdown endpoint PATCH /admin/users/{id}/plan
+    app.patch(format!("/admin/users/{}/plan", created.id))
+        .header("Referer", "/admin/users")
+        .acting_as(&super_admin)
+        .json(json!({ "plan_tier": "plus" }))
+        .await
+        .assert_redirect_to("/admin/users");
+    assert_eq!(User::find_or_fail(created.id).await?.plan_tier, "plus");
+
+    // Super Admin account cannot be switched to an UMKM SaaS plan
+    app.patch(format!("/admin/users/{}/plan", super_admin.id))
+        .acting_as(&super_admin)
+        .json(json!({ "plan_tier": "free" }))
+        .await
+        .assert_status(422);
+
+    // Update account profile, role, plan_tier, and password via PATCH /admin/users/{id}
+    app.patch(format!("/admin/users/{}", created.id))
+        .header("Referer", "/admin/users")
+        .acting_as(&super_admin)
+        .json(json!({
+            "name": "Sari Dewi Utama",
+            "email": "sari.utama@tokobatik.id",
+            "password": "NewPassword#2026",
+            "role": ROLE_OWNER,
+            "plan_tier": "pro",
+            "entity_name": "PT Batik Sari Utama",
+            "npwp16": "3273012345679999",
+            "tax_status": "pkp_over_500m",
+            "is_active": true,
+        }))
+        .await
+        .assert_redirect_to("/admin/users");
+
+    let updated = User::find_or_fail(created.id).await?;
+    assert_eq!(updated.name, "Sari Dewi Utama");
+    assert_eq!(updated.email, "sari.utama@tokobatik.id");
+    assert_eq!(updated.role, ROLE_OWNER);
+    assert_eq!(updated.plan_tier, "pro");
+    assert_eq!(updated.entity_name, "PT Batik Sari Utama");
+    assert_eq!(updated.tax_status, "pkp_over_500m");
+
+    let owner_role = Role::query().filter(Role::name.eq(ROLE_OWNER)).first_or_fail().await?;
+    let updated_pivot = ModelHasRole::query()
+        .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(updated.id))
+        .first_or_fail()
+        .await?;
+    assert_eq!(updated_pivot.role_id, owner_role.id);
+
+    // Mismatched password confirmation is rejected on reset password
+    app.patch(format!("/admin/users/{}/password", updated.id))
+        .acting_as(&super_admin)
+        .json(json!({
+            "password": "ResetPassword#1",
+            "password_confirmation": "ResetPassword#2",
+            "unlock_account": true,
+        }))
+        .await
+        .assert_status(422);
+
+    // Reset password via dedicated Super Admin endpoint & verify login works with new password
+    app.patch(format!("/admin/users/{}/password", updated.id))
+        .header("Referer", "/admin/users")
+        .acting_as(&super_admin)
+        .json(json!({
+            "password": "ResetPassword#2026",
+            "password_confirmation": "ResetPassword#2026",
+            "unlock_account": true,
+        }))
+        .await
+        .assert_redirect_to("/admin/users");
+
+    app.post("/logout").acting_as(&super_admin).await.assert_redirect();
+    app.post("/login")
+        .json(json!({
+            "email": "sari.utama@tokobatik.id",
+            "password": "ResetPassword#2026",
+            "remember": false,
+        }))
+        .await
+        .assert_redirect_to("/dashboard");
+
+    // Super Admin cannot delete their own active account
+    app.delete(format!("/admin/users/{}", super_admin.id))
+        .acting_as(&super_admin)
+        .await
+        .assert_status(422);
+
+    // Delete target account permanently via DELETE /admin/users/{id}
+    app.delete(format!("/admin/users/{}", updated.id))
+        .header("Referer", "/admin/users")
+        .acting_as(&super_admin)
+        .await
+        .assert_redirect_to("/admin/users");
+
+    assert!(User::find(updated.id).await?.is_none());
+    let remaining_pivots = ModelHasRole::query()
+        .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(updated.id))
+        .count()
+        .await?;
+    assert_eq!(remaining_pivots, 0);
 
     Ok(())
 }

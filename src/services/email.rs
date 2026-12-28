@@ -105,12 +105,11 @@ pub fn format_login_time_pair(occurred_at_utc: &str) -> (String, String) {
                     }
                 }
             }
-            let wib = format!("{day:02} {} {year}, {hour:02}:{min:02}:{sec:02} WIB", month_name_id(month));
-            let utc = format!(
-                "{} {} UTC",
-                parts[0],
-                parts[1].chars().take(8).collect::<String>()
+            let wib = format!(
+                "{day:02} {} {year}, {hour:02}:{min:02}:{sec:02} WIB",
+                month_name_id(month)
             );
+            let utc = format!("{} {} UTC", parts[0], parts[1].chars().take(8).collect::<String>());
             return (wib, utc);
         }
     }
@@ -203,11 +202,7 @@ fn detail_card(rows_html: String) -> String {
 }
 
 fn detail_row(icon_url: &str, label: &str, value_html: &str, is_last: bool) -> String {
-    let border = if is_last {
-        "none"
-    } else {
-        "1px solid #e8dcc4"
-    };
+    let border = if is_last { "none" } else { "1px solid #e8dcc4" };
     format!(
         r#"<tr>
           <td width="28" valign="top" style="padding:12px 10px 12px 0;border-bottom:{border};">
@@ -348,12 +343,7 @@ fn email_shell(
 async fn send_resend_email(to_email: &str, subject: &str, html: String, text: String, kind_label: &str) -> String {
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
-    let Some(api_key) = cfg
-        .resend_api_key
-        .as_deref()
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-    else {
+    let Some(api_key) = cfg.resend_api_key.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
         tracing::info!(
             to_email,
             kind_label,
@@ -396,8 +386,18 @@ pub async fn send_verification_email(to_email: &str, recipient_name: &str, verif
 
     let details = detail_card(format!(
         "{}{}",
-        detail_row(ICON_CLOCK_URL, "Masa berlaku", "<strong>24 jam</strong> sejak email ini dikirim", false),
-        detail_row(ICON_CHECK_URL, "Penggunaan", "<strong>Satu kali pakai</strong> (token di-hash SHA-256)", true),
+        detail_row(
+            ICON_CLOCK_URL,
+            "Masa berlaku",
+            "<strong>24 jam</strong> sejak email ini dikirim",
+            false
+        ),
+        detail_row(
+            ICON_CHECK_URL,
+            "Penggunaan",
+            "<strong>Satu kali pakai</strong> (token di-hash SHA-256)",
+            true
+        ),
     ));
 
     let cta = cta_button("Verifikasi Email Sekarang", &safe_url);
@@ -432,8 +432,18 @@ pub async fn send_password_reset_email(to_email: &str, recipient_name: &str, res
 
     let details = detail_card(format!(
         "{}{}",
-        detail_row(ICON_CLOCK_URL, "Masa berlaku", "<strong>60 menit</strong> sejak permintaan diterima", false),
-        detail_row(ICON_SHIELD_URL, "Perlindungan", "Seluruh sesi lama dicabut otomatis setelah sandi diubah", true),
+        detail_row(
+            ICON_CLOCK_URL,
+            "Masa berlaku",
+            "<strong>60 menit</strong> sejak permintaan diterima",
+            false
+        ),
+        detail_row(
+            ICON_SHIELD_URL,
+            "Perlindungan",
+            "Seluruh sesi lama dicabut otomatis setelah sandi diubah",
+            true
+        ),
     ));
 
     let cta = cta_button("Atur Ulang Kata Sandi", &safe_url);
@@ -491,9 +501,7 @@ pub async fn send_new_login_alert_email(
     let time_html = if safe_utc.is_empty() {
         format!("<strong>{safe_wib}</strong>")
     } else {
-        format!(
-            "<strong>{safe_wib}</strong><br /><span style=\"font-size:11.5px;color:#526b5c;\">{safe_utc}</span>"
-        )
+        format!("<strong>{safe_wib}</strong><br /><span style=\"font-size:11.5px;color:#526b5c;\">{safe_utc}</span>")
     };
     let device_html = format!(
         "<strong>{device_summary}</strong><br /><span style=\"font-size:11.5px;line-height:1.45;color:#526b5c;\">{safe_ua}</span>"
@@ -501,18 +509,45 @@ pub async fn send_new_login_alert_email(
 
     let details = detail_card(format!(
         "{}{}{}{}{}",
-        detail_row(ICON_KEY_URL, "Metode masuk", &format!("<strong>{safe_method}</strong>"), false),
+        detail_row(
+            ICON_KEY_URL,
+            "Metode masuk",
+            &format!("<strong>{safe_method}</strong>"),
+            false
+        ),
         detail_row(ICON_CLOCK_URL, "Waktu login", &time_html, false),
-        detail_row(ICON_GLOBE_URL, "Jaringan / IP", &format!("<strong style=\"color:#1f3d2b;\">{safe_ip}</strong>"), false),
+        detail_row(
+            ICON_GLOBE_URL,
+            "Jaringan / IP",
+            &format!("<strong style=\"color:#1f3d2b;\">{safe_ip}</strong>"),
+            false
+        ),
         detail_row(ICON_MONITOR_URL, "Perangkat", &device_html, false),
-        detail_row(ICON_CHECK_URL, "Status proteksi", "<strong style=\"color:#4a551f;\">Notifikasi login aktif</strong>", true),
+        detail_row(
+            ICON_CHECK_URL,
+            "Status proteksi",
+            "<strong style=\"color:#4a551f;\">Notifikasi login aktif</strong>",
+            true
+        ),
     ));
 
     let warning_steps = format!(
         "{}{}{}",
-        warning_step_row("1", "Buka Pengaturan Keamanan lalu periksa status 2FA dan kode pemulihan.", false),
-        warning_step_row("2", "Segera ganti kata sandi akun Nusawache (serta akun Google bila memakai Google OAuth).", false),
-        warning_step_row("3", "Gunakan menu Lupa Kata Sandi dari halaman Login agar seluruh sesi lama dicabut otomatis.", true),
+        warning_step_row(
+            "1",
+            "Buka Pengaturan Keamanan lalu periksa status 2FA dan kode pemulihan.",
+            false
+        ),
+        warning_step_row(
+            "2",
+            "Segera ganti kata sandi akun Nusawache (serta akun Google bila memakai Google OAuth).",
+            false
+        ),
+        warning_step_row(
+            "3",
+            "Gunakan menu Lupa Kata Sandi dari halaman Login agar seluruh sesi lama dicabut otomatis.",
+            true
+        ),
     );
     let warning_box = format!(
         r##"<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#fdf6f4" style="margin:0 auto 24px;background-color:#fdf6f4;border:1px solid #e8c7c3;border-radius:12px;border-collapse:separate;">
@@ -618,7 +653,10 @@ mod tests {
         assert!(cta_button("Uji Tombol", "https://nusawache.web.id/security").contains("align=\"center\""));
         assert!(fallback_link_box("Salin tautan:", "https://nusawache.web.id/security").contains("color:#4a551f"));
         assert!(warning_step_row("1", "Langkah satu.", true).contains("width=\"16\""));
-        assert_eq!(escape_html("<script>\"x\"</script>"), "&lt;script&gt;&quot;x&quot;&lt;/script&gt;");
+        assert_eq!(
+            escape_html("<script>\"x\"</script>"),
+            "&lt;script&gt;&quot;x&quot;&lt;/script&gt;"
+        );
         assert!(prevent_gmail_autolink("127.0.0.1").contains("&#8203;"));
         assert!(!html.contains('\u{2014}'));
     }

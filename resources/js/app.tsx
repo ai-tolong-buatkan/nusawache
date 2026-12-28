@@ -9,7 +9,7 @@ import { LiveErrorOverlay } from './components/LiveErrorOverlay';
 import { SplashScreen, isCrawlerOrAutomatedBrowser, shouldShowSplash } from './components/SplashScreen';
 import { installGlobalFormExaggeration } from './lib/formExaggerate';
 
-const PUBLIC_NAV_ORDER = ['/', '/features', '/about', '/blog', '/contact', '/login', '/register'] as const;
+const PUBLIC_NAV_ORDER = ['/', '/features', '/pricing', '/about', '/blog', '/contact', '/login', '/register'] as const;
 
 function normalizePath(raw: string | URL): string {
     try {

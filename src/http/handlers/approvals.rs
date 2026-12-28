@@ -55,6 +55,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     }
 
     let now = laravel::now();
+    let user_perms = crate::models::user_permissions(&user).await?;
     let gate_props: Vec<Value> = gates
         .into_iter()
         .map(|g| {
@@ -65,7 +66,22 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                 .max(1);
             let proposed: Value = serde_json::from_str(&g.proposed_json).unwrap_or_else(|_| json!({}));
             let edited: Option<Value> = g.edited_json.as_deref().and_then(|s| serde_json::from_str(s).ok());
+            let gate_perm = match g.gate_code.as_str() {
+                "GATE_A" => "gate.approve_low",
+                "GATE_B" => "gate.approve_b",
+                "GATE_C" => "gate.approve_c",
+                _ => "gate.approve_low",
+            };
+            let has_spatie = user_perms.iter().any(|perm| perm == gate_perm);
             let allowed = user.can_approve_gate(&g.gate_code, 0.0);
+            let can_decide = has_spatie && allowed.is_ok();
+            let permission_message = if !has_spatie {
+                Some(format!(
+                    "Izin Spatie `{gate_perm}` belum aktif pada paket atau peran Anda. Upgrade paket di menu Paket & Tagihan."
+                ))
+            } else {
+                allowed.err().map(str::to_string)
+            };
             json!({
                 "id": g.id,
                 "gate_code": g.gate_code,
@@ -77,8 +93,8 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                 "decision_note": g.decision_note,
                 "approver_name": g.approver_name,
                 "decided_at": g.decided_at.map(|d| d.to_string()),
-                "can_decide": allowed.is_ok(),
-                "permission_message": allowed.err(),
+                "can_decide": can_decide,
+                "permission_message": permission_message,
             })
         })
         .collect();

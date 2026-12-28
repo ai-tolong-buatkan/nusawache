@@ -150,6 +150,12 @@ export function CredixFooter({ withOverlapOffset = false, onEnterSandbox }: Cred
                             {t('footer.featuresFull')}
                         </Link>
                         <Link
+                            href="/pricing"
+                            className="font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
+                        >
+                            {t('nav.pricing')}
+                        </Link>
+                        <Link
                             href="/about"
                             className="font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
                         >

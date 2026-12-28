@@ -1,8 +1,10 @@
 use laravel::model::{create, model};
 use laravel::time::Timestamp;
+use serde_json::{Map, Value};
 
 use crate::models::user::{
-    ROLE_ACCOUNTANT, ROLE_FINANCE_ADMIN, ROLE_OWNER, ROLE_SUPER_ADMIN, ROLE_WAREHOUSE_ADMIN, User,
+    PLAN_FREE, PLAN_INTERNAL, PLAN_PLUS, PLAN_PRO, ROLE_ACCOUNTANT, ROLE_FINANCE_ADMIN, ROLE_OWNER, ROLE_SUPER_ADMIN,
+    ROLE_WAREHOUSE_ADMIN, User,
 };
 
 #[model]
@@ -25,6 +27,8 @@ pub struct Permission {
     pub guard_name: String,
     pub group_name: String,
     pub description: String,
+    #[default]
+    pub min_tier: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -59,6 +63,7 @@ pub struct PermissionSpec {
     pub name: &'static str,
     pub group_name: &'static str,
     pub description: &'static str,
+    pub min_tier: &'static str,
 }
 
 pub const ROLE_SPECS: [RoleSpec; 5] = [
@@ -89,61 +94,120 @@ pub const ROLE_SPECS: [RoleSpec; 5] = [
     },
 ];
 
-pub const PERMISSION_SPECS: [PermissionSpec; 11] = [
+pub const PERMISSION_SPECS: [PermissionSpec; 19] = [
     PermissionSpec {
         name: "platform.admin",
         group_name: "Platform & Super Admin",
         description: "Akses konsol Super Admin (/admin) dan statistik lintas sistem.",
+        min_tier: PLAN_INTERNAL,
     },
     PermissionSpec {
         name: "platform.maintenance",
         group_name: "Platform & Super Admin",
         description: "Mengaktifkan atau mematikan Mode Maintenance (HTTP 503).",
+        min_tier: PLAN_INTERNAL,
     },
     PermissionSpec {
         name: "platform.users.manage",
         group_name: "Platform & Super Admin",
-        description: "Mengubah peran, menonaktifkan akun, dan membuka kunci lockout pengguna.",
+        description: "Kelola akun pengguna, paket SaaS, reset sandi, dan buka kunci login.",
+        min_tier: PLAN_INTERNAL,
     },
     PermissionSpec {
         name: "platform.rbac.manage",
         group_name: "Platform & Super Admin",
-        description: "Mengelola matriks izin Role dan Permission (Spatie RBAC).",
+        description: "Mengelola matriks izin Spatie Role, Permission, dan pemetaan paket SaaS.",
+        min_tier: PLAN_INTERNAL,
     },
     PermissionSpec {
         name: "platform.sandbox.seed",
         group_name: "Platform & Super Admin",
-        description: "Menyemai ulang dataset Judge Sandbox 450 order.",
+        description: "Menyemai ulang dataset Judge Sandbox 450 pesanan.",
+        min_tier: PLAN_INTERNAL,
     },
     PermissionSpec {
         name: "sales.ingest",
         group_name: "Operasional UMKM",
-        description: "Mengunggah CSV mutasi marketplace dan mengelola HPP SKU.",
+        description: "Mengunggah CSV mutasi penjualan (sesuai kuota toko paket) dan mengelola HPP SKU.",
+        min_tier: PLAN_FREE,
     },
     PermissionSpec {
         name: "vault.upload",
         group_name: "Operasional UMKM",
-        description: "Mengunggah bukti timbangan dan resi ke Evidence Vault.",
+        description: "Mengunggah foto timbangan & resi SHA-256 ke Brankas Bukti serta cek fisik retur.",
+        min_tier: PLAN_FREE,
     },
     PermissionSpec {
         name: "agent.run",
         group_name: "Operasional UMKM",
-        description: "Menjalankan agen AI forensik pencairan dan kepatuhan pajak.",
+        description: "Menjalankan Cek Toko Otomatis atas pencairan, margin, dan kuota pajak.",
+        min_tier: PLAN_FREE,
     },
     PermissionSpec {
         name: "gate.approve_low",
         group_name: "Otorisasi HITL",
-        description: "Memutuskan Gate A banding payout dan Gate B koreksi harga <=10%.",
-    },
-    PermissionSpec {
-        name: "gate.approve_c",
-        group_name: "Otorisasi HITL",
-        description: "Mengunci kertas kerja pajak PMK 37/2025 pada Gate C (khusus Owner).",
+        description: "Memutuskan Gerbang A banding klaim pencairan PDF dan status tiket klaim.",
+        min_tier: PLAN_FREE,
     },
     PermissionSpec {
         name: "tax.export",
         group_name: "Kepatuhan & Audit",
-        description: "Membaca log audit SHA-256 dan mengunduh ekspor CSV Coretax.",
+        description: "Membaca Jejak Audit SHA-256, simulasi margin dasar, dan mengunduh PDF Gerbang A.",
+        min_tier: PLAN_FREE,
+    },
+    PermissionSpec {
+        name: "gate.approve_b",
+        group_name: "Otorisasi HITL",
+        description: "Memutuskan Gerbang B koreksi harga SKU merugi dan jeda COD wilayah.",
+        min_tier: PLAN_PLUS,
+    },
+    PermissionSpec {
+        name: "ops.manage",
+        group_name: "Operasional UMKM",
+        description: "Mencatat biaya operasional luar, simulasi promo bundling, aturan toko, dan keputusan tim.",
+        min_tier: PLAN_PLUS,
+    },
+    PermissionSpec {
+        name: "ocr.scan",
+        group_name: "Operasional UMKM",
+        description: "Memindai foto nota & resi otomatis menggunakan OCR Vision / Tesseract.",
+        min_tier: PLAN_PLUS,
+    },
+    PermissionSpec {
+        name: "cod.screen",
+        group_name: "Operasional UMKM",
+        description: "Menyaring risiko pesanan COD pra-kirim beserta draf konfirmasi WhatsApp.",
+        min_tier: PLAN_PLUS,
+    },
+    PermissionSpec {
+        name: "team.manage",
+        group_name: "Kepatuhan & Audit",
+        description: "Mengelola akun staf tim (Gudang, Keuangan, Akuntan) dalam workspace UMKM.",
+        min_tier: PLAN_PLUS,
+    },
+    PermissionSpec {
+        name: "gate.approve_c",
+        group_name: "Otorisasi HITL",
+        description: "Mengunci kertas kerja pajak PPh 22 PMK 37/2025 pada Gerbang C (khusus Owner).",
+        min_tier: PLAN_PRO,
+    },
+    PermissionSpec {
+        name: "tax.coretax",
+        group_name: "Kepatuhan & Audit",
+        description: "Mengunggah e-Bupot PPh 22 dan mengunduh CSV Coretax DJP serta Surat Pernyataan PPh 22.",
+        min_tier: PLAN_PRO,
+    },
+    PermissionSpec {
+        name: "market.price",
+        group_name: "Kepatuhan & Audit",
+        description: "Membandingkan harga pasar kompetitor secara langsung (Google Shopping).",
+        min_tier: PLAN_PRO,
+    },
+    PermissionSpec {
+        name: "alerts.dispatch",
+        group_name: "Kepatuhan & Audit",
+        description: "Mengirim peringatan dini SLA klaim <48 jam via Telegram, Email, dan Webhook.",
+        min_tier: PLAN_PRO,
     },
 ];
 
@@ -156,14 +220,23 @@ pub fn default_permissions_for_role(role_name: &str) -> &'static [&'static str] 
             "platform.rbac.manage",
             "platform.sandbox.seed",
             "tax.export",
+            "tax.coretax",
         ],
         ROLE_OWNER => &[
             "sales.ingest",
             "vault.upload",
             "agent.run",
             "gate.approve_low",
-            "gate.approve_c",
             "tax.export",
+            "gate.approve_b",
+            "ops.manage",
+            "ocr.scan",
+            "cod.screen",
+            "team.manage",
+            "gate.approve_c",
+            "tax.coretax",
+            "market.price",
+            "alerts.dispatch",
         ],
         ROLE_FINANCE_ADMIN => &[
             "sales.ingest",
@@ -171,11 +244,101 @@ pub fn default_permissions_for_role(role_name: &str) -> &'static [&'static str] 
             "agent.run",
             "gate.approve_low",
             "tax.export",
+            "gate.approve_b",
+            "ops.manage",
+            "ocr.scan",
+            "cod.screen",
+            "tax.coretax",
+            "market.price",
+            "alerts.dispatch",
         ],
-        ROLE_WAREHOUSE_ADMIN => &["vault.upload"],
-        ROLE_ACCOUNTANT => &["tax.export"],
+        ROLE_WAREHOUSE_ADMIN => &["vault.upload", "ocr.scan", "cod.screen"],
+        ROLE_ACCOUNTANT => &["tax.export", "tax.coretax", "market.price"],
         _ => &[],
     }
+}
+
+pub fn default_min_tier_for_permission(perm_name: &str) -> &'static str {
+    PERMISSION_SPECS
+        .iter()
+        .find(|spec| spec.name == perm_name)
+        .map(|spec| spec.min_tier)
+        .unwrap_or(PLAN_FREE)
+}
+
+pub fn effective_permission_min_tier(perm: &Permission) -> &str {
+    let trimmed = perm.min_tier.trim();
+    if trimmed.is_empty() {
+        default_min_tier_for_permission(&perm.name)
+    } else {
+        trimmed
+    }
+}
+
+pub fn saas_tier_rank(tier: &str) -> u8 {
+    match tier.trim() {
+        PLAN_FREE => 0,
+        PLAN_PLUS => 1,
+        PLAN_PRO => 2,
+        PLAN_INTERNAL => 3,
+        _ => 2,
+    }
+}
+
+pub fn max_stores_for_tier(tier: &str) -> usize {
+    match tier.trim() {
+        PLAN_FREE => 1,
+        PLAN_PLUS => 3,
+        _ => usize::MAX,
+    }
+}
+
+pub fn max_staff_for_tier(tier: &str) -> usize {
+    match tier.trim() {
+        PLAN_FREE => 0,
+        PLAN_PLUS => 3,
+        _ => usize::MAX,
+    }
+}
+
+pub async fn resolve_workspace_plan_tier(user: &User) -> laravel::Result<&'static str> {
+    if user.is_super_admin() {
+        return Ok(PLAN_INTERNAL);
+    }
+
+    let raw = if !user.plan_tier.trim().is_empty() {
+        user.plan_tier.clone()
+    } else if let Some(owner_id) = user.team_owner_id {
+        User::find(owner_id)
+            .await?
+            .map(|owner| owner.plan_tier)
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+
+    Ok(match raw.trim() {
+        PLAN_FREE => PLAN_FREE,
+        PLAN_PLUS => PLAN_PLUS,
+        PLAN_PRO => PLAN_PRO,
+        _ => PLAN_PRO,
+    })
+}
+
+pub async fn permission_tier_map() -> laravel::Result<Map<String, Value>> {
+    let mut map = Map::new();
+    for spec in PERMISSION_SPECS {
+        map.insert(spec.name.to_string(), Value::String(spec.min_tier.to_string()));
+    }
+
+    if let Ok(rows) = Permission::query().filter(Permission::guard_name.eq("web")).get().await {
+        for perm in rows {
+            let tier = effective_permission_min_tier(&perm).to_string();
+            map.insert(perm.name, Value::String(tier));
+        }
+    }
+
+    Ok(map)
 }
 
 pub async fn sync_user_role_pivot(user_id: u64, role_name: &str) -> laravel::Result<()> {
@@ -228,9 +391,16 @@ pub async fn user_has_role(user: &User, role_name: &str) -> laravel::Result<bool
 }
 
 pub async fn user_has_permission(user: &User, permission_name: &str) -> laravel::Result<bool> {
+    let ws_tier = resolve_workspace_plan_tier(user).await?;
+    let ws_rank = saas_tier_rank(ws_tier);
+
     let role_count = Role::query().count().await?;
     if role_count == 0 {
-        return Ok(default_permissions_for_role(&user.role).contains(&permission_name));
+        if !default_permissions_for_role(&user.role).contains(&permission_name) {
+            return Ok(false);
+        }
+        let req_tier = default_min_tier_for_permission(permission_name);
+        return Ok(ws_rank >= saas_tier_rank(req_tier));
     }
 
     let Some(permission) = Permission::query()
@@ -240,6 +410,11 @@ pub async fn user_has_permission(user: &User, permission_name: &str) -> laravel:
     else {
         return Ok(false);
     };
+
+    let req_tier = effective_permission_min_tier(&permission);
+    if ws_rank < saas_tier_rank(req_tier) {
+        return Ok(false);
+    }
 
     let assigned_rows = ModelHasRole::query()
         .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(user.id))
@@ -277,6 +452,107 @@ pub async fn user_has_permission(user: &User, permission_name: &str) -> laravel:
         > 0;
 
     Ok(has_link)
+}
+
+pub async fn ensure_user_permission(user: &User, permission_name: &str, feature_label: &str) -> laravel::Result<()> {
+    if user_has_permission(user, permission_name).await? {
+        return Ok(());
+    }
+
+    let ws_tier = resolve_workspace_plan_tier(user).await?;
+    let required_tier = Permission::query()
+        .filter(Permission::name.eq(permission_name) & Permission::guard_name.eq("web"))
+        .first()
+        .await?
+        .map(|perm| effective_permission_min_tier(&perm).to_string())
+        .unwrap_or_else(|| default_min_tier_for_permission(permission_name).to_string());
+
+    if saas_tier_rank(ws_tier) < saas_tier_rank(&required_tier) {
+        return Err(laravel::abort_with(
+            403,
+            format!(
+                "{feature_label} tersedia mulai paket {} (izin Spatie `{permission_name}`). Upgrade paket di menu Paket & Tagihan.",
+                User::plan_tier_label(&required_tier)
+            ),
+        ));
+    }
+
+    Err(laravel::abort_with(
+        403,
+        format!(
+            "Peran {} tidak memiliki izin Spatie `{permission_name}` untuk {feature_label}.",
+            user.role_label()
+        ),
+    ))
+}
+
+pub fn access_tier_for_permissions(role_name: &str, permissions: &[String]) -> &'static str {
+    if role_name == ROLE_SUPER_ADMIN || permissions.iter().any(|perm| perm.starts_with("platform.")) {
+        return PLAN_INTERNAL;
+    }
+    if permissions.iter().any(|perm| perm == "gate.approve_c") {
+        return PLAN_PRO;
+    }
+    if permissions
+        .iter()
+        .any(|perm| perm == "gate.approve_b" || perm == "ops.manage")
+    {
+        return PLAN_PLUS;
+    }
+    PLAN_FREE
+}
+
+pub async fn user_permissions(user: &User) -> laravel::Result<Vec<String>> {
+    let ws_tier = resolve_workspace_plan_tier(user).await?;
+    let ws_rank = saas_tier_rank(ws_tier);
+
+    let roles = match Role::query().filter(Role::guard_name.eq("web")).get().await {
+        Ok(rows) if !rows.is_empty() => rows,
+        _ => {
+            return Ok(default_permissions_for_role(&user.role)
+                .iter()
+                .filter(|perm| ws_rank >= saas_tier_rank(default_min_tier_for_permission(perm)))
+                .map(|perm| (*perm).to_string())
+                .collect());
+        }
+    };
+
+    let assigned_rows = ModelHasRole::query()
+        .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(user.id))
+        .get()
+        .await?;
+
+    let role_ids: Vec<u64> = if !assigned_rows.is_empty() {
+        assigned_rows.into_iter().map(|row| row.role_id).collect()
+    } else if let Some(role) = roles.iter().find(|r| r.name == user.role) {
+        vec![role.id]
+    } else {
+        return Ok(Vec::new());
+    };
+
+    let role_links = RoleHasPermission::query().get().await?;
+    let granted_ids: std::collections::HashSet<u64> = role_links
+        .into_iter()
+        .filter(|link| role_ids.contains(&link.role_id))
+        .map(|link| link.permission_id)
+        .collect();
+
+    if granted_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let permissions = Permission::query()
+        .filter(Permission::guard_name.eq("web"))
+        .order_by(Permission::id.asc())
+        .get()
+        .await?;
+
+    Ok(permissions
+        .into_iter()
+        .filter(|perm| granted_ids.contains(&perm.id))
+        .filter(|perm| ws_rank >= saas_tier_rank(effective_permission_min_tier(perm)))
+        .map(|perm| perm.name)
+        .collect())
 }
 
 pub async fn set_role_permission(role_id: u64, permission_id: u64, granted: bool) -> laravel::Result<()> {

@@ -1,6 +1,10 @@
-import { Link, router } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
+import { Modal } from '../../components/Modal';
+import { PageHeader } from '../../components/PageHeader';
+import { StatCard } from '../../components/StatCard';
+import { StatusBadge } from '../../components/StatusBadge';
 import { SuperAdminSubnav } from '../../components/SuperAdminSubnav';
 import { AppShell } from '../../layouts/AppShell';
 
@@ -64,6 +68,7 @@ export default function SuperAdminIndex({
     const [maintenanceMessage, setMaintenanceMessage] = useState(maintenance.message);
     const [savingMaintenance, setSavingMaintenance] = useState(false);
     const [seedingSandbox, setSeedingSandbox] = useState(false);
+    const [diagModalOpen, setDiagModalOpen] = useState(false);
 
     const handleMaintenanceSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -97,246 +102,313 @@ export default function SuperAdminIndex({
         <AppShell activeNav="admin" breadcrumb="Ringkasan Super Admin">
             <SuperAdminSubnav active="index" />
 
-            {/* Header & Active Session Guards */}
-            <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="flex flex-col gap-1.5 max-w-[680px]">
-                        <span className="credix-tag w-fit">Platform Owner · Pemilik Website</span>
-                        <h1 className="font-display text-[26px] sm:text-[30px] font-semibold leading-[1.2] text-[#1F3D2B]">
-                            Ringkasan Platform &amp; Maintenance
-                        </h1>
-                        <p className="font-body text-[14px] leading-[1.55] text-[#1F3D2B]/80">
-                            Pantau kesehatan platform, aktifkan Mode Maintenance (`HTTP 503`), dan buka menu terpisah
-                            untuk mengelola akun atau mengatur matriks hak akses RBAC.
-                        </p>
-                    </div>
-
-                    <div className="flex flex-col items-end gap-1.5">
-                        <span
-                            className={
-                                maintenance.enabled
-                                    ? 'tag-urgent rounded-full px-4 py-1.5 font-mono text-[12px] font-semibold'
-                                    : 'tag-healthy rounded-full px-4 py-1.5 font-mono text-[12px] font-semibold text-light-on-healthy-soft'
-                            }
-                        >
-                            {maintenance.enabled ? 'HTTP 503 · Maintenance Aktif' : 'Status Website · Online'}
+            <PageHeader
+                icon="admin_panel_settings"
+                title="Konsol"
+                accent="Super Admin"
+                subtitle="Kesehatan sistem, mode pemeliharaan, dan dataset demo."
+                badge={
+                    <StatusBadge
+                        tone={maintenance.enabled ? 'danger' : 'ok'}
+                        icon={maintenance.enabled ? 'construction' : 'check_circle'}
+                    >
+                        {maintenance.enabled ? 'Maintenance 503' : 'Sistem Online'}
+                    </StatusBadge>
+                }
+                actions={
+                    <button
+                        type="button"
+                        onClick={() => setDiagModalOpen(true)}
+                        className="credix-btn h-[40px] px-4 text-[12.5px]"
+                    >
+                        <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                            terminal
                         </span>
-                        <span className="font-mono text-[11.5px] text-[#1F3D2B]/70">
-                            {securitySummary.email} · IP: {securitySummary.lastLoginIp ?? 'Sandbox/Test'}
-                        </span>
-                    </div>
-                </div>
+                        <span>Diagnostik Server</span>
+                    </button>
+                }
+            />
 
-                <div className="flex flex-wrap gap-2">
-                    {securitySummary.middlewareGuards.map((guard) => (
-                        <span
-                            key={guard}
-                            className="optical-well rounded-full px-3 py-1 font-mono text-[11px] text-[#1F3D2B]/85"
-                        >
-                            {guard}
-                        </span>
-                    ))}
-                </div>
-            </section>
-
-            {/* Quick Navigation KPI Cards */}
+            {/* 4 Scannable Platform KPIs */}
             <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <Link
+                <StatCard
+                    tone="sand"
+                    icon="manage_accounts"
+                    label="Total Akun"
+                    value={metrics.totalUsers}
+                    badge={
+                        metrics.suspendedUsers > 0 ? (
+                            <StatusBadge tone="danger">{metrics.suspendedUsers} nonaktif</StatusBadge>
+                        ) : (
+                            <StatusBadge tone="ok">Aman</StatusBadge>
+                        )
+                    }
+                    hint={`${metrics.umkmOwners} UMKM · ${metrics.sandboxUsers} sandbox`}
                     href="/admin/users"
-                    className="credix-card rounded-[20px] p-5 flex flex-col gap-1.5 hover:border-[#1F3D2B]/35 transition-colors"
-                >
-                    <span className="font-label text-label-sm text-light-on-surface-muted">Kelola Akun</span>
-                    <span className="font-display text-[28px] font-semibold tabular-nums text-[#1F3D2B]">
-                        {metrics.totalUsers} Akun
-                    </span>
-                    <span className="font-body text-[13px] text-[#1F3D2B]/75">
-                        {metrics.umkmOwners} UMKM · {metrics.suspendedUsers} Nonaktif · Atur &rarr;
-                    </span>
-                </Link>
+                />
 
-                <Link
+                <StatCard
+                    tone="sand"
+                    icon="key"
+                    label="Hak Akses RBAC"
+                    value={`${rbacSummary.rolesCount} Role`}
+                    badge={<StatusBadge tone="accent">{rbacSummary.permissionsCount} izin</StatusBadge>}
+                    hint={`${rbacSummary.assignmentsCount} penugasan aktif`}
                     href="/admin/rbac"
-                    className="credix-card rounded-[20px] p-5 flex flex-col gap-1.5 hover:border-[#1F3D2B]/35 transition-colors"
-                >
-                    <span className="font-label text-label-sm text-light-on-surface-muted">Atur Hak Akses (RBAC)</span>
-                    <span className="font-display text-[28px] font-semibold tabular-nums text-[#1F3D2B]">
-                        {rbacSummary.rolesCount} Role
-                    </span>
-                    <span className="font-body text-[13px] text-[#1F3D2B]/75">
-                        {rbacSummary.permissionsCount} izin · {rbacSummary.assignmentsCount} terpasang · Atur &rarr;
-                    </span>
-                </Link>
+                />
 
-                <div className="credix-card rounded-[20px] p-5 flex flex-col gap-1.5">
-                    <span className="font-label text-label-sm text-light-on-surface-muted">
-                        Toko &amp; Baris Penjualan
-                    </span>
-                    <span className="font-display text-[28px] font-semibold tabular-nums text-[#1F3D2B]">
-                        {metrics.totalOrders}
-                    </span>
-                    <span className="font-body text-[13px] text-[#1F3D2B]/75">
-                        {metrics.totalStores} toko · {metrics.pendingGates} antrean HITL
-                    </span>
-                </div>
+                <StatCard
+                    tone="sand"
+                    icon="storefront"
+                    label="Data Transaksi"
+                    value={metrics.totalOrders.toLocaleString('id-ID')}
+                    badge={<StatusBadge tone="neutral">{metrics.totalStores} toko</StatusBadge>}
+                    hint={`${metrics.pendingGates} antrean persetujuan`}
+                />
 
-                <Link
+                <StatCard
+                    tone="sand"
+                    icon="policy"
+                    label="Log Keamanan"
+                    value={metrics.auditEntries}
+                    badge={<StatusBadge tone="ok">SHA-256</StatusBadge>}
+                    hint="Riwayat lintas sistem"
                     href="/admin/audits"
-                    className="credix-card rounded-[20px] p-5 flex flex-col gap-1.5 hover:border-[#1F3D2B]/35 transition-colors"
-                >
-                    <span className="font-label text-label-sm text-light-on-surface-muted">
-                        Log Keamanan &amp; Audit
-                    </span>
-                    <span className="font-display text-[28px] font-semibold tabular-nums text-[#1F3D2B]">
-                        {metrics.auditEntries} Log
-                    </span>
-                    <span className="font-body text-[13px] text-[#1F3D2B]/75">
-                        Jejak SHA-256 lintas sistem · Buka &rarr;
-                    </span>
-                </Link>
+                />
             </section>
 
-            {/* Maintenance Mode + AI Diagnostics */}
+            {/* 2-Column Operations Grid */}
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <form onSubmit={handleMaintenanceSubmit} className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                    <div>
-                        <h2 className="font-display text-[20px] font-semibold text-[#1F3D2B]">
-                            Kontrol Mode Maintenance Website
-                        </h2>
-                        <p className="mt-1 font-body text-[13.5px] text-[#1F3D2B]/75">
-                            Saat aktif, pengunjung dan akun UMKM merespons <code>HTTP 503</code>, sedangkan{' '}
-                            <code>/admin</code> dan sesi Super Admin tetap online.
-                        </p>
-                    </div>
-
-                    <label className="optical-well rounded-xl p-3.5 flex items-center justify-between gap-3 cursor-pointer">
-                        <div>
-                            <span className="block font-label text-[14px] font-semibold text-[#1F3D2B]">
-                                Aktifkan Mode Pemeliharaan (HTTP 503)
-                            </span>
-                            <span className="font-body text-[12.5px] text-[#1F3D2B]/70">
-                                {maintenanceEnabled
-                                    ? 'Website terkunci untuk pengunjung & UMKM'
-                                    : 'Website terbuka normal untuk semua UMKM'}
-                            </span>
+                {/* Maintenance Mode */}
+                <form
+                    onSubmit={handleMaintenanceSubmit}
+                    className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between gap-4"
+                >
+                    <div className="flex flex-col gap-4">
+                        <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                            <div className="flex items-center gap-2.5">
+                                <span
+                                    className="material-symbols-outlined text-[20px] text-[#4A551F]"
+                                    aria-hidden="true"
+                                >
+                                    construction
+                                </span>
+                                <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
+                                    Mode Pemeliharaan
+                                </h2>
+                            </div>
+                            <StatusBadge tone={maintenanceEnabled ? 'danger' : 'ok'}>
+                                {maintenanceEnabled ? 'Terkunci 503' : 'Terbuka'}
+                            </StatusBadge>
                         </div>
-                        <input
-                            type="checkbox"
-                            checked={maintenanceEnabled}
-                            onChange={(event) => setMaintenanceEnabled(event.target.checked)}
-                            className="w-5 h-5 accent-[#1F3D2B]"
-                        />
-                    </label>
 
-                    <div className="flex flex-col gap-1.5">
-                        <label
-                            htmlFor="maintenance-message"
-                            className="font-label text-[13px] font-semibold text-[#1F3D2B]"
-                        >
-                            Pesan Pengumuman Maintenance
+                        <label className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 flex items-center justify-between gap-3 cursor-pointer">
+                            <div>
+                                <span className="block font-title text-[14px] font-semibold text-[#1F3D2B]">
+                                    Aktifkan Maintenance (HTTP 503)
+                                </span>
+                                <span className="font-body text-[12.5px] text-[#355240]">
+                                    Portal Super Admin tetap online saat aktif.
+                                </span>
+                            </div>
+                            <input
+                                type="checkbox"
+                                checked={maintenanceEnabled}
+                                onChange={(event) => setMaintenanceEnabled(event.target.checked)}
+                                className="w-5 h-5 accent-[#1F3D2B] shrink-0"
+                            />
                         </label>
-                        <textarea
-                            id="maintenance-message"
-                            rows={3}
-                            maxLength={500}
-                            value={maintenanceMessage}
-                            onChange={(event) => setMaintenanceMessage(event.target.value)}
-                            className="w-full rounded-xl border border-[#1F3D2B]/18 bg-white/80 px-3.5 py-2.5 font-body text-[14px] text-[#1F3D2B]"
-                        />
+
+                        <div className="flex flex-col gap-1.5">
+                            <label
+                                htmlFor="maintenance-message"
+                                className="font-label text-[12.5px] font-semibold text-[#355240]"
+                            >
+                                Pesan Pengumuman
+                            </label>
+                            <textarea
+                                id="maintenance-message"
+                                rows={2}
+                                maxLength={500}
+                                value={maintenanceMessage}
+                                onChange={(event) => setMaintenanceMessage(event.target.value)}
+                                className="w-full rounded-[12px] border border-[#1F3D2B]/18 bg-[#FAF8F3] px-3.5 py-2.5 font-body text-[13.5px] text-[#1F3D2B]"
+                            />
+                        </div>
                     </div>
 
-                    {maintenance.updated_at && (
-                        <p className="font-mono text-[11.5px] text-[#1F3D2B]/65">
-                            Pembaruan terakhir: {maintenance.updated_at}
-                            {maintenance.updated_by ? ` oleh ${maintenance.updated_by}` : ''}
-                        </p>
-                    )}
-
-                    <div className="pt-1 flex justify-end">
-                        <button type="submit" disabled={savingMaintenance} className="credix-btn-solid">
-                            {savingMaintenance ? 'Menyimpan Status...' : 'Simpan Pengaturan Maintenance'}
+                    <div className="pt-2 border-t border-[#1F3D2B]/10 flex flex-wrap items-center justify-between gap-3">
+                        <span className="font-mono text-[11.5px] text-[#355240]">
+                            {maintenance.updated_at ? `Diubah ${maintenance.updated_at}` : 'Belum pernah diubah'}
+                        </span>
+                        <button
+                            type="submit"
+                            disabled={savingMaintenance}
+                            className="credix-btn-solid h-[40px] px-5 text-[13px]"
+                        >
+                            {savingMaintenance ? 'Menyimpan...' : 'Simpan Status'}
                         </button>
                     </div>
                 </form>
 
-                <div className="credix-card rounded-[24px] p-6 flex flex-col justify-between gap-5">
+                {/* Integrations & Sandbox Reset */}
+                <div className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between gap-5">
                     <div className="flex flex-col gap-4">
-                        <div>
-                            <h2 className="font-display text-[20px] font-semibold text-[#1F3D2B]">
-                                Diagnostik Mesin AI &amp; Integrasi
-                            </h2>
-                            <p className="mt-1 font-body text-[13.5px] text-[#1F3D2B]/75">
-                                Status pembacaan environment server untuk agen AI dan kanal notifikasi.
-                            </p>
+                        <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                            <div className="flex items-center gap-2.5">
+                                <span
+                                    className="material-symbols-outlined text-[20px] text-[#4A551F]"
+                                    aria-hidden="true"
+                                >
+                                    dns
+                                </span>
+                                <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
+                                    Status Integrasi
+                                </h2>
+                            </div>
+                            <StatusBadge tone="accent">{diagnostics.aiModelName}</StatusBadge>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="optical-well rounded-xl p-3.5 flex flex-col gap-1">
-                                <span className="font-label text-[12px] text-[#1F3D2B]/70">Mesin AI Aktif</span>
-                                <span className="font-mono text-[13px] font-semibold text-[#1F3D2B]">
-                                    {diagnostics.aiEngineMode === 'gemini_live'
-                                        ? 'Gemini Live Calling'
-                                        : 'Fallback Deterministik'}
-                                </span>
-                                <span className="font-mono text-[11.5px] text-[#1F3D2B]/65">
-                                    Model: {diagnostics.aiModelName}
-                                </span>
-                            </div>
-
-                            <div className="optical-well rounded-xl p-3.5 flex flex-col gap-1">
-                                <span className="font-label text-[12px] text-[#1F3D2B]/70">Kanal Peringatan</span>
-                                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            <div className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-3.5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
                                     <span
-                                        className={
-                                            diagnostics.hasTelegram
-                                                ? 'tag-healthy rounded-full px-2.5 py-0.5 font-mono text-[11px]'
-                                                : 'tag-warning rounded-full px-2.5 py-0.5 font-mono text-[11px]'
-                                        }
+                                        className="material-symbols-outlined text-[18px] text-[#4A551F]"
+                                        aria-hidden="true"
                                     >
-                                        Telegram: {diagnostics.hasTelegram ? 'Siap' : 'Simulasi'}
+                                        smart_toy
                                     </span>
-                                    <span
-                                        className={
-                                            diagnostics.hasResend
-                                                ? 'tag-healthy rounded-full px-2.5 py-0.5 font-mono text-[11px]'
-                                                : 'tag-warning rounded-full px-2.5 py-0.5 font-mono text-[11px]'
-                                        }
-                                    >
-                                        Email: {diagnostics.hasResend ? 'Siap' : 'Simulasi'}
-                                    </span>
-                                    <span
-                                        className={
-                                            diagnostics.hasWebhook
-                                                ? 'tag-healthy rounded-full px-2.5 py-0.5 font-mono text-[11px]'
-                                                : 'tag-warning rounded-full px-2.5 py-0.5 font-mono text-[11px]'
-                                        }
-                                    >
-                                        Webhook: {diagnostics.hasWebhook ? 'Siap' : 'Simulasi'}
+                                    <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">
+                                        Mesin AI
                                     </span>
                                 </div>
+                                <StatusBadge tone={diagnostics.aiEngineMode === 'gemini_live' ? 'ok' : 'warn'}>
+                                    {diagnostics.aiEngineMode === 'gemini_live' ? 'Gemini Live' : 'Lokal'}
+                                </StatusBadge>
+                            </div>
+
+                            <div className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-3.5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <span
+                                        className="material-symbols-outlined text-[18px] text-[#4A551F]"
+                                        aria-hidden="true"
+                                    >
+                                        mail
+                                    </span>
+                                    <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">Email</span>
+                                </div>
+                                <StatusBadge tone={diagnostics.hasResend ? 'ok' : 'warn'}>
+                                    {diagnostics.hasResend ? 'Resend Aktif' : 'Simulasi'}
+                                </StatusBadge>
+                            </div>
+
+                            <div className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-3.5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <span
+                                        className="material-symbols-outlined text-[18px] text-[#4A551F]"
+                                        aria-hidden="true"
+                                    >
+                                        send
+                                    </span>
+                                    <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">
+                                        Telegram
+                                    </span>
+                                </div>
+                                <StatusBadge tone={diagnostics.hasTelegram ? 'ok' : 'warn'}>
+                                    {diagnostics.hasTelegram ? 'Aktif' : 'Simulasi'}
+                                </StatusBadge>
+                            </div>
+
+                            <div className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-3.5 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <span
+                                        className="material-symbols-outlined text-[18px] text-[#4A551F]"
+                                        aria-hidden="true"
+                                    >
+                                        webhook
+                                    </span>
+                                    <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">Webhook</span>
+                                </div>
+                                <StatusBadge tone={diagnostics.hasWebhook ? 'ok' : 'warn'}>
+                                    {diagnostics.hasWebhook ? 'Aktif' : 'Simulasi'}
+                                </StatusBadge>
                             </div>
                         </div>
                     </div>
 
                     <div className="pt-4 border-t border-[#1F3D2B]/10 flex flex-wrap items-center justify-between gap-3">
-                        <div className="max-w-[340px]">
-                            <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
-                                Semai Ulang Judge Sandbox (450 Order)
-                            </p>
-                            <p className="font-body text-[12.5px] text-[#1F3D2B]/70">
-                                Pulihkan dataset demo Toko Fesyen Nusantara untuk verifikasi atau QA.
-                            </p>
+                        <div className="flex items-center gap-2.5">
+                            <span className="material-symbols-outlined text-[20px] text-[#4A551F]" aria-hidden="true">
+                                science
+                            </span>
+                            <div>
+                                <p className="font-title text-[14px] font-semibold text-[#1F3D2B]">
+                                    Dataset Judge Sandbox
+                                </p>
+                                <p className="font-body text-[12px] text-[#355240]">450 pesanan demo siap uji QA</p>
+                            </div>
                         </div>
                         <button
                             type="button"
                             disabled={seedingSandbox}
                             onClick={handleSeedSandbox}
-                            className="credix-btn-purple"
+                            className="credix-btn-purple h-[40px] px-4 text-[12.5px]"
                         >
-                            {seedingSandbox ? 'Menyemai...' : 'Semai Ulang Sandbox'}
+                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                refresh
+                            </span>
+                            <span>{seedingSandbox ? 'Menyemai...' : 'Semai Ulang'}</span>
                         </button>
                     </div>
                 </div>
             </section>
+
+            {/* Server & Security Diagnostics Modal */}
+            <Modal
+                open={diagModalOpen}
+                onClose={() => setDiagModalOpen(false)}
+                icon="terminal"
+                title="Diagnostik Sesi & Guard Server"
+                subtitle={securitySummary.email}
+                size="md"
+            >
+                <div className="flex flex-col gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
+                            <p className="font-label text-[11px] uppercase text-[#4A551F]">Login Terakhir</p>
+                            <p className="font-mono text-[13px] font-semibold text-[#1F3D2B] mt-0.5">
+                                {securitySummary.lastLoginAt ?? 'Sesi aktif'}
+                            </p>
+                        </div>
+                        <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
+                            <p className="font-label text-[11px] uppercase text-[#4A551F]">Alamat IP</p>
+                            <p className="font-mono text-[13px] font-semibold text-[#1F3D2B] mt-0.5">
+                                {securitySummary.lastLoginIp ?? 'Lokal / Test'}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-4 flex flex-col gap-2">
+                        <p className="font-label text-[12px] font-semibold text-[#1F3D2B]">Middleware Keamanan Aktif</p>
+                        <ul className="flex flex-col gap-1.5">
+                            {securitySummary.middlewareGuards.map((guard) => (
+                                <li
+                                    key={guard}
+                                    className="font-mono text-[12px] text-[#355240] flex items-center gap-2"
+                                >
+                                    <span
+                                        className="material-symbols-outlined text-[15px] text-[#15473E]"
+                                        aria-hidden="true"
+                                    >
+                                        check_circle
+                                    </span>
+                                    <span>{guard}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                </div>
+            </Modal>
         </AppShell>
     );
 }
