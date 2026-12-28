@@ -1,5 +1,3 @@
-import '@fontsource/atkinson-hyperlegible/400.css';
-import '@fontsource/atkinson-hyperlegible/700.css';
 import '../css/app.css';
 import './i18n';
 import { createInertiaApp, router } from '@inertiajs/react';
@@ -8,10 +6,10 @@ import { createRoot } from 'react-dom/client';
 import { AccessibilityWidget } from './components/AccessibilityWidget';
 import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { LiveErrorOverlay } from './components/LiveErrorOverlay';
-import { SplashScreen, shouldShowSplash } from './components/SplashScreen';
+import { SplashScreen, isCrawlerOrAutomatedBrowser, shouldShowSplash } from './components/SplashScreen';
 import { installGlobalFormExaggeration } from './lib/formExaggerate';
 
-const PUBLIC_NAV_ORDER = ['/', '/features', '/about', '/blog', '/contact', '/login', '/register'] as const;
+const PUBLIC_NAV_ORDER = ['/', '/features', '/pricing', '/about', '/blog', '/contact', '/login', '/register'] as const;
 
 function normalizePath(raw: string | URL): string {
     try {
@@ -26,7 +24,8 @@ function normalizePath(raw: string | URL): string {
 }
 
 function getNavIndex(pathname: string): number {
-    return PUBLIC_NAV_ORDER.indexOf(pathname as (typeof PUBLIC_NAV_ORDER)[number]);
+    const normalized = pathname.startsWith('/blog/') ? '/blog' : pathname;
+    return PUBLIC_NAV_ORDER.indexOf(normalized as (typeof PUBLIC_NAV_ORDER)[number]);
 }
 
 function prefersReducedMotion(): boolean {
@@ -163,17 +162,14 @@ void createInertiaApp({
     progress: {
         color: '#ACBD5E',
     },
-    setup({ el, App, props }) {
-        if (!el) return;
-        createRoot(el).render(
-            <AppErrorBoundary>
-                <App {...props} />
-            </AppErrorBoundary>,
-        );
-    },
+    withApp: (app) => <AppErrorBoundary>{app}</AppErrorBoundary>,
 });
 
 if (typeof document !== 'undefined') {
+    if (!isCrawlerOrAutomatedBrowser() && !prefersReducedMotion()) {
+        document.documentElement.dataset.nwMotion = 'ready';
+    }
+
     installGlobalFormExaggeration();
 
     const existingErrorRoot = document.getElementById('nw-error-root');

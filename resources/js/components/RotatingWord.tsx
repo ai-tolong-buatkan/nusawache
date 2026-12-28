@@ -41,7 +41,7 @@ export function RotatingWord({
     });
     const [pausedByUser, setPausedByUser] = useState(false);
     const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
-    const measureRef = useRef<HTMLSpanElement | null>(null);
+    const currentRef = useRef<HTMLSpanElement | null>(null);
     const cleanupTimerRef = useRef<number | null>(null);
 
     const currentIndex = state.current < safeWords.length ? state.current : 0;
@@ -93,13 +93,13 @@ export function RotatingWord({
 
     useLayoutEffect(() => {
         const updateWidth = () => {
-            const node = measureRef.current;
+            const node = currentRef.current;
             if (!node) {
                 return;
             }
-            const rect = node.getBoundingClientRect();
-            if (rect.width > 0) {
-                setMeasuredWidth(Math.ceil(rect.width) + 2);
+            const width = node.scrollWidth;
+            if (width > 0) {
+                setMeasuredWidth(Math.ceil(width) + 2);
             }
         };
 
@@ -189,23 +189,18 @@ export function RotatingWord({
                 if (!isControlled) setPausedByUser(false);
             }}
         >
-            <span
-                ref={measureRef}
-                aria-hidden="true"
-                className="pointer-events-none invisible absolute start-0 top-0 whitespace-nowrap"
-            >
-                {activeWord}
-            </span>
             {prevWord !== null && !reduced && (
                 <span
                     key={`out-${state.tick}`}
                     aria-hidden="true"
+                    data-nosnippet=""
                     className="nw-rotate-prev nw-rotate-out pointer-events-none whitespace-nowrap"
                 >
                     {prevWord}
                 </span>
             )}
             <span
+                ref={currentRef}
                 key={animateSwap ? `in-${state.tick}` : 'initial'}
                 className={
                     animateSwap

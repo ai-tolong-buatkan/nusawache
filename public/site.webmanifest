@@ -1,0 +1,32 @@
+{
+    "name": "Nusawache.web.id — Audit Pencairan & Pajak UMKM",
+    "short_name": "Nusawache",
+    "description": "Platform AI forensik pencairan Shopee, TikTok Shop, dan Tokopedia serta rekonsiliasi pajak PPh 22 PMK 37/2025 untuk UMKM di Nusawache.web.id.",
+    "lang": "id",
+    "dir": "ltr",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#FAF8F3",
+    "theme_color": "#1F3D2B",
+    "icons": [
+        {
+            "src": "/images/brand/nusawache-icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/images/brand/nusawache-icon-256.png",
+            "sizes": "256x256",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/images/brand/nusawache-icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}

@@ -556,6 +556,11 @@ export function AccessibilityWidget() {
             // Ignore storage restrictions
         }
 
+        if (prefs.dyslexiaFont) {
+            void import('@fontsource/atkinson-hyperlegible/400.css');
+            void import('@fontsource/atkinson-hyperlegible/700.css');
+        }
+
         setDataAttr('data-a11y-font', prefs.dyslexiaFont, 'dyslexia');
         setDataAttr('data-a11y-spacing', prefs.textSpacing, 'wide');
         setDataAttr('data-a11y-align', prefs.alignLeft, 'left');

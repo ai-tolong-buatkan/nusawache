@@ -1,4 +1,4 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,11 +12,16 @@ import { normalizeLocale } from '../i18n';
 
 interface ContactProps {
     signedIn: boolean;
+    initialFaqPage?: number;
 }
 
 const FAQS_PER_PAGE = 10;
 
-export default function Contact({ signedIn }: ContactProps) {
+function faqPageHref(pageIdx: number): string {
+    return pageIdx <= 0 ? '/contact#faq' : `/contact?page=${pageIdx + 1}#faq`;
+}
+
+export default function Contact({ signedIn, initialFaqPage = 0 }: ContactProps) {
     const { t, i18n } = useTranslation();
     const page = usePage();
     const activeLocale = normalizeLocale(i18n.resolvedLanguage ?? i18n.language);
@@ -26,9 +31,13 @@ export default function Contact({ signedIn }: ContactProps) {
 
     const [faqs, setFaqs] = useState<readonly FaqStackItem[]>(() => getCachedContactFaqs(activeLocale));
     const [entering, setEntering] = useState(false);
-    const [faqPage, setFaqPage] = useState(0);
+    const [faqPage, setFaqPage] = useState(() => Math.max(0, Math.min(2, initialFaqPage)));
     const [errorPulse, setErrorPulse] = useState(0);
     const faqSectionRef = useRef<HTMLElement | null>(null);
+
+    useEffect(() => {
+        setFaqPage(Math.max(0, Math.min(2, initialFaqPage)));
+    }, [initialFaqPage]);
 
     useEffect(() => {
         let cancelled = false;
@@ -112,15 +121,18 @@ export default function Contact({ signedIn }: ContactProps) {
 
                     {/* 2. Centered 850px Photo-Backed Dark Form Card */}
                     <div className="kc-load-4 mt-10 max-w-[850px] mx-auto rounded-[20px] overflow-hidden relative credix-shadow border border-[#1F3D2B]/20 p-[10px] sm:p-[29px]">
-                        <img
-                            src="/images/credix/hero-canopy.jpg"
-                            alt=""
-                            aria-hidden="true"
-                            width={1400}
-                            height={900}
-                            fetchPriority="high"
-                            className="absolute inset-0 w-full h-full object-cover object-center"
-                        />
+                        <picture>
+                            <source srcSet="/images/credix/hero-canopy.webp" type="image/webp" />
+                            <img
+                                src="/images/credix/hero-canopy.jpg"
+                                alt=""
+                                aria-hidden="true"
+                                width={1400}
+                                height={900}
+                                fetchPriority="high"
+                                className="absolute inset-0 w-full h-full object-cover object-center"
+                            />
+                        </picture>
                         <div
                             aria-hidden="true"
                             className="absolute inset-0 bg-gradient-to-br from-[#13261B]/88 via-[#1F3D2B]/84 to-[#13261B]/90"
@@ -314,59 +326,92 @@ export default function Contact({ signedIn }: ContactProps) {
                                     aria-label={t('contact.faqTitle')}
                                     className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 py-4 border-t border-b border-[#1F3D2B]/14"
                                 >
-                                    <button
-                                        type="button"
-                                        disabled={faqPage === 0}
-                                        onClick={() => changeFaqPage(faqPage - 1)}
-                                        className="order-2 sm:order-1 min-h-[44px] px-5 rounded-full border border-[#1F3D2B]/25 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 hover:bg-[#E8DCC4] disabled:opacity-40 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors"
-                                    >
+                                    {faqPage === 0 ? (
                                         <span
-                                            className="material-symbols-outlined text-[18px] rtl:rotate-180"
-                                            style={{ fontSize: '18px' }}
-                                            aria-hidden="true"
+                                            aria-disabled="true"
+                                            className="order-2 sm:order-1 min-h-[44px] px-5 rounded-full border border-[#1F3D2B]/25 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 opacity-40 select-none"
                                         >
-                                            arrow_back
+                                            <span
+                                                className="material-symbols-outlined text-[18px] rtl:rotate-180"
+                                                style={{ fontSize: '18px' }}
+                                                aria-hidden="true"
+                                            >
+                                                arrow_back
+                                            </span>
+                                            <span>{t('common.previous')}</span>
                                         </span>
-                                        <span>{t('common.previous')}</span>
-                                    </button>
+                                    ) : (
+                                        <Link
+                                            href={faqPageHref(faqPage - 1)}
+                                            preserveScroll
+                                            onClick={() => changeFaqPage(faqPage - 1)}
+                                            className="order-2 sm:order-1 min-h-[44px] px-5 rounded-full border border-[#1F3D2B]/25 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 hover:bg-[#E8DCC4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors"
+                                        >
+                                            <span
+                                                className="material-symbols-outlined text-[18px] rtl:rotate-180"
+                                                style={{ fontSize: '18px' }}
+                                                aria-hidden="true"
+                                            >
+                                                arrow_back
+                                            </span>
+                                            <span>{t('common.previous')}</span>
+                                        </Link>
+                                    )}
 
                                     <div className="order-1 sm:order-2 w-full sm:w-auto flex items-center justify-center gap-2">
                                         {Array.from({ length: totalFaqPages }, (_, pageIdx) => {
                                             const active = pageIdx === faqPage;
                                             return (
-                                                <button
+                                                <Link
                                                     key={pageIdx}
-                                                    type="button"
+                                                    href={faqPageHref(pageIdx)}
+                                                    preserveScroll
                                                     aria-label={t('contact.faqPageAria', { page: pageIdx + 1 })}
                                                     aria-current={active ? 'page' : undefined}
                                                     onClick={() => changeFaqPage(pageIdx)}
                                                     className={
                                                         active
-                                                            ? 'min-w-[44px] min-h-[44px] px-3 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-mono text-[14px] font-bold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
-                                                            : 'min-w-[44px] min-h-[44px] px-3 rounded-full border border-[#1F3D2B]/20 text-[#1F3D2B] font-mono text-[14px] font-semibold tabular-nums hover:bg-[#E8DCC4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors'
+                                                            ? 'min-w-[44px] min-h-[44px] px-3 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-mono text-[14px] font-bold tabular-nums inline-flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
+                                                            : 'min-w-[44px] min-h-[44px] px-3 rounded-full border border-[#1F3D2B]/20 text-[#1F3D2B] font-mono text-[14px] font-semibold tabular-nums inline-flex items-center justify-center hover:bg-[#E8DCC4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors'
                                                     }
                                                 >
                                                     {pageIdx + 1}
-                                                </button>
+                                                </Link>
                                             );
                                         })}
                                     </div>
 
-                                    <button
-                                        type="button"
-                                        disabled={faqPage === totalFaqPages - 1}
-                                        onClick={() => changeFaqPage(faqPage + 1)}
-                                        className="order-3 min-h-[44px] px-5 rounded-full border border-[#1F3D2B]/25 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 hover:bg-[#E8DCC4] disabled:opacity-40 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors"
-                                    >
-                                        <span>{t('common.next')}</span>
+                                    {faqPage === totalFaqPages - 1 ? (
                                         <span
-                                            className="material-symbols-outlined text-[18px] rtl:rotate-180"
-                                            style={{ fontSize: '18px' }}
-                                            aria-hidden="true"
+                                            aria-disabled="true"
+                                            className="order-3 min-h-[44px] px-5 rounded-full border border-[#1F3D2B]/25 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 opacity-40 select-none"
                                         >
-                                            arrow_forward
+                                            <span>{t('common.next')}</span>
+                                            <span
+                                                className="material-symbols-outlined text-[18px] rtl:rotate-180"
+                                                style={{ fontSize: '18px' }}
+                                                aria-hidden="true"
+                                            >
+                                                arrow_forward
+                                            </span>
                                         </span>
-                                    </button>
+                                    ) : (
+                                        <Link
+                                            href={faqPageHref(faqPage + 1)}
+                                            preserveScroll
+                                            onClick={() => changeFaqPage(faqPage + 1)}
+                                            className="order-3 min-h-[44px] px-5 rounded-full border border-[#1F3D2B]/25 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 hover:bg-[#E8DCC4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] transition-colors"
+                                        >
+                                            <span>{t('common.next')}</span>
+                                            <span
+                                                className="material-symbols-outlined text-[18px] rtl:rotate-180"
+                                                style={{ fontSize: '18px' }}
+                                                aria-hidden="true"
+                                            >
+                                                arrow_forward
+                                            </span>
+                                        </Link>
+                                    )}
                                 </nav>
                             }
                         />

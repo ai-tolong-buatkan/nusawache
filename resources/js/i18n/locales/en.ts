@@ -78,7 +78,7 @@ export const en: TranslationSchema = {
         line3Word4: 'Approved',
         line3Suffix: 'by You.',
         subtitle:
-            'Nusawache checks COD return shipping discrepancies, tracks PMK 37/2025 PPh 22 taxes across stores, and protects margins through 3 approval gates.',
+            'Nusawache.web.id checks COD return shipping discrepancies, tracks PMK 37/2025 PPh 22 taxes across stores, and protects margins through 3 approval gates.',
         tryWithoutSignup: 'Try 450-order Sandbox without sign-up',
         preparingOrders: 'Preparing 450 orders...',
         runningSimulation: 'Runs without API key (simulation mode)',

@@ -1,4 +1,6 @@
 use laravel::auth::Auth;
+use laravel::head::schema::Faq;
+use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::validation::{InvalidInput, ValidRequest};
@@ -13,6 +15,13 @@ use crate::services::sanitize;
 
 const CONTACT_MAX_PER_WINDOW: u32 = 5;
 const CONTACT_WINDOW_SECS: i64 = 300;
+const CONTACT_FAQ_PAGES: usize = 3;
+
+#[laravel::query]
+pub struct ContactQuery {
+    #[default = 1]
+    pub page: usize,
+}
 
 #[laravel::input]
 #[validate(anyone)]
@@ -126,24 +135,169 @@ pub async fn about(auth: Auth<User>) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn blog(auth: Auth<User>) -> laravel::Result<Page> {
-    let signed_in = auth.check().await?;
+const CONTACT_FAQS_SCHEMA: &[(&str, &str)] = &[
+    (
+        "Apakah saya bisa mencoba Nusawache.web.id tanpa mengunggah data toko sendiri?",
+        "Bisa. Di Nusawache.web.id, tekan tombol Buka Sandbox untuk langsung menjelajahi 450 contoh pesanan dari Shopee, TikTok Shop, dan Tokopedia beserta alur 3 gerbang persetujuan tanpa perlu mendaftar akun atau menyiapkan file terlebih dahulu.",
+    ),
+    (
+        "Apa bedanya akun pribadi dengan mode Sandbox?",
+        "Akun pribadi (melalui email atau akun Google) dimulai dalam kondisi kosong supaya hanya menampilkan data toko Anda sendiri. Mode Sandbox selalu terpisah dan memakai 450 pesanan contoh agar aman dipakai untuk latihan.",
+    ),
+    (
+        "Apakah saya bisa masuk menggunakan akun Google?",
+        "Bisa. Di halaman Masuk dan Daftar tersedia pilihan masuk dengan akun Google maupun pendaftaran biasa memakai email dan kata sandi.",
+    ),
+    (
+        "Data marketplace apa saja yang didukung Nusawache?",
+        "Saat ini Nusawache mendukung laporan pencairan (CSV) dari Shopee, TikTok Shop, dan Tokopedia, ditambah rekap e-Bupot PPh 22 bulanan serta daftar modal produk (HPP).",
+    ),
+    (
+        "Bagaimana jika urutan atau nama kolom file CSV toko saya berbeda?",
+        "Anda tidak perlu mengubah isi file satu per satu di Excel. Pada halaman Impor Data tersedia pencocokan kolom manual sehingga Anda tinggal memilih kolom nomor pesanan, harga, potongan, dan tanggal yang sesuai.",
+    ),
+    (
+        "Apakah tersedia contoh file CSV sebagai panduan sebelum mengunggah?",
+        "Ya. Di ruang Impor Data terdapat contoh file CSV yang bisa diunduh agar Anda bisa melihat format kolom yang direkomendasikan sebelum memasukkan laporan toko asli.",
+    ),
+    (
+        "Bagaimana jika saya tidak sengaja mengunggah file laporan yang sama dua kali?",
+        "Sistem mengenali nomor pesanan yang sudah tersimpan sehingga data yang sama tidak akan dihitung ganda ke dalam omzet maupun daftar selisih pencairan.",
+    ),
+    (
+        "Apa yang tampil di dashboard saat akun baru belum mengunggah data?",
+        "Dashboard menampilkan status kosong yang jelas dengan arahan langkah pertama untuk menuju halaman Impor Data, tanpa diisi angka penjualan atau nama toko palsu.",
+    ),
+    (
+        "Apakah saya perlu memasukkan harga modal (HPP) tiap produk?",
+        "Sangat disarankan supaya perhitungan laba bersih per produk akurat. Anda dapat mengisi atau memperbarui harga modal SKU kapan saja lewat tab daftar produk di halaman Impor Data.",
+    ),
+    (
+        "Bagaimana cara kerja ruang Brankas Bukti untuk staf gudang?",
+        "Staf gudang cukup memilih nomor pesanan lalu mengunggah foto timbangan paket atau label resi. Foto tersebut tersimpan rapi beserta penanda keaslian file otomatis sehingga siap dilampirkan saat mengajukan banding.",
+    ),
+    (
+        "Jenis potongan atau selisih pencairan apa saja yang diperiksa?",
+        "Nusawache memeriksa biaya admin yang melebihi tarif toko, potongan program promo ganda, selisih berat volumetrik kurir, ongkir retur COD yang terpotong dua kali, hingga paket hilang yang belum mendapat penggantian.",
+    ),
+    (
+        "Berapa batas nominal selisih agar sebuah pesanan ditandai untuk klaim?",
+        "Pesanan dengan selisih di atas Rp 500 otomatis masuk daftar perhatian supaya Anda bisa berfokus pada potongan yang paling berarti bagi arus kas toko.",
+    ),
+    (
+        "Bagaimana sistem membantu menentukan klaim mana yang harus didahulukan?",
+        "Daftar pesanan bermasalah diurutkan berdasarkan sisa waktu batas pengajuan klaim dan besar nominalnya, sehingga pesanan yang paling mendekati tenggat selalu berada di posisi atas.",
+    ),
+    (
+        "Bagaimana ongkir retur COD yang terpotong dua kali terdeteksi?",
+        "Sistem membandingkan riwayat status paket kembali dan nilai potongan pada laporan pencairan. Jika terdeteksi beban ongkir retur ganda, pesanan langsung diberi penanda khusus untuk ikut diperiksa di Gerbang A.",
+    ),
+    (
+        "Apa fungsi peta wilayah retur COD per provinsi?",
+        "Peta ini merangkum jumlah paket gagal kirim serta perkiraan biaya kemasan retur di setiap provinsi dari transaksi toko Anda, sehingga Anda tahu wilayah mana yang perlu pembatasan COD tanpa menutup COD di daerah sehat.",
+    ),
+    (
+        "Apa arti status Rugi, Tipis, dan Sehat pada laporan produk?",
+        "Rugi berarti margin bersih di bawah 0% setelah semua potongan dan cadangan retur. Tipis berarti margin antara 0% sampai 8% yang perlu dipantau saat ada promo. Sehat berarti margin di atas 8%.",
+    ),
+    (
+        "Bagaimana cara memakai simulator harga sebelum mengubah harga di marketplace?",
+        "Di halaman Margin & COD Lab tersedia 5 penggeser interaktif: diskon voucher toko, biaya admin, komisi kreator afiliasi, perkiraan rasio retur COD, dan subsidi ongkir toko. Angka titik impas dan laba langsung berubah setiap kali Anda menggeser nilainya.",
+    ),
+    (
+        "Apakah simulator memberi peringatan kalau diskon promo terlalu besar?",
+        "Ya. Bila kombinasi diskon, komisi afiliasi, dan potongan membuat margin bersih turun di bawah 5%, simulator langsung menampilkan peringatan agar Anda bisa menyesuaikan harga sebelum kampanye dimulai.",
+    ),
+    (
+        "Bisakah Nusawache mendeteksi kenaikan biaya layanan marketplace antar bulan?",
+        "Bisa. Jika Anda rutin mengunggah laporan bulanan, fitur pemantau tarif membandingkan rata-rata potongan layanan bulan sebelumnya dan bulan terbaru agar perubahan tarif cepat terlihat.",
+    ),
+    (
+        "Apa isi berkas PDF banding yang dihasilkan setelah Gerbang A disetujui?",
+        "Berkas PDF berisi rincian nomor pesanan berselisih, hitungan nominal yang seharusnya diterima, total nilai klaim, serta daftar referensi foto timbangan dan resi yang sudah diunggah tim gudang.",
+    ),
+    (
+        "Kalau saya punya beberapa toko dengan nama berbeda, bagaimana batas pajak Rp 500 juta dihitung?",
+        "Nusawache menggabungkan omzet seluruh toko di bawah satu pemilik (NIK atau NPWP 16 digit yang sama) sepanjang tahun pajak berjalan, bukan menghitung batas Rp 500 juta secara terpisah per akun toko.",
+    ),
+    (
+        "Apa bedanya voucher toko dan voucher subsidi platform pada hitungan pajak?",
+        "Diskon voucher yang ditanggung penjual sendiri mengurangi Dasar Pengenaan Pajak (DPP), sedangkan voucher subsidi dari marketplace tidak mengurangi DPP. Nusawache memisahkan keduanya secara otomatis saat membaca laporan.",
+    ),
+    (
+        "Kapan peringatan batas omzet PMK 37/2025 muncul?",
+        "Peringatan dini mulai muncul saat gabungan omzet lintas toko menyentuh 85% dari batas Rp 500 juta dan meningkat menjadi status mendesak saat melewati 95%, supaya pemilik punya waktu menyiapkan dokumen.",
+    ),
+    (
+        "Bagaimana sistem mengecek PPh 22 dari pesanan yang diretur?",
+        "Nusawache mencocokkan status pesanan retur terhadap rekap e-Bupot bulanan agar Anda bisa melihat potongan pajak yang belum terkoreksi sebelum menyusun laporan tahunan.",
+    ),
+    (
+        "Apa isi file CSV Coretax yang diunduh dari Nusawache?",
+        "File tersebut memuat rekap peredaran bruto lintas toko, penyesuaian voucher toko, koreksi retur, dan ringkasan PPh Pasal 22 sebesar 0,5% yang sudah dikunci pemilik toko di Gerbang C untuk memudahkan pencocokan dengan portal Coretax DJP.",
+    ),
+    (
+        "Apa fungsi 3 gerbang persetujuan (Gerbang A, B, dan C)?",
+        "Gerbang A menahan penerbitan berkas PDF banding hingga Anda memilih pesanan yang disetujui. Gerbang B menahan perubahan harga produk atau jeda COD wilayah. Gerbang C menahan penguncian kertas kerja pajak PMK 37/2025.",
+    ),
+    (
+        "Bisakah saya mengubah angka usulan atau menolak rencana sebelum menyetujuinya?",
+        "Bisa. Anda dapat memilih sebagian pesanan di Gerbang A, menyunting nominal harga di Gerbang B, atau menolak usulan disertai catatan supaya sistem menyusun ulang alternatif perhitungan.",
+    ),
+    (
+        "Bagaimana pembagian akses untuk 4 peran dalam tim toko?",
+        "Pemilik Toko memiliki akses penuh termasuk mengunci Gerbang C pajak. Admin Keuangan mengelola laporan CSV dan memproses Gerbang A maupun B (penyesuaian harga maksimal naik 10%). Admin Gudang hanya mengunggah foto paket tanpa melihat data omzet. Akuntan Eksternal membaca riwayat pemeriksaan dan mengunduh dokumen pajak yang sudah terkunci.",
+    ),
+    (
+        "Bagaimana cara menerima peringatan batas waktu klaim di luar aplikasi?",
+        "Dari halaman Audit & Arsip, Pemilik Toko atau Admin Keuangan dapat mengirim peringatan batas klaim (kurang dari 24 jam) dan status kuota pajak melalui Telegram, email, atau Webhook yang terhubung.",
+    ),
+    (
+        "Apakah Nusawache menggantikan peran konsultan pajak resmi?",
+        "Tidak. Nusawache membantu merapikan pencatatan, memeriksa potongan PPh 22, dan menyiapkan berkas CSV Coretax agar lebih cepat diperiksa. Keputusan dan pelaporan pajak resmi tetap sebaiknya ditinjau bersama akuntan atau konsultan pajak berlisensi.",
+    ),
+];
 
-    Ok(inertia::render(
-        "Blog",
-        props! {
-            signedIn => signed_in,
-        },
-    ))
-}
-
-pub async fn contact(auth: Auth<User>) -> laravel::Result<Page> {
+pub async fn contact(auth: Auth<User>, Query(query): Query<ContactQuery>) -> laravel::Result<Page> {
     let signed_in = auth.check().await?;
+    let current_page = query.page.clamp(1, CONTACT_FAQ_PAGES);
+    let start_idx = (current_page - 1) * 10;
+    let end_idx = (start_idx + 10).min(CONTACT_FAQS_SCHEMA.len());
+
+    let mut faq_schema = Faq::new();
+    for (q, a) in &CONTACT_FAQS_SCHEMA[start_idx..end_idx] {
+        faq_schema = faq_schema.question(*q, *a);
+    }
+
+    let mut page_meta = if current_page > 1 {
+        let paged_title = format!("Hubungi Kami & 30 FAQ Seller (Halaman {current_page}) · Nusawache.web.id");
+        let paged_url = format!("https://nusawache.web.id/contact?page={current_page}");
+        Head::new()
+            .exact_title(&paged_title)
+            .og_title(&paged_title)
+            .canonical_with_query(["page"])
+            .alternate("id-ID", &paged_url)
+            .alternate("x-default", &paged_url)
+            .prev_page(if current_page == 2 {
+                "/contact".to_owned()
+            } else {
+                format!("/contact?page={}", current_page - 1)
+            })
+    } else {
+        Head::new().canonical()
+    };
+
+    if current_page < CONTACT_FAQ_PAGES {
+        page_meta = page_meta.next_page(format!("/contact?page={}", current_page + 1));
+    }
+
+    head::merge(page_meta.schema(faq_schema));
 
     Ok(inertia::render(
         "Contact",
         props! {
             signedIn => signed_in,
+            initialFaqPage => current_page - 1,
         },
     ))
 }

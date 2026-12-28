@@ -1,5 +1,5 @@
 import { Link, useForm } from '@inertiajs/react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CredixFooter } from '../../components/CredixFooter';
@@ -35,19 +35,12 @@ function GoogleMark() {
 
 export default function Register({ googleAuthEnabled = false }: RegisterProps) {
     const { t } = useTranslation();
-    const initialEmail =
-        typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('email') ?? '') : '';
-    const rawPlan =
-        typeof window !== 'undefined'
-            ? (new URLSearchParams(window.location.search).get('plan') ?? '').trim().toLowerCase()
-            : '';
-    const initialPlan = rawPlan === 'free' || rawPlan === 'plus' || rawPlan === 'pro' ? rawPlan : '';
-
+    const [selectedPlan, setSelectedPlan] = useState<'free' | 'plus' | 'pro' | ''>('');
     const [errorPulse, setErrorPulse] = useState(0);
 
     const form = useForm({
         name: '',
-        email: initialEmail,
+        email: '',
         password: '',
         entity_name: '',
         tax_id: '',
@@ -56,8 +49,27 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
         tiktok: true,
         tokopedia: true,
         load_sample: false,
-        intended_plan: initialPlan,
+        intended_plan: '',
     });
+
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const params = new URLSearchParams(window.location.search);
+        const queryEmail = params.get('email')?.trim() ?? '';
+        const rawPlan = (params.get('plan') ?? '').trim().toLowerCase();
+        const queryPlan = rawPlan === 'free' || rawPlan === 'plus' || rawPlan === 'pro' ? rawPlan : '';
+
+        if (queryPlan) {
+            setSelectedPlan(queryPlan);
+        }
+        if (queryEmail || queryPlan) {
+            form.setData((prev) => ({
+                ...prev,
+                email: queryEmail && !prev.email ? queryEmail : prev.email,
+                intended_plan: queryPlan || prev.intended_plan,
+            }));
+        }
+    }, []);
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -92,7 +104,7 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
                         <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
                             {t('auth.registerSubtitle')}
                         </p>
-                        {initialPlan && (
+                        {selectedPlan && (
                             <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2 rounded-full bg-[#EDF1DC] border border-[#4A551F]/28 px-4 py-1.5 font-label text-[13px] font-semibold text-[#1F3D2B]">
                                 <span
                                     className="material-symbols-outlined text-[16px] text-[#4A551F]"
@@ -101,8 +113,8 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
                                     workspace_premium
                                 </span>
                                 <span>
-                                    Paket dipilih: {initialPlan.toUpperCase()} ·{' '}
-                                    {initialPlan === 'free'
+                                    Paket dipilih: {selectedPlan.toUpperCase()} ·{' '}
+                                    {selectedPlan === 'free'
                                         ? 'Langsung aktif setelah daftar'
                                         : 'Lanjut pembayaran Midtrans setelah daftar'}
                                 </span>
@@ -117,13 +129,17 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
                     </div>
 
                     <div className="mt-[38px] sm:mt-[46px] w-full max-w-[850px] rounded-[20px] p-[10px] sm:p-[29px] bg-[#1F3D2B] relative overflow-hidden credix-shadow">
-                        <img
-                            src="/images/credix/hero-canopy.jpg"
-                            alt=""
-                            width={1200}
-                            height={720}
-                            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-55"
-                        />
+                        <picture>
+                            <source srcSet="/images/credix/hero-canopy.webp" type="image/webp" />
+                            <img
+                                src="/images/credix/hero-canopy.jpg"
+                                alt=""
+                                aria-hidden="true"
+                                width={1200}
+                                height={720}
+                                className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-55"
+                            />
+                        </picture>
                         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#13261B]/66" />
 
                         <div className="relative z-10 p-[18px] sm:p-[30px] flex flex-col gap-[18px]">

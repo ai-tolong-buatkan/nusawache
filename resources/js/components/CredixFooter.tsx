@@ -63,29 +63,67 @@ export function CredixFooter({ withOverlapOffset = false, onEnterSandbox }: Cred
                         <Link
                             href="/features"
                             aria-label={t('footer.featuresFull')}
-                            className="text-[#1F3D2B] hover:text-[#4A551F] transition-colors"
+                            className="text-[#1F3D2B] hover:text-[#4A551F] transition-colors inline-flex items-center"
                         >
-                            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
-                                auto_awesome_mosaic
-                            </span>
+                            <svg
+                                width="20"
+                                height="20"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                aria-hidden="true"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            >
+                                <rect x="3" y="3" width="8" height="8" rx="1.5" />
+                                <rect x="13" y="3" width="8" height="5" rx="1.5" />
+                                <rect x="13" y="10" width="8" height="11" rx="1.5" />
+                                <rect x="3" y="13" width="8" height="8" rx="1.5" />
+                            </svg>
+                            <span className="sr-only">{t('footer.featuresFull')}</span>
                         </Link>
                         <Link
                             href="/blog"
                             aria-label={t('nav.blog')}
-                            className="text-[#1F3D2B] hover:text-[#4A551F] transition-colors"
+                            className="text-[#1F3D2B] hover:text-[#4A551F] transition-colors inline-flex items-center"
                         >
-                            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
-                                article
-                            </span>
+                            <svg
+                                width="20"
+                                height="20"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                aria-hidden="true"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            >
+                                <path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+                                <path d="M7 9h10M7 13h10M7 17h6" />
+                            </svg>
+                            <span className="sr-only">{t('nav.blog')}</span>
                         </Link>
                         <Link
                             href="/contact"
                             aria-label={t('common.contactUs')}
-                            className="text-[#1F3D2B] hover:text-[#4A551F] transition-colors"
+                            className="text-[#1F3D2B] hover:text-[#4A551F] transition-colors inline-flex items-center"
                         >
-                            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
-                                mail
-                            </span>
+                            <svg
+                                width="20"
+                                height="20"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                aria-hidden="true"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            >
+                                <rect x="3" y="5" width="18" height="14" rx="2" />
+                                <path d="m3 7 9 6 9-6" />
+                            </svg>
+                            <span className="sr-only">{t('common.contactUs')}</span>
                         </Link>
                         <LanguageSwitcher variant="footer" />
                     </div>
@@ -162,6 +200,11 @@ export function CredixFooter({ withOverlapOffset = false, onEnterSandbox }: Cred
                         </button>
                     </div>
                 </div>
+            </div>
+
+            <div className="credix-container mt-12 pt-6 border-t border-[#1F3D2B]/16 flex flex-col sm:flex-row sm:items-center justify-between gap-2 font-body text-[13px] text-[#1F3D2B]/78">
+                <p>© 2026 Nusawache.web.id — Platform Audit Pencairan Marketplace &amp; Pajak UMKM PMK 37/2025.</p>
+                <p className="font-mono text-[12px] text-[#4A551F]">https://nusawache.web.id</p>
             </div>
         </footer>
     );
