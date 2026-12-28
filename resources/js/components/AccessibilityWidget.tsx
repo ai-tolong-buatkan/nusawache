@@ -134,6 +134,15 @@ function applyTextScale(scalePct: number) {
             continue;
         }
 
+        // RotatingWord nodes swap keys dynamically and inherit their parent's scaled font-size cleanly.
+        if (el.closest('.nw-rotate-slot')) {
+            if (el.dataset.nwOrigFs) {
+                el.style.fontSize = '';
+                delete el.dataset.nwOrigFs;
+            }
+            continue;
+        }
+
         if (scalePct === 100) {
             if (el.dataset.nwOrigFs) {
                 el.style.fontSize = '';

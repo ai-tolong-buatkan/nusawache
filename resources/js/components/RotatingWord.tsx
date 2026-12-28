@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { usePrefersReducedMotion } from '../hooks/useScrollMotion';
 
@@ -13,16 +13,17 @@ interface RotatingWordProps {
 
 interface RotationState {
     current: number;
-    previous: number | null;
+    phase: 'idle' | 'exit' | 'enter';
     tick: number;
 }
 
-const EXIT_CLEANUP_MS = 560;
+const EXIT_DURATION_MS = 200;
+const ENTER_DURATION_MS = 360;
 
 export function RotatingWord({
     words,
     activeIndex,
-    intervalMs = 2800,
+    intervalMs = 3000,
     initialDelayMs = 2400,
     className = '',
 }: RotatingWordProps) {
@@ -36,80 +37,118 @@ export function RotatingWord({
 
     const [state, setState] = useState<RotationState>({
         current: normalizedControlled,
-        previous: null,
+        phase: 'idle',
         tick: 0,
     });
     const [pausedByUser, setPausedByUser] = useState(false);
     const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
-    const currentRef = useRef<HTMLSpanElement | null>(null);
-    const cleanupTimerRef = useRef<number | null>(null);
+    const measureRef = useRef<HTMLSpanElement | null>(null);
+    const exitTimerRef = useRef<number | null>(null);
+    const enterTimerRef = useRef<number | null>(null);
+
+    const clearSwapTimers = () => {
+        if (exitTimerRef.current !== null) {
+            window.clearTimeout(exitTimerRef.current);
+            exitTimerRef.current = null;
+        }
+        if (enterTimerRef.current !== null) {
+            window.clearTimeout(enterTimerRef.current);
+            enterTimerRef.current = null;
+        }
+    };
 
     const currentIndex = state.current < safeWords.length ? state.current : 0;
     const activeWord = safeWords[currentIndex];
-    const prevWord = state.previous !== null && state.previous < safeWords.length ? safeWords[state.previous] : null;
 
-    useEffect(() => {
-        setState({ current: normalizedControlled, previous: null, tick: 0 });
-        setMeasuredWidth(null);
-    }, [wordsKey]);
-
-    // Drive swap animation directly when the parent pushes a synchronized index.
-    useEffect(() => {
-        if (!isControlled) {
-            return;
-        }
+    const triggerSwapTo = (targetIdx: number) => {
+        clearSwapTimers();
         if (reduced) {
             setState((prev) =>
-                prev.current === 0 && prev.previous === null ? prev : { current: 0, previous: null, tick: prev.tick },
+                prev.current === targetIdx && prev.phase === 'idle'
+                    ? prev
+                    : { current: targetIdx, phase: 'idle', tick: prev.tick },
             );
             return;
         }
         setState((prev) => {
             const curr = prev.current < safeWords.length ? prev.current : 0;
-            if (curr === normalizedControlled) {
+            if (curr === targetIdx && prev.phase !== 'exit') {
                 return prev;
             }
-            return {
-                current: normalizedControlled,
-                previous: curr,
-                tick: prev.tick + 1,
-            };
+            return { ...prev, phase: 'exit' };
         });
-        if (cleanupTimerRef.current !== null) {
-            window.clearTimeout(cleanupTimerRef.current);
-        }
-        cleanupTimerRef.current = window.setTimeout(() => {
-            setState((prev) => (prev.previous === null ? prev : { ...prev, previous: null }));
-            cleanupTimerRef.current = null;
-        }, EXIT_CLEANUP_MS);
-
-        return () => {
-            if (cleanupTimerRef.current !== null) {
-                window.clearTimeout(cleanupTimerRef.current);
-                cleanupTimerRef.current = null;
-            }
-        };
-    }, [isControlled, normalizedControlled, reduced, safeWords.length]);
+        exitTimerRef.current = window.setTimeout(() => {
+            exitTimerRef.current = null;
+            setState((prev) => ({
+                current: targetIdx,
+                phase: 'enter',
+                tick: prev.tick + 1,
+            }));
+            enterTimerRef.current = window.setTimeout(() => {
+                enterTimerRef.current = null;
+                setState((prev) => (prev.phase === 'enter' ? { ...prev, phase: 'idle' } : prev));
+            }, ENTER_DURATION_MS);
+        }, EXIT_DURATION_MS);
+    };
 
     useEffect(() => {
-        let active = true;
+        clearSwapTimers();
+        setState({ current: normalizedControlled, phase: 'idle', tick: 0 });
+        setMeasuredWidth(null);
+    }, [wordsKey]);
+
+    // Sequenced exit -> swap -> enter ("mode='wait'" feel) when the parent advances activeIndex.
+    useEffect(() => {
+        if (!isControlled) {
+            return;
+        }
+        if (reduced) {
+            clearSwapTimers();
+            setState((prev) =>
+                prev.current === 0 && prev.phase === 'idle' ? prev : { current: 0, phase: 'idle', tick: prev.tick },
+            );
+            return;
+        }
+        if (currentIndex === normalizedControlled) {
+            return;
+        }
+        triggerSwapTo(normalizedControlled);
+        return clearSwapTimers;
+    }, [isControlled, normalizedControlled, reduced, safeWords.length]);
+
+    // Measure natural unzoomed CSS pixels (offsetWidth/scrollWidth) so html { zoom } never double-shrinks the slot.
+    useLayoutEffect(() => {
+        const node = measureRef.current;
+        if (!node) {
+            return;
+        }
+
         const updateWidth = () => {
-            const node = currentRef.current;
-            if (!node) {
+            const current = measureRef.current;
+            if (!current) {
                 return;
             }
-            const width = node.scrollWidth;
-            if (width > 0) {
-                setMeasuredWidth(Math.ceil(width) + 2);
+            const rawWidth = Math.max(current.offsetWidth, current.scrollWidth);
+            if (rawWidth > 0) {
+                const fontSize = Number.parseFloat(window.getComputedStyle(current).fontSize) || 16;
+                const buffer = Math.max(4, Math.ceil(fontSize * 0.04));
+                setMeasuredWidth(Math.ceil(rawWidth) + buffer);
             }
         };
 
+        let active = true;
         const rafId = window.requestAnimationFrame(() => {
             if (active) {
                 updateWidth();
             }
         });
         window.addEventListener('resize', updateWidth, { passive: true });
+
+        let observer: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== 'undefined') {
+            observer = new ResizeObserver(updateWidth);
+            observer.observe(node);
+        }
         if (typeof document !== 'undefined' && 'fonts' in document) {
             void document.fonts.ready.then(() => {
                 if (active) {
@@ -121,6 +160,7 @@ export function RotatingWord({
             active = false;
             window.cancelAnimationFrame(rafId);
             window.removeEventListener('resize', updateWidth);
+            observer?.disconnect();
         };
     }, [activeWord, wordsKey]);
 
@@ -129,17 +169,16 @@ export function RotatingWord({
     useEffect(() => {
         if (isControlled || reduced || pausedByUser || safeWords.length <= 1 || typeof window === 'undefined') {
             if (!isControlled && reduced) {
+                clearSwapTimers();
                 setState((prev) =>
-                    prev.current === 0 && prev.previous === null
-                        ? prev
-                        : { current: 0, previous: null, tick: prev.tick },
+                    prev.current === 0 && prev.phase === 'idle' ? prev : { current: 0, phase: 'idle', tick: prev.tick },
                 );
             }
             return;
         }
 
         let timerId: number | null = null;
-        let cleanupId: number | null = null;
+        let nextIdx = currentIndex;
 
         const scheduleNext = (delay: number) => {
             timerId = window.setTimeout(() => {
@@ -147,17 +186,8 @@ export function RotatingWord({
                     scheduleNext(intervalMs);
                     return;
                 }
-                setState((prev) => {
-                    const curr = prev.current < safeWords.length ? prev.current : 0;
-                    return {
-                        current: (curr + 1) % safeWords.length,
-                        previous: curr,
-                        tick: prev.tick + 1,
-                    };
-                });
-                cleanupId = window.setTimeout(() => {
-                    setState((prev) => (prev.previous === null ? prev : { ...prev, previous: null }));
-                }, EXIT_CLEANUP_MS);
+                nextIdx = (nextIdx + 1) % safeWords.length;
+                triggerSwapTo(nextIdx);
                 scheduleNext(intervalMs);
             }, delay);
         };
@@ -168,19 +198,23 @@ export function RotatingWord({
             if (timerId !== null) {
                 window.clearTimeout(timerId);
             }
-            if (cleanupId !== null) {
-                window.clearTimeout(cleanupId);
-            }
+            clearSwapTimers();
         };
     }, [isControlled, reduced, pausedByUser, safeWords.length, intervalMs, initialDelayMs, wordsKey, hasStarted]);
 
-    const animateSwap = !reduced && hasStarted;
+    const wordClassName = reduced
+        ? 'nw-rotate-current inline-block overflow-visible pr-[0.12em] pb-[0.06em]'
+        : state.phase === 'exit'
+          ? 'nw-rotate-current nw-rotate-out inline-block overflow-visible pr-[0.12em] pb-[0.06em]'
+          : state.phase === 'enter'
+            ? 'nw-rotate-current nw-rotate-in inline-block overflow-visible pr-[0.12em] pb-[0.06em]'
+            : 'nw-rotate-current inline-block overflow-visible pr-[0.12em] pb-[0.06em]';
 
     return (
         <span
             className={`nw-rotate-slot ${className}`}
             aria-live="off"
-            style={measuredWidth !== null ? { width: `${measuredWidth}px` } : undefined}
+            style={measuredWidth !== null ? { width: `${measuredWidth}px`, maxWidth: '100%' } : undefined}
             onMouseEnter={() => {
                 if (!isControlled) setPausedByUser(true);
             }}
@@ -194,25 +228,14 @@ export function RotatingWord({
                 if (!isControlled) setPausedByUser(false);
             }}
         >
-            {prevWord !== null && !reduced && (
-                <span
-                    key={`out-${state.tick}`}
-                    aria-hidden="true"
-                    data-nosnippet=""
-                    className="nw-rotate-prev nw-rotate-out pointer-events-none whitespace-nowrap"
-                >
-                    {prevWord}
-                </span>
-            )}
             <span
-                ref={currentRef}
-                key={animateSwap ? `in-${state.tick}` : 'initial'}
-                className={
-                    animateSwap
-                        ? 'nw-rotate-current nw-rotate-in whitespace-nowrap'
-                        : 'nw-rotate-current whitespace-nowrap'
-                }
+                ref={measureRef}
+                aria-hidden="true"
+                className="pointer-events-none invisible absolute start-0 top-0 inline-block whitespace-nowrap pr-[0.12em] pb-[0.06em]"
             >
+                {activeWord}
+            </span>
+            <span key={hasStarted ? `w-${state.tick}` : 'initial'} className={wordClassName}>
                 {activeWord}
             </span>
         </span>

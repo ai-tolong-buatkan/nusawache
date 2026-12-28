@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AuditCapabilitiesSection } from '../components/AuditCapabilitiesSection';
 import { CredixCtaBanner } from '../components/CredixCtaBanner';
 import { CredixFooter } from '../components/CredixFooter';
 import { CredixNavbar } from '../components/CredixNavbar';
@@ -84,32 +85,7 @@ const MARQUEE_ITEMS = [
     { icon: 'memory', name: 'Laravel Rust' },
 ] as const;
 
-const WORKFLOW_TABS: Record<WorkflowTabKey, { label: string; desc: string; tools: string[]; icon: string }> = {
-    ingest: {
-        label: 'Impor',
-        desc: 'File CSV dari Shopee, TikTok Shop, dan Tokopedia dibaca otomatis bersama foto timbangan ber-hash SHA-256 dari arsip gudang.',
-        tools: ['Baca file CSV', 'Kunci bukti SHA-256'],
-        icon: 'upload_file',
-    },
-    agent: {
-        label: 'Analisis',
-        desc: 'Satu perintah bahasa sehari-hari dipecah menjadi pengecekan payout, pajak PMK 37/2025, dan margin produk dengan hitungan Rust.',
-        tools: ['Cek selisih ongkir', 'Hitung pajak PMK 37/2025'],
-        icon: 'hub',
-    },
-    hitl: {
-        label: 'Persetujuan',
-        desc: 'Sistem berhenti di 3 gerbang sebelum mengubah data penting. Anda bisa melepas pesanan, mengedit harga, atau meminta hitungan ulang.',
-        tools: ['Token persetujuan', 'Batasan peran tim'],
-        icon: 'verified_user',
-    },
-    execute: {
-        label: 'Selesai',
-        desc: 'Begitu Anda menyetujui, sistem membuat PDF banding, mengekspor CSV Coretax, mengirim notifikasi, dan menyimpan catatan audit SHA-256.',
-        tools: ['Cetak PDF banding', 'Ekspor CSV Coretax'],
-        icon: 'task_alt',
-    },
-};
+const WORKFLOW_KEYS: readonly WorkflowTabKey[] = ['ingest', 'agent', 'hitl', 'execute'];
 
 export default function Landing({
     signedIn,
@@ -151,7 +127,7 @@ export default function Landing({
         const scheduleCycle = (delayMs: number) => {
             cycleTimer = window.setTimeout(() => {
                 if (document.hidden) {
-                    scheduleCycle(3800);
+                    scheduleCycle(3000);
                     return;
                 }
                 nextIndex = (nextIndex + 1) % 4;
@@ -159,8 +135,8 @@ export default function Landing({
                 setHeroWordTopIdx(target);
                 followTimer = window.setTimeout(() => {
                     setHeroWordBottomIdx(target);
-                }, 1000);
-                scheduleCycle(3800);
+                }, 700);
+                scheduleCycle(3000);
             }, delayMs);
         };
 
@@ -172,7 +148,7 @@ export default function Landing({
             }, 350);
         }
 
-        scheduleCycle(heroWordTopIdx === 0 && heroWordBottomIdx === 0 ? 2400 : 3800);
+        scheduleCycle(heroWordTopIdx === 0 && heroWordBottomIdx === 0 ? 2400 : 3000);
 
         return () => {
             if (cycleTimer !== null) {
@@ -183,15 +159,6 @@ export default function Landing({
             }
         };
     }, [reducedMotion, heroWordsPaused]);
-
-    const coreCapabilities = [
-        { code: 'F1', icon: 'upload_file', title: t('landing.f1Title'), desc: t('landing.f1Desc') },
-        { code: 'F2', icon: 'receipt_long', title: t('landing.f2Title'), desc: t('landing.f2Desc') },
-        { code: 'F3', icon: 'account_balance', title: t('landing.f3Title'), desc: t('landing.f3Desc') },
-        { code: 'F4', icon: 'trending_down', title: t('landing.f4Title'), desc: t('landing.f4Desc') },
-        { code: 'F5', icon: 'terminal', title: t('landing.f5Title'), desc: t('landing.f5Desc') },
-        { code: 'F8', icon: 'history_edu', title: t('landing.f8Title'), desc: t('landing.f8Desc') },
-    ] as const;
 
     const carouselSlides: Array<{
         code: string;
@@ -284,7 +251,7 @@ export default function Landing({
         { code: string; label: string; impact: string; authority: string; summary: string; output: string }
     > = {
         GATE_A: {
-            code: 'Gate A',
+            code: t('landing.gateACode'),
             label: t('landing.gateALabel'),
             impact: t('landing.gateAImpact'),
             authority: t('landing.gateAAuth'),
@@ -292,7 +259,7 @@ export default function Landing({
             output: t('landing.gateAOutput'),
         },
         GATE_B: {
-            code: 'Gate B',
+            code: t('landing.gateBCode'),
             label: t('landing.gateBLabel'),
             impact: t('landing.gateBImpact'),
             authority: t('landing.gateBAuth'),
@@ -300,7 +267,7 @@ export default function Landing({
             output: t('landing.gateBOutput'),
         },
         GATE_C: {
-            code: 'Gate C',
+            code: t('landing.gateCCode'),
             label: t('landing.gateCLabel'),
             impact: t('landing.gateCImpact'),
             authority: t('landing.gateCAuth'),
@@ -309,29 +276,36 @@ export default function Landing({
         },
     };
 
-    const workflowTabs: Record<WorkflowTabKey, { label: string; desc: string; tools: string[]; icon: string }> = {
+    const workflowTabs: Record<
+        WorkflowTabKey,
+        { label: string; title: string; desc: string; tools: string[]; icon: string }
+    > = {
         ingest: {
             label: t('landing.wfIngest'),
+            title: t('landing.wfIngestTitle'),
             desc: t('landing.wfIngestDesc'),
-            tools: WORKFLOW_TABS.ingest.tools,
+            tools: [t('landing.wfIngestStep1'), t('landing.wfIngestStep2'), t('landing.wfIngestStep3')],
             icon: 'upload_file',
         },
         agent: {
             label: t('landing.wfAgent'),
+            title: t('landing.wfAgentTitle'),
             desc: t('landing.wfAgentDesc'),
-            tools: WORKFLOW_TABS.agent.tools,
+            tools: [t('landing.wfAgentStep1'), t('landing.wfAgentStep2'), t('landing.wfAgentStep3')],
             icon: 'hub',
         },
         hitl: {
             label: t('landing.wfHitl'),
+            title: t('landing.wfHitlTitle'),
             desc: t('landing.wfHitlDesc'),
-            tools: WORKFLOW_TABS.hitl.tools,
+            tools: [t('landing.wfHitlStep1'), t('landing.wfHitlStep2'), t('landing.wfHitlStep3')],
             icon: 'verified_user',
         },
         execute: {
             label: t('landing.wfExecute'),
+            title: t('landing.wfExecuteTitle'),
             desc: t('landing.wfExecuteDesc'),
-            tools: WORKFLOW_TABS.execute.tools,
+            tools: [t('landing.wfExecuteStep1'), t('landing.wfExecuteStep2'), t('landing.wfExecuteStep3')],
             icon: 'task_alt',
         },
     };
@@ -377,6 +351,47 @@ export default function Landing({
     const [heroEmail, setHeroEmail] = useState('');
     const heroPreviewLoading = false;
     const [activeSlide, setActiveSlide] = useState(0);
+    const [maxCarouselOffset, setMaxCarouselOffset] = useState(0);
+    const carouselViewportRef = useRef<HTMLDivElement | null>(null);
+    const carouselTrackRef = useRef<HTMLDivElement | null>(null);
+    const isRtl =
+        (i18n.language || '').toLowerCase().startsWith('ar') ||
+        (typeof document !== 'undefined' && document.documentElement.dir === 'rtl');
+
+    useLayoutEffect(() => {
+        const viewportEl = carouselViewportRef.current;
+        const trackEl = carouselTrackRef.current;
+        if (!viewportEl || !trackEl || typeof window === 'undefined') {
+            return;
+        }
+
+        const updateBounds = () => {
+            const nextMax = Math.max(0, Math.round(trackEl.scrollWidth - viewportEl.clientWidth));
+            setMaxCarouselOffset((prev) => (prev === nextMax ? prev : nextMax));
+        };
+
+        updateBounds();
+        window.addEventListener('resize', updateBounds, { passive: true });
+
+        let observer: ResizeObserver | null = null;
+        if (typeof ResizeObserver !== 'undefined') {
+            observer = new ResizeObserver(updateBounds);
+            observer.observe(viewportEl);
+            observer.observe(trackEl);
+        }
+
+        return () => {
+            window.removeEventListener('resize', updateBounds);
+            observer?.disconnect();
+        };
+    }, [carouselSlides.length, i18n.language]);
+
+    const maxSlideIndex = Math.max(1, carouselSlides.length - 1);
+    const carouselOffset = Math.min(
+        maxCarouselOffset,
+        Math.round((activeSlide / maxSlideIndex) * maxCarouselOffset),
+    );
+    const carouselTranslateX = isRtl ? carouselOffset : -carouselOffset;
     const GATE_KEYS: readonly GateTabKey[] = ['GATE_A', 'GATE_B', 'GATE_C'];
     const [activeGateTab, setActiveGateTab] = useState<GateTabKey>('GATE_A');
     const [pillRect, setPillRect] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
@@ -592,7 +607,6 @@ export default function Landing({
     }, [activeGateTab, reducedMotion]);
 
     const activeGateIndex = GATE_KEYS.indexOf(activeGateTab);
-    const WORKFLOW_KEYS: readonly WorkflowTabKey[] = ['ingest', 'agent', 'hitl', 'execute'];
     const [activeWorkflow, setActiveWorkflow] = useState<WorkflowTabKey>('ingest');
     const activeWorkflowIndex = WORKFLOW_KEYS.indexOf(activeWorkflow);
     const { ref: workflowStageRef, visible: workflowVisible } = useInViewReveal<HTMLDivElement>({
@@ -747,7 +761,7 @@ export default function Landing({
 
                     <div className="credix-container relative z-10 flex flex-col items-center text-center">
                         <h1
-                            className="mt-5 font-display text-[38px] sm:text-[54px] lg:text-[69px] font-bold tracking-[-0.03em] leading-[1.1] text-[#FAF8F3] max-w-[820px]"
+                            className="mt-5 font-display text-[38px] sm:text-[54px] lg:text-[69px] font-bold tracking-[-0.03em] leading-[1.16] text-[#FAF8F3] max-w-[920px]"
                             onMouseEnter={() => setHeroWordsPaused(true)}
                             onMouseLeave={() => setHeroWordsPaused(false)}
                         >
@@ -939,45 +953,8 @@ export default function Landing({
                     </div>
                 </section>
 
-                {/* 3. Features 3x2 Cardless Icon Grid (Exact Credix Spacing & Tag Pill) */}
-                <section id="fitur" className="py-[68px] scroll-mt-20">
-                    <div className="credix-container flex flex-col gap-[40px]">
-                        <div className="flex flex-col items-center text-center gap-[9px]">
-                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                {t('landing.featuresEyebrow')}
-                            </span>
-                            <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[760px]">
-                                {t('landing.featuresTitle')}
-                            </h2>
-                            <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
-                                {t('landing.featuresDesc')}
-                            </p>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-[40px]">
-                            {coreCapabilities.map((item, idx) => (
-                                <Reveal
-                                    key={item.code}
-                                    variant="up"
-                                    delayMs={(idx % 3) * 60}
-                                    className="flex flex-col items-center text-center gap-[12px]"
-                                >
-                                    <div className="w-[52px] h-[52px] rounded-full bg-[#E8DCC4] flex items-center justify-center text-[#1F3D2B]">
-                                        <span className="material-symbols-outlined text-[26px]" aria-hidden="true">
-                                            {item.icon}
-                                        </span>
-                                    </div>
-                                    <h3 className="font-display text-[24px] sm:text-[26px] font-medium leading-[1.2] text-[#1F3D2B]">
-                                        {item.title}
-                                    </h3>
-                                    <p className="font-body text-[16px] leading-[1.5] tracking-[0.015em] text-[#1F3D2B]/80 max-w-[34ch]">
-                                        {item.desc}
-                                    </p>
-                                </Reveal>
-                            ))}
-                        </div>
-                    </div>
-                </section>
+                {/* 3. Features 3x2 Interactive Financial SaaS Cards */}
+                <AuditCapabilitiesSection />
 
                 {/* 4. Why Us — 4 Alternating Editorial Photo + Text Rows */}
                 <section id="keunggulan" className="py-[68px] scroll-mt-20">
@@ -1187,13 +1164,16 @@ export default function Landing({
                             </p>
                         </div>
 
-                        <div className="mt-[48px] overflow-visible py-[44px]">
+                        <div ref={carouselViewportRef} className="mt-[48px] overflow-visible py-[44px]">
                             <div
-                                className="flex transition-transform duration-[850ms] ease-[cubic-bezier(0.19,1,0.22,1)]"
-                                style={{ transform: `translate3d(-${activeSlide * 330}px, 0, 0)` }}
+                                ref={carouselTrackRef}
+                                className="flex w-max gap-[30px] will-change-transform transition-transform duration-[720ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                style={{ transform: `translate3d(${carouselTranslateX}px, 0, 0)` }}
                             >
                                 {carouselSlides.map((slide, index) => {
                                     const isActive = index === activeSlide;
+                                    const isFirst = index === 0;
+                                    const isLast = index === carouselSlides.length - 1;
                                     const isSand = slide.archetype === 'sand';
 
                                     const bgClass = isSand
@@ -1203,12 +1183,17 @@ export default function Landing({
                                     const subClass = isSand ? 'text-[#1F3D2B]/90' : 'text-[#FAF8F3]/95';
 
                                     const accentClass = isSand ? 'text-[#3F4A17]' : 'text-[#C2D275]';
+                                    const originClass = isFirst
+                                        ? 'origin-left rtl:origin-right'
+                                        : isLast
+                                          ? 'origin-right rtl:origin-left'
+                                          : 'origin-center';
 
                                     return (
                                         <article
                                             key={slide.code}
                                             onClick={() => setActiveSlide(index)}
-                                            className={`relative w-[300px] mr-[30px] shrink-0 min-h-[440px] sm:min-h-[470px] rounded-[32px] p-[32px] flex flex-col justify-between overflow-hidden transition-transform duration-[700ms] ease-[cubic-bezier(0.19,1,0.22,1)] cursor-pointer ${bgClass} ${
+                                            className={`relative w-[300px] shrink-0 min-h-[440px] sm:min-h-[470px] rounded-[32px] p-[32px] flex flex-col justify-between overflow-hidden [backface-visibility:hidden] transition-transform duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${originClass} ${bgClass} ${
                                                 isActive
                                                     ? 'lg:scale-[1.12] lg:-translate-y-4 z-10 credix-shadow'
                                                     : 'opacity-92'
@@ -1529,11 +1514,13 @@ export default function Landing({
                                     }
                                 }}
                             >
-                                {/* Sliding underline bar on desktop 4-column tab row */}
+                                {/* Sliding underline bar on desktop 4-column tab row (RTL-aware) */}
                                 <span
                                     aria-hidden="true"
-                                    style={{ transform: `translate3d(${activeWorkflowIndex * 100}%, 0, 0)` }}
-                                    className="pointer-events-none hidden sm:block absolute left-0 bottom-0 h-[3px] w-1/4 bg-[#1F3D2B] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                    style={{
+                                        transform: `translate3d(${(isRtl ? -activeWorkflowIndex : activeWorkflowIndex) * 100}%, 0, 0)`,
+                                    }}
+                                    className="pointer-events-none hidden sm:block absolute start-0 bottom-0 h-[3px] w-1/4 bg-[#1F3D2B] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
                                 />
 
                                 {WORKFLOW_KEYS.map((key, idx) => {
@@ -1569,13 +1556,13 @@ export default function Landing({
                                 role="tabpanel"
                                 aria-labelledby={`kc-wf-tab-${activeWorkflow}`}
                                 data-active={workflowVisible ? 'true' : 'false'}
-                                className="kc-wf-stage w-full max-w-[1066px] flex flex-col items-center gap-[14px]"
+                                className="kc-wf-stage w-full max-w-[1066px] flex flex-col items-center gap-[16px]"
                             >
-                                <div className="relative w-full h-[260px] sm:h-[336px] rounded-[12px] bg-[#E8DCC4] flex items-center justify-center overflow-hidden">
+                                <div className="relative w-full min-h-[300px] sm:min-h-[336px] rounded-[16px] bg-[#E8DCC4] border border-[#1F3D2B]/12 px-6 py-9 sm:px-10 sm:py-10 flex flex-col items-center justify-center text-center overflow-hidden">
                                     <svg
                                         aria-hidden="true"
                                         viewBox="0 0 1066 336"
-                                        className="pointer-events-none absolute inset-0 w-full h-full opacity-40"
+                                        className="pointer-events-none absolute inset-0 w-full h-full opacity-35"
                                         preserveAspectRatio="xMidYMid slice"
                                     >
                                         <circle
@@ -1619,35 +1606,44 @@ export default function Landing({
                                             style={{ animationDelay: '330ms' }}
                                         />
                                     </svg>
-                                    {/* Dead-center icon circle pinned directly on SVG ring bullseye (50%, 50%) */}
-                                    <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10">
-                                        <div className="kc-wf-icon w-[74px] h-[74px] rounded-full bg-[#1F3D2B] text-[#ACBD5E] flex items-center justify-center shadow-[0_8px_24px_rgba(31,61,43,0.18)]">
+
+                                    <div className="relative z-10 w-full max-w-[680px] flex flex-col items-center gap-4">
+                                        <div className="kc-wf-icon w-[72px] h-[72px] rounded-full bg-[#1F3D2B] text-[#ACBD5E] flex items-center justify-center shadow-[0_10px_26px_rgba(31,61,43,0.2)] ring-[6px] ring-[#FAF8F3]/60">
                                             <span className="material-symbols-outlined text-[34px]" aria-hidden="true">
                                                 {workflowData.icon}
                                             </span>
                                         </div>
-                                    </div>
 
-                                    {/* Plain unboxed step labels beneath the centered ring bullseye (keeps stagger animation) */}
-                                    <div className="absolute inset-x-4 top-[calc(50%+54px)] z-10 flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-                                        {workflowData.tools.map((tool, idx) => (
-                                            <span
-                                                key={tool}
-                                                style={{ animationDelay: `${180 + idx * 90}ms` }}
-                                                className="kc-wf-chip inline-flex items-center gap-3 font-body text-[13.5px] font-medium text-[#1F3D2B]"
-                                            >
-                                                {idx > 0 && (
-                                                    <span aria-hidden="true" className="text-[#1F3D2B]/40">
-                                                        ·
-                                                    </span>
-                                                )}
-                                                <span>{tool}</span>
+                                        <div className="kc-wf-chip flex flex-col items-center gap-1.5" style={{ animationDelay: '110ms' }}>
+                                            <span className="font-mono text-[11.5px] font-bold tracking-[0.08em] uppercase text-[#4A551F]">
+                                                {String(activeWorkflowIndex + 1).padStart(2, '0')} / 04 · {workflowData.label}
                                             </span>
-                                        ))}
+                                            <h3 className="font-display text-[22px] sm:text-[26px] font-semibold leading-[1.25] tracking-[-0.015em] text-[#1F3D2B]">
+                                                {workflowData.title}
+                                            </h3>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center justify-center gap-2.5 mt-1">
+                                            {workflowData.tools.map((tool, idx) => (
+                                                <span
+                                                    key={`${activeWorkflow}-${idx}`}
+                                                    style={{ animationDelay: `${180 + idx * 85}ms` }}
+                                                    className="kc-wf-chip inline-flex items-center gap-2 rounded-full bg-[#FAF8F3]/95 border border-[#1F3D2B]/15 px-3.5 py-1.5 shadow-[0_2px_8px_rgba(31,61,43,0.06)] font-label text-[12.5px] font-semibold text-[#1F3D2B]"
+                                                >
+                                                    <span
+                                                        aria-hidden="true"
+                                                        className="w-[18px] h-[18px] rounded-full bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center font-mono text-[10px] font-bold shrink-0"
+                                                    >
+                                                        {idx + 1}
+                                                    </span>
+                                                    <span>{tool}</span>
+                                                </span>
+                                            ))}
+                                        </div>
                                     </div>
                                 </div>
 
-                                <p className="kc-wf-desc font-body text-[16px] leading-[1.55] tracking-[0.02em] text-center text-[#1F3D2B]/80 max-w-[540px]">
+                                <p className="kc-wf-desc font-body text-[16px] leading-[1.6] tracking-[0.01em] text-center text-[#1F3D2B]/85 max-w-[600px]">
                                     {workflowData.desc}
                                 </p>
                             </div>
