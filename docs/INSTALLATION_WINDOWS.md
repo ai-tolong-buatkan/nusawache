@@ -64,7 +64,7 @@ Jalur ini paling cepat karena MySQL 8.x dan HeidiSQL sudah terpasang dalam satu 
    SESSION_ENCRYPT=true
    ```
    Jika akun `root` memakai password, tulis `mysql://root:PASSWORD_ANDA@127.0.0.1:3306/ai_tolong_buatkan`. Lakukan URL-encoding bila password memuat karakter khusus (`@`, `#`, `/`, `%`, `:`).
-6. Buat `APP_KEY`, jalankan 22 migrasi, dan isi data awal beserta 450 pesanan Sandbox:
+6. Buat `APP_KEY`, jalankan 31 migrasi, dan isi data awal beserta 450 pesanan Sandbox:
    ```powershell
    cargo run -- key:generate
    cargo run -- migrate --seed

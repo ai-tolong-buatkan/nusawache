@@ -27,7 +27,7 @@
     <img src="https://img.shields.io/badge/Cloudflare-DNS%20%26%20TLS-C2410C?style=flat-square&amp;labelColor=1F3D2B&amp;logo=cloudflare&amp;logoColor=white" alt="Cloudflare DNS dan TLS" />
     <img src="https://img.shields.io/badge/Google%20OAuth-2.0-1E40AF?style=flat-square&amp;labelColor=1F3D2B&amp;logo=google&amp;logoColor=white" alt="Google OAuth 2.0" />
     <img src="https://img.shields.io/badge/Telegram-Alert%20Bot-0284C7?style=flat-square&amp;labelColor=1F3D2B&amp;logo=telegram&amp;logoColor=white" alt="Telegram Alert Bot" />
-    <img src="https://img.shields.io/badge/Tests-32%20cargo%20test-4A551F?style=flat-square&amp;labelColor=1F3D2B&amp;logo=rust&amp;logoColor=white" alt="32 pengujian cargo test" />
+    <img src="https://img.shields.io/badge/Tests-56%20cargo%20test-4A551F?style=flat-square&amp;labelColor=1F3D2B&amp;logo=rust&amp;logoColor=white" alt="56 pengujian cargo test" />
   </p>
 
   <p>
@@ -58,15 +58,15 @@ Proyek ini dikembangkan oleh Tim Universitas Siliwangi untuk Tech League 2026 (G
 
 | Aspek | Spesifikasi di kode sumber |
 | --- | --- |
-| Backend Rust | `laravel-rust 0.5`, Rust Edition `2024`, `rust-version = "1.99"`, allocator global `mimalloc`, `15` modul handler, `10` modul service, `2` modul action, `1` modul AI agent |
-| Model & Database | MySQL `8.x` (Redis `7.x` opsional), `22` file migrasi forward-only, `17` file model yang mengekspor `18` struct model + `UserFactory` |
-| Frontend Web | React `19.3`, `@inertiajs/react 3.11`, TypeScript `5.9.3` (`strict: true`), Tailwind CSS `4.3.3`, `vite-plus 1.8.0`, `18` halaman Inertia, `17` komponen UI |
-| Mesin AI & Fallback | Pool multi-key Google Gemini (`gemini-3.5-flash-lite` default, fallback `gemini-3.1-flash-lite` & `gemini-3-flash-preview`) + mode `deterministic_fallback` penuh saat tanpa API key |
+| Backend Rust | `laravel-rust 0.5`, Rust Edition `2024`, `rust-version = "1.99"`, allocator global `mimalloc`, `21` modul handler, `4` middleware, `13` modul service, `3` modul action, `1` modul AI agent |
+| Model & Database | MySQL `8.x` (Redis `7.x` opsional), `31` file migrasi forward-only, `3` file seeder, `19` file model yang mengekspor `23` struct model + `UserFactory` |
+| Frontend Web | React `19.3`, `@inertiajs/react 3.11`, TypeScript `5.9.3` (`strict: true`), Tailwind CSS `4.3.3`, `vite-plus 1.8.0`, `27` halaman Inertia, `28` komponen UI, `5` library client |
+| Mesin AI & Fallback | Pool multi-key Google Gemini (`gemini-3.5-flash-lite` default, fallback `gemini-3.1-flash-lite` & `gemini-3-flash-preview`) + mode `deterministic_fallback` penuh saat tanpa API key; cek harga pasar opsional SerpApi (cache `24` jam) |
 | OCR & Suara | OCR 3 tahap (`svg_direct_ocr` -> Gemini Vision -> `tesseract.js` `ind+eng` di browser); TTS 4 suara (`Kore`, `Aoede`, `Charon`, `Puck`) via 4 model Gemini TTS dengan cache WAV lokal + fallback Web Speech API |
 | Bahasa & Aksesibilitas | `8` bahasa (`id`, `en`, `zh`, `hi`, `es`, `fr`, `ar` RTL penuh, `pt`), `30` FAQ spesifik produk (`10`/halaman), `14` preferensi aksesibilitas (termasuk font Atkinson Hyperlegible) |
-| Keamanan | Enkripsi sesi MySQL (`SESSION_ENCRYPT=true`), `bcrypt` (`12` rounds), token verifikasi email & reset kata sandi 32-byte ber-hash SHA-256 sekali pakai (Resend), 2FA TOTP RFC 6238 + QR lokal (`qrcode`) + `8` recovery code SHA-256, rate limit berlapis, alert email login baru, CSP & HSTS otomatis di HTTPS |
-| Aset & Mode Offline | `14` OG image (`1200x630` PNG), `13` foto dokumentasi operasional JPG, `3` bukti packing SVG sintetis, master logo `1518x1518` di `docs/brand/`, fallback HTML `4xx`/`5xx`, `offline.html` + Service Worker `nw-offline-fallback-v5` |
-| Pengujian Otomatis | `32` tes otomatis (`3` unit test TOTP + `1` API test + `4` route/page test + `24` E2E test di `tests/nusawache_e2e.rs`), `npm audit` = `0` kerentanan |
+| Keamanan & Platform | Enkripsi sesi MySQL (`SESSION_ENCRYPT=true`), `bcrypt` (`12` rounds), RBAC bergaya Spatie (`roles`/`permissions`/`min_tier` Free/Plus/Pro), konsol Super Admin `/admin` + maintenance `503`, billing Midtrans Snap, token verifikasi email & reset sandi SHA-256 sekali pakai (Resend), 2FA TOTP RFC 6238 + QR lokal + `8` recovery code, rate limit berlapis, alert login baru, CSP & HSTS otomatis |
+| Aset & Mode Offline | `14` OG image (`1200x630` PNG), `13` foto dokumentasi operasional (JPG + WebP), `3` bukti packing SVG sintetis, `apple-touch-icon.png`, `site.webmanifest`, fallback HTML `4xx`/`5xx`, `offline.html` + Service Worker `nw-offline-fallback-v5` |
+| Pengujian Otomatis | `56` tes otomatis (`10` unit test di `src/services/` + `1` `api.rs` + `5` `billing.rs` + `28` `nusawache_e2e.rs` + `7` `super_admin.rs` + `5` `welcome.rs`) |
 
 ---
 
@@ -203,10 +203,12 @@ flowchart TD
     SESS_DB --> LOGIN_MAIL[/"Kirim alert email login baru (Resend)"/]
 
     SBX_DB --> DASH
-    LOGIN_MAIL --> GUARD{"Cek Authenticate, akun aktif & izin RBAC / min_tier paket"}
+    LOGIN_MAIL --> RBAC_DB[("SELECT roles, permissions, role_has_permissions & model_has_roles")]
+    RBAC_DB --> GUARD{"Cek Authenticate, akun aktif & izin RBAC / min_tier paket"}
     GUARD -->|"Tidak aktif / belum login"| LOG_IN
     GUARD -->|"Izin atau tier kurang"| E403B[/"HTTP 403 / arahkan ke /pricing"/]
     GUARD -->|"Lolos"| DASH["/dashboard: KPI kas tertahan, radar Rp 500 jt & tugas prioritas"]
+    DASH --> SBX_OPS["Sandbox opsional: POST /sandbox/reset atau PATCH /sandbox/role"]
 
     DASH --> CONN_A(("A"))
     DASH --> CONN_B(("B"))
@@ -217,12 +219,12 @@ flowchart TD
     MKT --> MKT_CACHE[("SELECT / SET cache 24 jam")]
     ANA --> ANA_DB[("INSERT / UPDATE operating_expenses, promo_proposals & cod_risk_reviews")]
 
-    CONN_C --> SEC["/security: Setup 2FA TOTP & kelola keamanan akun"]
+    CONN_C --> SEC["/security: Setup 2FA TOTP, cancel, disable & regenerate recovery code"]
     SEC --> SEC_PREP{{"Generate secret Base32 & QR lokal (qrcode)"}}
     SEC_PREP --> SEC_DB[("UPDATE users (secret terenkripsi) & 8 recovery code SHA-256")]
     CONN_C --> BILL[/"/billing: Checkout paket Free / Plus / Pro (Midtrans Snap)"/]
     BILL --> BILL_DB[("INSERT saas_subscriptions (status: pending)")]
-    BILL_DB --> WH[/"Webhook POST /api/midtrans/notification"/]
+    BILL_DB --> WH[/"Webhook POST /api/midtrans/notification & PATCH /billing/subscriptions/{order}"/]
     WH --> WH_VER[["midtrans.rs: verifikasi signature SHA-512"]]
     WH_VER --> WH_DB[("UPDATE saas_subscriptions & users.plan_tier")]
     WH_DB --> END_BILL(["Selesai: Tier paket aktif diperbarui"])
@@ -308,8 +310,11 @@ flowchart TD
     GA_DB --> NOTIF[/"Dispatch notifikasi: Resend, Telegram Bot & Webhook JSON"/]
     GB_DB --> NOTIF
     GC_DB --> NOTIF
+    TYPE -->|"Persetujuan operasional (retur, biaya, promo, aturan)"| OPS_DB[("UPDATE cod_return_inspections, operating_expenses, promo_proposals & store_rules")]
+    OPS_DB --> NOTIF
     NOTIF --> AUD_DB[("INSERT audit_logs (append-only hash SHA-256)")]
-    AUD_DB --> DONE(["Selesai: Arsip tersedia di /audit & siap diunduh"])
+    AUD_DB --> TEAM_OPS[("Opsional /audit/team: INSERT / UPDATE / DELETE anggota tim workspace")]
+    TEAM_OPS --> DONE(["Selesai: Arsip & klaim tersedia di /audit"])
 ```
 
 Alur data dan aturan kendali yang diterapkan langsung pada kode:
@@ -353,17 +358,19 @@ Alur data dan aturan kendali yang diterapkan langsung pada kode:
 
 ---
 
-## Peta 18 halaman web dan endpoint utama
+## Peta 27 halaman web dan endpoint utama
 
 | Kategori | Route | Komponen React (`resources/js/pages/`) | Akses & keterangan |
 | --- | --- | --- | --- |
 | Publik | `GET /` | `Landing.tsx` | Beranda, masalah seller, dan `HeroSandboxPreview` |
 | Publik | `GET /features` | `Features.tsx` | Rincian teknis modul audit, pajak, OCR, dan konektor |
+| Publik | `GET /pricing` | `Pricing.tsx` | Paket SaaS `Free`, `Plus`, dan `Pro` via Midtrans Snap |
 | Publik | `GET /about` | `About.tsx` | Alasan desain HITL dan profil tim pengembang |
-| Publik | `GET /blog` | `Blog.tsx` | Panduan rekonsiliasi pencairan, COD, dan PMK 37/2025 |
+| Publik | `GET /blog`, `GET /blog/{slug}` | `Blog.tsx`, `Blog/Show.tsx` | Daftar & artikel panduan pencairan, COD, PMK 37/2025 |
 | Publik | `GET /contact` (`POST /contact`) | `Contact.tsx` | Form kontak tervalidasi dan `30` FAQ berhalaman |
 | Autentikasi | `GET/POST /login` | `Auth/Login.tsx` | Login email/sandi, Google OAuth, dan pintu Judge Sandbox |
 | Autentikasi | `GET/POST /register` | `Auth/Register.tsx` | Registrasi akun & profil pajak UMKM + toko pertama |
+| Autentikasi | `GET/POST /admin/login` | `Auth/AdminLogin.tsx` | Portal login pemilik platform (`super_admin`) |
 | Autentikasi | `GET/POST /forgot-password` | `Auth/ForgotPassword.tsx` | Permintaan tautan reset sandi netral (anti-enumerasi) |
 | Autentikasi | `GET /reset-password/{token}` (`POST /reset-password`) | `Auth/ResetPassword.tsx` | Penetapan kata sandi baru dengan token sekali pakai |
 | Autentikasi | `GET/POST /two-factor-challenge` | `Auth/TwoFactorChallenge.tsx` | Verifikasi 6 digit TOTP atau recovery code saat login |
@@ -371,12 +378,18 @@ Alur data dan aturan kendali yang diterapkan langsung pada kode:
 | Workspace | `GET /ingest` (+ `11` sub-route aksi) | `Ingest/Index.tsx` | Impor CSV/e-Bupot/SKU, bukti SHA-256, OCR, retur, ongkir |
 | Workspace | `GET /agent` (`POST /agent/runs`, `GET .../stream`) | `Agent/Index.tsx` | Eksekusi audit otomatis & tampilan log SSE langsung |
 | Workspace | `GET /approvals` (+ `6` sub-route keputusan) | `Approvals/Index.tsx` | Kotak masuk Gate A/B/C, Adaptive Re-Plan, & `StoreRule` |
-| Workspace | `GET /analytics` (+ `4` sub-route operasional) | `Analytics/Index.tsx` | Unit economics SKU, heatmap COD, biaya, promo, screening COD |
+| Workspace | `GET /analytics` (+ `5` sub-route operasional) | `Analytics/Index.tsx` | Unit economics SKU, heatmap COD, biaya, promo, screening COD, cek harga pasar SerpApi |
 | Workspace | `GET /audit` (+ `6` sub-route arsip/tim) | `Audit/Index.tsx` | Unduh PDF/CSV, status tiket klaim, alert, audit log, tim |
 | Workspace | `GET /security` (+ `6` sub-route 2FA/email) | `Security/Index.tsx` | Verifikasi email, setup QR 2FA TOTP, recovery code |
-| Error | Fallback `4xx`/`5xx`/runtime | `Error.tsx` (`ErrorView.tsx`) | Diagnostik langsung beserta `4xx.html`, `5xx.html`, `offline.html` |
+| Workspace | `GET /billing` (+ checkout & update status) | `Billing/Index.tsx` | Langganan Free/Plus/Pro & riwayat pembayaran Midtrans |
+| Super Admin | `GET /admin` (+ maintenance & seed sandbox) | `SuperAdmin/Index.tsx` | Ringkasan platform & toggle maintenance `503` |
+| Super Admin | `GET /admin/users` (+ CRUD/role/plan/status/unlock) | `SuperAdmin/Users.tsx` | Kelola akun pengguna, tier paket, reset sandi, unlock |
+| Super Admin | `GET /admin/rbac` (+ permission/tier/seed) | `SuperAdmin/Rbac.tsx` | Matriks permission Spatie-style & batas `min_tier` |
+| Super Admin | `GET /admin/audits` | `SuperAdmin/Audits.tsx` | Log keamanan & audit tingkat platform |
+| Error / Sistem | Mode maintenance `503` | `Maintenance.tsx` | Halaman pemeliharaan terjadwal dari Super Admin |
+| Error / Sistem | Fallback `4xx`/`5xx`/runtime | `Error.tsx` (`ErrorView.tsx`) | Diagnostik langsung beserta `4xx.html`, `5xx.html`, `offline.html` |
 
-Endpoint non-halaman tambahan mencakup `POST /sandbox/enter`, `POST /sandbox/reset`, `PATCH /sandbox/role`, `GET /email/verify/{token}`, `GET /auth/{provider}/redirect`, `GET /auth/{provider}/callback`, `POST /logout`, `GET /up`, `GET /api/system-status`, `GET /api/version`, `POST /api/tts`, serta 3 route kontrak sandbox di `/api/sandbox/*`. Katalog lengkap seluruh route ada di [docs/FEATURES_AND_ARCHITECTURE.md](docs/FEATURES_AND_ARCHITECTURE.md).
+Endpoint non-halaman tambahan mencakup `GET /sitemap.xml`, `POST /sandbox/enter`, `POST /sandbox/reset`, `PATCH /sandbox/role`, `GET /email/verify/{token}`, `GET /auth/{provider}/redirect`, `GET /auth/{provider}/callback`, `POST /logout`, `GET /up`, `GET /api/system-status`, `GET /api/version`, `POST /api/tts`, `POST /api/midtrans/notification`, serta 3 route kontrak sandbox di `/api/sandbox/*`. Katalog lengkap seluruh route ada di [docs/FEATURES_AND_ARCHITECTURE.md](docs/FEATURES_AND_ARCHITECTURE.md).
 
 ---
 
@@ -404,13 +417,13 @@ Penjelasan mendalam baris demi baris untuk seluruh file konfigurasi serta setiap
 
 ```text
 ai_tolong_buatkan/
-├── .agents/skills/           # 9 panduan skill internal framework laravel-rust
+├── .agents/skills/           # Lokal saja (di-ignore Git): 9 skill framework laravel-rust
 ├── .cargo/config.toml        # Konfigurasi lokal Cargo opsional
 ├── .github/dependabot.yml    # Pembaruan mingguan GitHub Actions
 ├── database/
-│   ├── migrations/           # 22 file migrasi MySQL forward-only
+│   ├── migrations/           # 31 file migrasi MySQL forward-only
 │   ├── schema/               # Direktori snapshot skema (.gitkeep)
-│   └── seeders/mod.rs        # Seeder akun demo & 450 pesanan Sandbox
+│   └── seeders/              # mod.rs, rbac.rs, super_admin.rs (seeder RBAC, admin & 450 pesanan Sandbox)
 ├── docs/
 │   ├── AI_AND_LIBRARIES.md
 │   ├── CODEBASE_AND_BUILD_FILES.md
@@ -424,10 +437,12 @@ ai_tolong_buatkan/
 │   ├── INSTALLATION_LINUX.md
 │   ├── INSTALLATION_MACOS.md
 │   ├── INSTALLATION_WINDOWS.md
-│   └── brand/nusawache-logo.png
+│   ├── KawalCair-Spesifikasi-Formal-Lengkap.pdf
+│   ├── brand/nusawache-logo.png
+│   └── prototypes/index.html # Arsip prototipe HTML statis (tidak dipakai runtime)
 ├── public/
-│   ├── images/               # brand/ (4 PNG), credix/ (13 JPG), evidence/ (3 SVG), og/ (14 PNG)
-│   ├── favicon.ico & favicon.png
+│   ├── images/               # brand/ (4 PNG), credix/ (13 JPG + 13 WebP), evidence/ (3 SVG), og/ (14 PNG)
+│   ├── apple-touch-icon.png, favicon.ico, favicon.png, site.webmanifest
 │   ├── offline.html          # Halaman pemulihan offline 8 bahasa
 │   ├── robots.txt
 │   └── sw.js                 # Service Worker nw-offline-fallback-v5
@@ -435,30 +450,30 @@ ai_tolong_buatkan/
 │   ├── css/app.css           # Token desain Tailwind CSS v4, animasi, & mode aksesibilitas
 │   ├── js/
 │   │   ├── app.tsx           # Entrypoint Inertia + Error/A11y/Splash roots + registrasi SW
-│   │   ├── components/       # 17 komponen React reusable
+│   │   ├── components/       # 28 komponen React reusable
 │   │   ├── data/             # Data sintetis pratinjau halaman publik
 │   │   ├── hooks/            # Hook scroll & motion (useScrollMotion.ts)
 │   │   ├── i18n/             # 8 locale kamus UI, 8 file 30 FAQ, & kamus 18 kondisi error
 │   │   ├── layouts/          # AppShell.tsx ruang kerja terautentikasi
-│   │   ├── lib/              # formExaggerate, ocrClient, speechReader, systemHealth
-│   │   └── pages/            # 18 komponen halaman Inertia React
+│   │   ├── lib/              # formExaggerate, midtransSnap, ocrClient, speechReader, systemHealth
+│   │   └── pages/            # 27 komponen halaman Inertia React (termasuk SuperAdmin, Billing, Pricing, Maintenance)
 │   └── views/                # app.html serta errors/4xx.html dan errors/5xx.html
 ├── src/
 │   ├── main.rs & lib.rs      # Entrypoint binary (mimalloc) dan ekspor crate library `app`
 │   ├── app.rs & testing.rs   # Perakitan ApplicationBuilder produksi dan harness tes terisolasi
-│   ├── actions/              # agent_orchestrator.rs dan sandbox.rs
+│   ├── actions/              # agent_orchestrator.rs, billing.rs, dan sandbox.rs
 │   ├── ai/agents/            # nusawache_agent.rs (6 core AI tools + structured schema)
 │   ├── config/               # cors.rs, database.rs, services.rs
 │   ├── console/              # inspire.rs
 │   ├── events/ & listeners/  # Kerangka event-listener aplikasi
 │   ├── http/
-│   │   ├── handlers/         # 15 modul request handler
-│   │   └── middleware/       # handle_inertia_requests.rs dan security_headers.rs
-│   ├── models/               # 17 file model (18 struct) + UserFactory
+│   │   ├── handlers/         # 21 modul request handler
+│   │   └── middleware/       # account_security, handle_inertia_requests, maintenance, security_headers
+│   ├── models/               # 19 file model (23 struct) + UserFactory
 │   ├── routes/               # web.rs, api.rs, channels.rs
-│   └── services/             # 10 modul service (audit, connectors, crypto, csv_parser, email, forensics, ocr, pdf_generator, totp, webhook)
+│   └── services/             # 13 modul service (audit, connectors, crypto, csv_parser, email, forensics, market_price, midtrans, ocr, pdf_generator, sanitize, totp, webhook)
 ├── storage/app/nusawache/    # Penyimpanan runtime: evidence/, packs/, samples/, tts/
-└── tests/                    # api.rs (1), welcome.rs (4), nusawache_e2e.rs (24)
+└── tests/                    # api.rs (1), billing.rs (5), nusawache_e2e.rs (28), super_admin.rs (7), welcome.rs (5)
 ```
 
 ---
@@ -471,7 +486,7 @@ Pilih panduan lengkap sesuai platform Anda di [Windows (Laragon / Winget)](docs/
 # 1. Salin template environment dan buat database MySQL kosong bernama ai_tolong_buatkan
 cp .env.example .env
 
-# 2. Buat APP_KEY, jalankan 22 migrasi, dan isi akun demo beserta 450 pesanan Sandbox
+# 2. Buat APP_KEY, jalankan 31 migrasi, dan isi akun demo beserta 450 pesanan Sandbox
 cargo run -- key:generate
 cargo run -- migrate --seed
 
@@ -497,10 +512,10 @@ Buka `http://127.0.0.1:8000`, lalu masuk melalui tombol Judge Sandbox di `/login
 | [docs/INSTALLATION_LINUX.md](docs/INSTALLATION_LINUX.md) | Panduan khusus Linux & deploy server (Ubuntu/Debian/Fedora, user MySQL terpisah, unit `systemd`, reverse proxy Caddy & Nginx `proxy_buffering off`, `ufw`, dan skrip backup harian) |
 | [docs/INSTALLATION_DOCKER.md](docs/INSTALLATION_DOCKER.md) | Panduan khusus Docker (`compose.db.yaml`, `.dockerignore`, penjelasan per stage `Dockerfile` multi-stage, `compose.full.yaml`, operasi migrasi/backup container, dan troubleshooting Docker) |
 | [docs/CODEBASE_AND_BUILD_FILES.md](docs/CODEBASE_AND_BUILD_FILES.md) | Dokumentasi terperinci setiap file pembuatan/konfigurasi root (`Cargo.toml`, `build.rs`, `vite.config.ts`, `tsconfig.json`, `.npmrc`, dll.) serta referensi file demi file seluruh `src/`, `database/`, `resources/`, `public/`, dan `tests/` |
-| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Diagram ERD Mermaid, katalog kronologis 22 file migrasi, dan spesifikasi lengkap seluruh tabel, tipe kolom SQL, default, indeks, unique key, serta foreign key |
-| [docs/FEATURES_AND_ARCHITECTURE.md](docs/FEATURES_AND_ARCHITECTURE.md) | Arsitektur Neuro-Symbolic, 6 core AI tools, diagram sequence Adaptive Re-Plan, matriks RBAC 4 peran, cetak biru dataset Sandbox 450 pesanan, panduan 18 halaman, OCR, konektor, i18n/TTS, error/offline, dan katalog seluruh endpoint |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Diagram ERD Mermaid, katalog kronologis 31 file migrasi, dan spesifikasi lengkap seluruh tabel (termasuk RBAC Spatie & `saas_subscriptions`), tipe kolom SQL, default, indeks, unique key, serta foreign key |
+| [docs/FEATURES_AND_ARCHITECTURE.md](docs/FEATURES_AND_ARCHITECTURE.md) | Arsitektur Neuro-Symbolic, 6 core AI tools, diagram sequence Adaptive Re-Plan, matriks RBAC, cetak biru dataset Sandbox 450 pesanan, panduan 27 halaman, OCR, konektor, SerpApi, Midtrans, Super Admin, i18n/TTS, error/offline, dan katalog seluruh endpoint |
 | [docs/FORMULAS_AND_DATA_FORMATS.md](docs/FORMULAS_AND_DATA_FORMATS.md) | Rumus deterministik expected payout, PPh 22 PMK 37/2025, margin & rekomendasi harga SKU, heatmap COD, tariff drift, promo bundling, contoh hitung angka dari sample CSV, alias kolom CSV, format Coretax 13 kolom, spesifikasi PDF `%PDF-1.4`, dan kontrak HMAC-SHA256 |
-| [docs/CONFIGURATION_AND_SECURITY.md](docs/CONFIGURATION_AND_SECURITY.md) | Referensi lengkap variabel `.env`, panduan verifikasi domain Resend + Cloudflare DNS, Google OAuth, Telegram/webhook, lapisan keamanan (sesi terenkripsi, token SHA-256, 2FA TOTP RFC 6238, tabel angka rate limit, CSP, HSTS), checklist produksi, dan daftar 32 tes otomatis |
+| [docs/CONFIGURATION_AND_SECURITY.md](docs/CONFIGURATION_AND_SECURITY.md) | Referensi lengkap variabel `.env` (termasuk `SERPAPI_API_KEY`, `MIDTRANS_*`, `SUPER_ADMIN_*`), panduan verifikasi domain Resend + Cloudflare DNS, Google OAuth, Telegram/webhook, lapisan keamanan, checklist produksi, dan daftar 56 tes otomatis |
 | [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) | Panduan langkah demi langkah membuat migrasi baru, model, handler tervalidasi + RBAC + audit log, route + Open Graph, halaman React Inertia, terjemahan 8 bahasa, tool AI agent, dan tes E2E `#[laravel::test]` |
 | [docs/AI_AND_LIBRARIES.md](docs/AI_AND_LIBRARIES.md) | Deklarasi transparansi penggunaan model AI (Gemini, Gemini TTS, Antigravity), seluruh crate Rust & paket npm, aset visual, serta pernyataan data sintetis Sandbox |
 
@@ -516,7 +531,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-`cargo test` mengeksekusi `32` pengujian otomatis (`3` unit test RFC 6238 TOTP & recovery code di `src/services/totp.rs`, `1` API test di `tests/api.rs`, `4` route/page test di `tests/welcome.rs`, dan `24` E2E test di `tests/nusawache_e2e.rs`).
+`cargo test` mengeksekusi `56` pengujian otomatis (`10` unit test di `src/services/{email,market_price,midtrans,sanitize,totp}.rs`, `1` API test di `tests/api.rs`, `5` billing test di `tests/billing.rs`, `28` E2E test di `tests/nusawache_e2e.rs`, `7` Super Admin test di `tests/super_admin.rs`, dan `5` route/page test di `tests/welcome.rs`).
 
 ---
 

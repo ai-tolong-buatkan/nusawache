@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/Service%20Worker-Offline%20v5-4A551F?style=flat-square&amp;labelColor=1F3D2B&amp;logo=pwa&amp;logoColor=white" alt="Service Worker Offline" />
 </p>
 
-Dokumen ini menguraikan cara kerja internal Nusawache berdasarkan kode sumber aktual: arsitektur Neuro-Symbolic dengan 3 gerbang Human-in-the-Loop, matriks izin 4 peran, cetak biru dataset Judge Sandbox, panduan 18 halaman web, subsistem OCR, failover ongkir, multibahasa, TTS, penanganan error langsung, katalog route, model, dan migrasi.
+Dokumen ini menguraikan cara kerja internal Nusawache berdasarkan kode sumber aktual: arsitektur Neuro-Symbolic dengan 3 gerbang Human-in-the-Loop, matriks izin RBAC bergaya Spatie, cetak biru dataset Judge Sandbox, panduan 27 halaman web, subsistem OCR, failover ongkir, harga pasar SerpApi, billing Midtrans Snap, konsol Super Admin, multibahasa, TTS, penanganan error langsung, katalog route, model, dan migrasi.
 
 ---
 
@@ -109,18 +109,20 @@ Tombol Judge Sandbox mengisi dataset sintetis berikut untuk pengguna (atau saat 
 
 ---
 
-## 4. Panduan 18 halaman antarmuka
+## 4. Panduan 27 halaman antarmuka
 
-- Halaman publik (`Landing`, `Features`, `About`, `Blog`, `Contact`) menyajikan penjelasan masalah seller, demo pratinjau sandbox, profil tim, artikel operasional, form kontak (`POST /contact`), dan `30` FAQ berhalaman (`10` item per halaman) dalam 8 bahasa. Setiap halaman publik utama memiliki Open Graph image tersendiri di `public/images/og/`.
-- Halaman autentikasi (`Auth/Login`, `Auth/Register`, `Auth/ForgotPassword`, `Auth/ResetPassword`, `Auth/TwoFactorChallenge`) menangani login email/password, tombol Judge Sandbox dengan pilihan peran, login Google OAuth, reset kata sandi token SHA-256, dan verifikasi kode 2FA TOTP atau recovery code.
-- `Dashboard` merangkum potensi pemulihan kas, kas yang sudah benar-benar cair (`recovered`), status batas PMK 37/2025 gabungan lintas toko, pratinjau 3 gerbang pending (dikirim lewat `HandleInertiaRequests`), dan peringatan SLA mendesak.
+- Halaman publik (`Landing`, `Pricing`, `Features`, `About`, `Blog`, `Blog/Show`, `Contact`) menyajikan penjelasan masalah seller, katalog paket SaaS `Free`/`Plus`/`Pro`, demo pratinjau sandbox, profil tim, artikel panduan operasional beserta halaman detail (`/blog/{slug}`), form kontak (`POST /contact`), `GET /sitemap.xml`, dan `30` FAQ berhalaman (`10` item per halaman) dalam 8 bahasa.
+- Halaman autentikasi (`Auth/Login`, `Auth/AdminLogin`, `Auth/Register`, `Auth/ForgotPassword`, `Auth/ResetPassword`, `Auth/TwoFactorChallenge`) menangani login email/password, portal login Super Admin, tombol Judge Sandbox dengan pilihan peran, login Google OAuth, reset kata sandi token SHA-256, dan verifikasi kode 2FA TOTP atau recovery code.
+- `Dashboard` merangkum potensi pemulihan kas, kas yang sudah benar-benar cair (`recovered`), status batas PMK 37/2025 gabungan lintas toko, pratinjau 3 gerbang pending, dan peringatan SLA mendesak.
 - `Ingest/Index` memuat form unggah CSV mutasi dan e-Bupot (maksimal `10 MB`) dengan opsi pemetaan kolom manual, katalog SKU, unggah bukti packing SHA-256 (maksimal `5 MB`), OCR 3 tahap resi/timbangan, form inspeksi retur fisik COD, serta panel uji cek ongkir failover, lacak resi, dan kontrak HMAC-SHA256.
 - `Agent/Index` menjalankan audit toko otomatis (opsional filter platform/periode), menampilkan log langkah secara langsung lewat SSE (`/agent/runs/{id}/stream`), serta menandai apakah run berjalan di `gemini_live` atau `deterministic_fallback`.
 - `Approvals/Index` menampung 3 gerbang HITL (Gate A, Gate B, Gate C) dengan editor nilai proposal, penolakan disertai catatan (Adaptive Re-Plan), persetujuan retur fisik/biaya operasional/promo bundling, dan pengelolaan `StoreRule` (`max_price_increase_pct`, `sku_price_lock`, `min_claim_amount_idr`, `owner_replan_note`).
-- `Analytics/Index` menampilkan margin bersih per SKU, rekomendasi harga aman, peta panas retur COD per provinsi, peringatan Tariff Drift, laba rugi per kanal, form pencatatan nota biaya operasional, kalkulator simulasi promo bundling, dan screening risiko COD pra-kirim.
-- `Audit/Index` menyimpan arsip PDF banding, PDF Surat PMK 37/2025, dan CSV Coretax beserta hash SHA-256, pelacakan status klaim (`draft`, `submitted`, `in_review`, `recovered`, `rejected`), pengiriman alert manual (Telegram/webhook/Resend), audit log append-only (menampilkan 128 entri terbaru), dan manajemen anggota tim.
-- `Security/Index` menampilkan status verifikasi email dengan tombol kirim ulang (cooldown `60` detik), pengaktifan/konfirmasi/penonaktifan 2FA TOTP (QR dibuat lokal via `qrcode`), regenerasi 8 kode pemulihan, dan status perlindungan login.
-- `Error` merender seluruh kondisi error melalui `ErrorView.tsx` untuk `18` jenis kesalahan.
+- `Analytics/Index` menampilkan margin bersih per SKU, rekomendasi harga aman, pembanding harga pasar Google Shopping opsional via SerpApi (`POST /analytics/market-price`, cache `24` jam), peta panas retur COD per provinsi, peringatan Tariff Drift, laba rugi per kanal, nota biaya operasional, simulasi promo bundling, dan screening risiko COD pra-kirim.
+- `Audit/Index` menyimpan arsip PDF banding, PDF Surat PMK 37/2025, dan CSV Coretax beserta hash SHA-256, pelacakan status klaim, pengiriman alert manual (Telegram/webhook/Resend), audit log append-only (128 entri terbaru), dan manajemen anggota tim.
+- `Security/Index` menampilkan status verifikasi email (cooldown `60` detik), pengelolaan 2FA TOTP (QR dibuat lokal via `qrcode`), regenerasi 8 kode pemulihan, dan status perlindungan login.
+- `Billing/Index` menampilkan paket aktif (`Free`/`Plus`/`Pro`), checkout Midtrans Snap (`POST /billing/checkout`), sinkronisasi status langganan (`PATCH /billing/subscriptions/{order}`), dan riwayat transaksi.
+- Konsol Super Admin (`SuperAdmin/Index`, `SuperAdmin/Users`, `SuperAdmin/Rbac`, `SuperAdmin/Audits`) mengatur mode maintenance `503`, CRUD/status/role/plan/reset/unlock pengguna, matriks permission Spatie & `min_tier`, seed sandbox, serta log keamanan platform.
+- `Maintenance` menampilkan halaman HTTP `503` saat mode pemeliharaan aktif (di-bypass oleh Super Admin), sedangkan `Error` merender seluruh kondisi error melalui `ErrorView.tsx` untuk `18` jenis kesalahan.
 
 ---
 
@@ -170,11 +172,11 @@ Halaman statis `resources/views/errors/4xx.html`, `resources/views/errors/5xx.ht
 
 | Method dan path | Handler | Middleware | Fungsi |
 | --- | --- | --- | --- |
-| `GET /`, `/features`, `/about`, `/blog`, `/contact` | `landing::*` | `web` | Halaman publik |
+| `GET /sitemap.xml`, `GET /`, `/features`, `/pricing`, `/about`, `/blog`, `/blog/{slug}`, `/contact` | `sitemap::show`, `landing::*`, `blog::*` | `web` | Sitemap XML & halaman publik |
 | `POST /contact` | `landing::submit_contact` | `web` | Kirim form kontak |
 | `POST /sandbox/enter` | `sandbox::enter` | `web` | Masuk Judge Sandbox 450 pesanan |
 | `GET /email/verify/{token}` | `security::verify_email` | `web` | Konsumsi token verifikasi email sekali pakai |
-| `GET/POST /login`, `GET/POST /register` | `auth::*` | `RedirectIfAuthenticated` | Login dan registrasi dengan throttle |
+| `GET/POST /login`, `GET/POST /admin/login`, `GET/POST /register` | `auth::*`, `super_admin::*` | `RedirectIfAuthenticated` | Login UMKM, portal Super Admin, dan registrasi dengan throttle |
 | `GET/POST /two-factor-challenge`, `POST /two-factor-challenge/cancel` | `security::*` | `RedirectIfAuthenticated` | Verifikasi TOTP atau recovery code saat login |
 | `GET/POST /forgot-password`, `GET /reset-password/{token}`, `POST /reset-password` | `security::*` | `RedirectIfAuthenticated` | Alur lupa/reset kata sandi SHA-256 |
 | `GET /auth/{provider}/redirect`, `/auth/{provider}/callback` | `social::*` | `RedirectIfAuthenticated` | Google OAuth 2.0 (mendukung gerbang 2FA) |
@@ -192,6 +194,9 @@ Halaman statis `resources/views/errors/4xx.html`, `resources/views/errors/5xx.ht
 | `POST /approvals/rules`, `POST /approvals/rules/{id}/toggle` | `operations::*` | `Authenticate` | Tambah atau aktif/nonaktifkan `StoreRule` |
 | `GET /analytics` | `analytics::index` | `Authenticate` | Margin SKU, heatmap COD, tariff drift, P&L kanal |
 | `POST /analytics/{expenses,promos,cod-reviews}`, `POST /analytics/cod-reviews/{id}/decide` | `operations::*` | `Authenticate` | Nota biaya, simulasi promo, dan screening COD |
+| `POST /analytics/market-price` | `market::check` | `Authenticate` + `require_permission` | Pembanding harga pasar SerpApi (cache `24` jam, `15`/menit) |
+| `GET /billing`, `POST /billing/checkout`, `PATCH /billing/subscriptions/{order}` | `billing::*` | `Authenticate` | Langganan Free/Plus/Pro via Midtrans Snap |
+| `GET /admin`, `/admin/{users,rbac,audits}` (+ CRUD/role/plan/status/unlock/permission/tier/maintenance/seed) | `super_admin::*` | `require_super_admin` + `require_permission` | Konsol platform Super Admin, RBAC Spatie, dan mode maintenance `503` |
 | `GET /audit`, `GET /audit/packs/{id}/download`, `PATCH /audit/packs/{id}/status` | `audit::*` | `Authenticate` | Arsip PDF/CSV, audit log, dan pelacakan klaim |
 | `POST /audit/alerts/dispatch` | `audit::dispatch_alerts` | `Authenticate` | Dispatch peringatan dini SLA/pajak |
 | `POST /audit/team`, `PATCH /audit/team/{id}/role`, `DELETE /audit/team/{id}` | `operations::*` | `Authenticate` | Tambah, ubah peran, dan hapus staf workspace |
@@ -207,19 +212,20 @@ Halaman statis `resources/views/errors/4xx.html`, `resources/views/errors/5xx.ht
 | `GET /api/system-status` | `system::status` | Probe live server dan MySQL (`SELECT 1`, `no-store`) |
 | `GET /api/version` | Inline closure | Versi Laravel for Rust dan `ai_engine_mode` |
 | `POST /api/tts` | `tts::synthesize` | Sintesis suara WAV Gemini TTS dengan cache lokal |
+| `POST /api/midtrans/notification` | `midtrans_notifications::store` | Webhook Midtrans (verifikasi signature SHA-512 & update langganan) |
 | `GET /api/sandbox/shopee/v2/payment/get_escrow_detail` | `sandbox_api::mock_shopee_escrow` | Mock kontrak Shopee v2 (wajib HMAC-SHA256) |
 | `GET /api/sandbox/tiktok/finance/202501/statements/{statement_id}/statement_transactions` | `sandbox_api::mock_tiktok_finance` | Mock kontrak TikTok/Tokopedia Finance (wajib HMAC-SHA256) |
 | `POST /api/sandbox/tiktok/return_refund/202309/returns/search` | `sandbox_api::mock_tiktok_returns` | Mock kontrak TikTok Returns (wajib HMAC-SHA256) |
 
 ---
 
-## 7. Daftar 17 file model (18 struct) dan 22 migrasi
+## 7. Daftar 19 file model (23 struct) dan 31 migrasi
 
-File model di `src/models/` (17 file `.rs` non-`mod.rs`, mengekspor 18 struct model ditambah `UserFactory`):
+File model di `src/models/` (19 file `.rs` non-`mod.rs`, mengekspor 23 struct model ditambah `UserFactory`):
 
-`agent_run.rs` (`AgentRun`, `AgentStep`), `approval_gate.rs` (`ApprovalGate`), `audit_log.rs` (`AuditLog`), `cod_return_inspection.rs` (`CodReturnInspection`), `cod_risk_review.rs` (`CodRiskReview`), `dispute_pack.rs` (`DisputePack`), `email_verification_token.rs` (`EmailVerificationToken`), `evidence_item.rs` (`EvidenceItem`), `operating_expense.rs` (`OperatingExpense`), `password_reset_token.rs` (`PasswordResetToken`), `promo_proposal.rs` (`PromoProposal`), `settlement_row.rs` (`SettlementRow`), `sku_cost.rs` (`SkuCost`), `store.rs` (`Store`), `store_rule.rs` (`StoreRule`), `tax_bupot_row.rs` (`TaxBupotRow`), dan `user.rs` (`User`, `UserFactory`).
+`agent_run.rs` (`AgentRun`, `AgentStep`), `approval_gate.rs` (`ApprovalGate`), `audit_log.rs` (`AuditLog`), `cod_return_inspection.rs` (`CodReturnInspection`), `cod_risk_review.rs` (`CodRiskReview`), `dispute_pack.rs` (`DisputePack`), `email_verification_token.rs` (`EmailVerificationToken`), `evidence_item.rs` (`EvidenceItem`), `operating_expense.rs` (`OperatingExpense`), `password_reset_token.rs` (`PasswordResetToken`), `promo_proposal.rs` (`PromoProposal`), `rbac.rs` (`Role`, `Permission`, `RoleHasPermission`, `ModelHasRole`), `saas_subscription.rs` (`SaasSubscription`), `settlement_row.rs` (`SettlementRow`), `sku_cost.rs` (`SkuCost`), `store.rs` (`Store`), `store_rule.rs` (`StoreRule`), `tax_bupot_row.rs` (`TaxBupotRow`), dan `user.rs` (`User`, `UserFactory`).
 
-22 migrasi forward-only di `database/migrations/` (rincian setiap kolom, tipe SQL, indeks, unique key, dan ERD tersedia di [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md); penjelasan setiap file `.rs` dan `.tsx` tersedia di [CODEBASE_AND_BUILD_FILES.md](CODEBASE_AND_BUILD_FILES.md)):
+31 migrasi forward-only di `database/migrations/` (rincian setiap kolom, tipe SQL, indeks, unique key, dan ERD tersedia di [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md); penjelasan setiap file `.rs` dan `.tsx` tersedia di [CODEBASE_AND_BUILD_FILES.md](CODEBASE_AND_BUILD_FILES.md)):
 
 1. `0001_01_01_000000_create_users_table.rs`
 2. `0001_01_01_000001_create_sessions_table.rs`
@@ -243,3 +249,12 @@ File model di `src/models/` (17 file `.rs` non-`mod.rs`, mengekspor 18 struct mo
 20. `2026_12_27_000002_create_tier1_and_ocr_hitl_tables.rs`
 21. `2026_12_27_000003_create_security_hardening_tables.rs`
 22. `2026_12_27_000004_create_password_reset_tokens_table.rs`
+23. `2026_12_26_000001_add_security_columns_to_users_table.rs`
+24. `2026_12_26_000002_create_roles_table.rs`
+25. `2026_12_26_000003_create_permissions_table.rs`
+26. `2026_12_26_000004_create_role_has_permissions_table.rs`
+27. `2026_12_26_000005_create_model_has_roles_table.rs`
+28. `2026_12_27_000005_add_plan_tier_to_users_table.rs`
+29. `2026_12_27_000006_create_saas_subscriptions_table.rs`
+30. `2026_12_28_000001_backfill_registered_users_free_plan.rs`
+31. `2026_12_28_000002_add_min_tier_to_permissions_table.rs`

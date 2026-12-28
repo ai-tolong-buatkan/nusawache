@@ -1,14 +1,14 @@
-# Skema Database MySQL dan Katalog 22 Migrasi
+# Skema Database MySQL dan Katalog 31 Migrasi
 
 <p>
   <img src="https://img.shields.io/badge/MySQL-8.x%20utf8mb4-005B82?style=flat-square&amp;labelColor=1F3D2B&amp;logo=mysql&amp;logoColor=white" alt="MySQL 8.x" />
   <img src="https://img.shields.io/badge/Redis-7.x%20opsional-991B1B?style=flat-square&amp;labelColor=1F3D2B&amp;logo=redis&amp;logoColor=white" alt="Redis 7.x opsional" />
-  <img src="https://img.shields.io/badge/laravel--rust-22%20Migrasi-B91C1C?style=flat-square&amp;labelColor=1F3D2B&amp;logo=laravel&amp;logoColor=white" alt="22 migrasi laravel-rust" />
-  <img src="https://img.shields.io/badge/Rust-17%20File%20Model-9A3412?style=flat-square&amp;labelColor=1F3D2B&amp;logo=rust&amp;logoColor=white" alt="17 file model Rust" />
+  <img src="https://img.shields.io/badge/laravel--rust-31%20Migrasi-B91C1C?style=flat-square&amp;labelColor=1F3D2B&amp;logo=laravel&amp;logoColor=white" alt="31 migrasi laravel-rust" />
+  <img src="https://img.shields.io/badge/Rust-19%20File%20Model-9A3412?style=flat-square&amp;labelColor=1F3D2B&amp;logo=rust&amp;logoColor=white" alt="19 file model Rust" />
   <img src="https://img.shields.io/badge/Mermaid-ERD-BE185D?style=flat-square&amp;labelColor=1F3D2B&amp;logo=mermaid&amp;logoColor=white" alt="Mermaid ERD" />
 </p>
 
-Dokumen ini memetakan seluruh tabel database MySQL 8.x yang dibentuk oleh `22` file migrasi forward-only di `database/migrations/`, lengkap dengan diagram relasi entitas, tipe kolom, nilai default, indeks, dan aturan penghapusan berantai (`ON DELETE CASCADE`).
+Dokumen ini memetakan seluruh tabel database MySQL 8.x yang dibentuk oleh `31` file migrasi forward-only di `database/migrations/`, lengkap dengan diagram relasi entitas, tipe kolom, nilai default, indeks, dan aturan penghapusan berantai (`ON DELETE CASCADE`).
 
 ---
 
@@ -39,6 +39,10 @@ erDiagram
     users ||--o{ cod_risk_reviews : "user_id"
     users ||--o{ email_verification_tokens : "user_id"
     users ||--o{ password_reset_tokens : "user_id"
+    users ||--o{ saas_subscriptions : "user_id"
+    roles ||--o{ role_has_permissions : "role_id"
+    permissions ||--o{ role_has_permissions : "permission_id"
+    roles ||--o{ model_has_roles : "role_id"
     agent_conversations ||--o{ agent_conversation_messages : "conversation_id"
 ```
 
@@ -46,7 +50,7 @@ Seluruh data bisnis dimiliki oleh pemilik workspace (`owner_id`). Ketika anggota
 
 ---
 
-## 2. Katalog kronologis 22 file migrasi
+## 2. Katalog kronologis 31 file migrasi
 
 Migrasi bersifat forward-only: file migrasi yang sudah dijalankan tidak boleh diedit; setiap perubahan skema harus ditambahkan sebagai file migrasi baru.
 
@@ -74,6 +78,15 @@ Migrasi bersifat forward-only: file migrasi yang sudah dijalankan tidak boleh di
 | 20 | `2026_12_27_000002_create_tier1_and_ocr_hitl_tables.rs` | Menambah `users.team_owner_id`, menambah `recovered_amount_idr` & `claim_note` ke `dispute_packs`, serta membuat 5 tabel operasional: `cod_return_inspections`, `operating_expenses`, `store_rules`, `promo_proposals`, dan `cod_risk_reviews`. |
 | 21 | `2026_12_27_000003_create_security_hardening_tables.rs` | Menambah 4 kolom 2FA TOTP ke `users` serta membuat tabel `email_verification_tokens`. |
 | 22 | `2026_12_27_000004_create_password_reset_tokens_table.rs` | Membuat tabel `password_reset_tokens`. |
+| 23 | `2026_12_26_000001_add_security_columns_to_users_table.rs` | Menambah `is_active`, `suspended_reason`, `failed_login_attempts`, `locked_until`, `last_login_at`, dan `last_login_ip` ke `users`. |
+| 24 | `2026_12_26_000002_create_roles_table.rs` | Membuat tabel `roles` dengan unique `(name, guard_name)`. |
+| 25 | `2026_12_26_000003_create_permissions_table.rs` | Membuat tabel `permissions` dengan unique `(name, guard_name)`. |
+| 26 | `2026_12_26_000004_create_role_has_permissions_table.rs` | Membuat pivot `role_has_permissions` dengan FK cascade & unique `(permission_id, role_id)`. |
+| 27 | `2026_12_26_000005_create_model_has_roles_table.rs` | Membuat pivot `model_has_roles` dengan FK `role_id`, unique `(role_id, model_type, model_id)`, dan index `(model_type, model_id)`. |
+| 28 | `2026_12_27_000005_add_plan_tier_to_users_table.rs` | Menambah kolom `plan_tier` (`VARCHAR(24)`, default `''`) ke `users`. |
+| 29 | `2026_12_27_000006_create_saas_subscriptions_table.rs` | Membuat tabel `saas_subscriptions` untuk transaksi Midtrans Snap (`order_code` unik, index `(user_id, status)`). |
+| 30 | `2026_12_28_000001_backfill_registered_users_free_plan.rs` | Mengisi `plan_tier = 'free'` bagi akun non-sandbox non-super_admin yang kolomnya kosong. |
+| 31 | `2026_12_28_000002_add_min_tier_to_permissions_table.rs` | Menambah kolom `min_tier` (`VARCHAR(24)`, default `''`) ke `permissions` untuk feature gating paket SaaS. |
 
 ---
 
@@ -81,7 +94,7 @@ Migrasi bersifat forward-only: file migrasi yang sudah dijalankan tidak boleh di
 
 ### A. `users` (model `User` di `src/models/user.rs`)
 
-Hasil gabungan migrasi #1, #5, #18, #20, dan #21:
+Hasil gabungan migrasi #1, #5, #18, #20, #21, #23, #28, dan #30 (tambahan keamanan & SaaS: `is_active`, `suspended_reason`, `failed_login_attempts`, `locked_until`, `last_login_at`, `last_login_ip`, serta `plan_tier` = `free`/`plus`/`pro`/`internal`):
 
 | Kolom | Tipe SQL | Nullable / Default | Keterangan |
 | --- | --- | --- | --- |
@@ -192,6 +205,8 @@ Hasil gabungan migrasi #15, #19, dan #20:
 ### M. Tabel infrastruktur framework (migrasi #2, #3, #4, #6, #17)
 
 - `sessions`: menyimpan sesi pengguna aktif (terenkripsi AES-256-CBC + HMAC `APP_KEY` ketika `SESSION_ENCRYPT=true`) beserta `user_id` yang dipakai untuk pencabutan sesi massal setelah reset kata sandi.
-- `cache` dan `cache_locks`: menyimpan counter rate-limit (`nw_login_guard_*`, `nw_login_ip_*`, `nw_reg_ip_*`, `nw_2fa_guard_*`, `nw_reauth_guard_*`, `nw_reset_ip_*`, `nw_reset_mail_*`), cache ongkir 24 jam (`nw:ongkir:*`), dan cache resi 15 menit (`nw:track:*`).
+- `cache` dan `cache_locks`: menyimpan counter rate-limit (`nw_login_guard_*`, `nw_login_ip_*`, `nw_reg_ip_*`, `nw_2fa_guard_*`, `nw_reauth_guard_*`, `nw_reset_ip_*`, `nw_reset_mail_*`), status `platform:maintenance`, cache ongkir 24 jam (`nw:ongkir:*`), cache resi 15 menit (`nw:track:*`), dan cache harga pasar 24 jam.
+- `roles`, `permissions` (termasuk `min_tier`), `role_has_permissions`, dan `model_has_roles`: RBAC bergaya Spatie dan feature gating paket SaaS (`src/models/rbac.rs`).
+- `saas_subscriptions`: riwayat checkout Midtrans Snap (`order_code` unik, `plan_tier`, `billing_cycle`, `gross_amount_idr`, `status`, `snap_token`, `midtrans_transaction_id`, `paid_at`, `expires_at`, `raw_response_json`).
 - `jobs` dan `failed_jobs`: antrean pekerjaan background ketika `QUEUE_CONNECTION=database`.
 - `agent_conversations` dan `agent_conversation_messages`: riwayat percakapan agen `laravel::ai`.

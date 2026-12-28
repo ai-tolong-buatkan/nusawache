@@ -91,7 +91,7 @@ Catatan Apple Silicon (`arm64`): crate utama proyek (`laravel-rust`, `mimalloc`,
    SESSION_ENCRYPT=true
    ```
    Tambahkan `:PASSWORD_ANDA` setelah `root` bila MySQL Anda memakai password (lakukan URL-encoding untuk karakter khusus seperti `@`, `#`, `/`, `%`, atau `:`).
-3. Buat `APP_KEY`, jalankan 22 migrasi, dan isi akun demo beserta 450 pesanan Sandbox:
+3. Buat `APP_KEY`, jalankan 31 migrasi, dan isi akun demo beserta 450 pesanan Sandbox:
    ```bash
    cargo run -- key:generate
    cargo run -- migrate --seed
