@@ -37,6 +37,11 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
     const { t } = useTranslation();
     const initialEmail =
         typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('email') ?? '') : '';
+    const rawPlan =
+        typeof window !== 'undefined'
+            ? (new URLSearchParams(window.location.search).get('plan') ?? '').trim().toLowerCase()
+            : '';
+    const initialPlan = rawPlan === 'free' || rawPlan === 'plus' || rawPlan === 'pro' ? rawPlan : '';
 
     const [errorPulse, setErrorPulse] = useState(0);
 
@@ -51,6 +56,7 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
         tiktok: true,
         tokopedia: true,
         load_sample: false,
+        intended_plan: initialPlan,
     });
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -86,6 +92,28 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
                         <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
                             {t('auth.registerSubtitle')}
                         </p>
+                        {initialPlan && (
+                            <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-2 rounded-full bg-[#EDF1DC] border border-[#4A551F]/28 px-4 py-1.5 font-label text-[13px] font-semibold text-[#1F3D2B]">
+                                <span
+                                    className="material-symbols-outlined text-[16px] text-[#4A551F]"
+                                    aria-hidden="true"
+                                >
+                                    workspace_premium
+                                </span>
+                                <span>
+                                    Paket dipilih: {initialPlan.toUpperCase()} ·{' '}
+                                    {initialPlan === 'free'
+                                        ? 'Langsung aktif setelah daftar'
+                                        : 'Lanjut pembayaran Midtrans setelah daftar'}
+                                </span>
+                                <Link
+                                    href="/pricing"
+                                    className="text-[#4A551F] underline underline-offset-2 hover:text-[#1F3D2B]"
+                                >
+                                    Ganti paket
+                                </Link>
+                            </div>
+                        )}
                     </div>
 
                     <div className="mt-[38px] sm:mt-[46px] w-full max-w-[850px] rounded-[20px] p-[10px] sm:p-[29px] bg-[#1F3D2B] relative overflow-hidden credix-shadow">

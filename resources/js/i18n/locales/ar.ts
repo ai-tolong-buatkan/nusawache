@@ -29,6 +29,7 @@ export const ar: TranslationSchema = {
     nav: {
         home: 'الرئيسية',
         features: 'الميزات',
+        pricing: 'الأسعار',
         about: 'حول النظام',
         blog: 'مقالات',
         contact: 'تواصل',
@@ -372,6 +373,7 @@ export const ar: TranslationSchema = {
         allGatesDone: 'اكتملت جميع بوابات الموافقة.',
         googleConnected: 'Google متصل',
         activeStores: '{{count}} متاجر نشطة',
+        billingTab: 'الباقات والفواتير',
         securityTab: 'الأمان و 2FA',
         logoutAria: 'تسجيل الخروج من الحساب',
     },

@@ -30,6 +30,7 @@ export const en: TranslationSchema = {
     nav: {
         home: 'Home',
         features: 'Features',
+        pricing: 'Pricing',
         about: 'About',
         blog: 'Insights',
         contact: 'Contact',
@@ -385,6 +386,7 @@ export const en: TranslationSchema = {
         allGatesDone: 'All approval gates have been completed.',
         googleConnected: 'Google Connected',
         activeStores: '{{count}} active stores',
+        billingTab: 'Plans & Billing',
         securityTab: 'Security & 2FA',
         logoutAria: 'Sign out of account',
     },

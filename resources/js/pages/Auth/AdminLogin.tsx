@@ -5,7 +5,16 @@ import { CredixFooter } from '../../components/CredixFooter';
 import { CredixNavbar } from '../../components/CredixNavbar';
 import type { SharedPageProps } from '../../layouts/AppShell';
 
-export default function AdminLogin() {
+interface SeedShortcut {
+    email: string;
+    password: string;
+}
+
+interface AdminLoginProps {
+    seedShortcut?: SeedShortcut | null;
+}
+
+export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
     const page = usePage<SharedPageProps>();
     const statusMessage = typeof page.props.status === 'string' ? page.props.status : null;
     const [showPassword, setShowPassword] = useState(false);
@@ -131,6 +140,31 @@ export default function AdminLogin() {
                                     <span className="font-body text-[13px] text-[#F2B8B3]">{form.errors.password}</span>
                                 )}
                             </div>
+
+                            {seedShortcut && (
+                                <div className="rounded-[14px] border border-[#E8DCC4]/20 bg-white/8 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-mono text-[11.5px] text-[#E8DCC4]/85">
+                                        Shortcut Data Seed:
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            form.clearErrors();
+                                            form.setData((prev) => ({
+                                                ...prev,
+                                                email: seedShortcut.email,
+                                                password: seedShortcut.password,
+                                            }));
+                                        }}
+                                        className="inline-flex items-center gap-1.5 rounded-full border border-[#ACBD5E]/50 bg-[#ACBD5E]/20 px-3 py-1 font-label text-[12px] font-semibold text-[#FAF8F3] hover:bg-[#ACBD5E] hover:text-[#1F3D2B] transition-colors"
+                                    >
+                                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                            bolt
+                                        </span>
+                                        <span>Isi Akun Super Admin Seed</span>
+                                    </button>
+                                </div>
+                            )}
 
                             <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <label className="inline-flex items-center gap-2.5 text-[#FAF8F3]">

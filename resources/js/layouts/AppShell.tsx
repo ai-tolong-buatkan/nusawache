@@ -2,8 +2,9 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { NusawacheLogo } from '../components/NusawacheLogo';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { NusawacheLogo } from '../components/NusawacheLogo';
+import { PlanTierBadge, type PlanTierDisplay } from '../components/StatusBadge';
 
 export type NavKey =
     | 'dashboard'
@@ -12,6 +13,7 @@ export type NavKey =
     | 'approvals'
     | 'analytics'
     | 'audit'
+    | 'billing'
     | 'security'
     | 'admin'
     | 'admin-users'
@@ -47,10 +49,18 @@ interface MaintenanceBannerState {
     updated_at?: string | null;
 }
 
+export type SaasPlanTier = 'free' | 'plus' | 'pro';
+
 export interface SharedPageProps {
     [key: string]: unknown;
     name?: string;
-    auth?: { user?: SharedUser | null };
+    auth?: {
+        user?: SharedUser | null;
+        permissions?: string[];
+        planTier?: SaasPlanTier;
+        accessTier?: PlanTierDisplay;
+        permissionTiers?: Record<string, PlanTierDisplay>;
+    };
     pendingGatesCount?: number;
     pendingGatesPreview?: PendingGatePreview[];
     storeCount?: number;
@@ -80,6 +90,8 @@ const ROLE_OPTIONS: {
     { value: 'accountant', labelKey: 'landing.roleAccountant' },
 ];
 
+const SANDBOX_ROLE_OPTIONS = ROLE_OPTIONS.filter((item) => item.value !== 'super_admin');
+
 const NAV_GROUPS: {
     labelKey?: string;
     label?: string;
@@ -99,6 +111,7 @@ const NAV_GROUPS: {
         items: [
             { key: 'analytics', href: '/analytics', icon: 'analytics', labelKey: 'preview.tabAnalytics' },
             { key: 'audit', href: '/audit', icon: 'history_edu', labelKey: 'preview.tabAudit' },
+            { key: 'billing', href: '/billing', icon: 'workspace_premium', labelKey: 'app.billingTab' },
             { key: 'security', href: '/security', icon: 'security', labelKey: 'app.securityTab' },
         ],
     },
@@ -127,6 +140,15 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     const flashToast = typeof page.flash?.toast === 'string' ? page.flash.toast : null;
     const isSuperAdmin = user?.role === 'super_admin';
     const isSandbox = Boolean(user?.is_sandbox);
+    const resolvedAccessTier: PlanTierDisplay =
+        page.props.auth?.accessTier ??
+        (user?.role === 'super_admin'
+            ? 'internal'
+            : user?.role === 'owner'
+              ? 'pro'
+              : user?.role === 'finance_admin'
+                ? 'plus'
+                : 'free');
     const activeRoleOption = ROLE_OPTIONS.find((item) => item.value === user?.role);
     const activeRoleLabel = activeRoleOption
         ? activeRoleOption.labelKey
@@ -293,14 +315,17 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             </div>
                         )}
                         <div className="min-w-0">
-                            <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B] truncate">
-                                {user?.entity_name || user?.name || t('preview.storeFallback')}
-                            </p>
-                            <p className="font-mono text-[11px] text-[#355240] truncate">
-                                {isSuperAdmin
-                                    ? 'Platform Owner'
-                                    : `${user?.provider === 'google' ? `${t('app.googleConnected')} · ` : ''}${t('app.activeStores', { count: storeCount })}`}
-                            </p>
+                            <div className="flex items-center gap-1.5">
+                                <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B] truncate">
+                                    {user?.entity_name || user?.name || t('preview.storeFallback')}
+                                </p>
+                            </div>
+                            <div className="mt-1 flex items-center gap-1.5">
+                                <PlanTierBadge tier={resolvedAccessTier} />
+                                <span className="font-mono text-[10.5px] text-[#355240] truncate">
+                                    {isSuperAdmin ? 'Platform' : t('app.activeStores', { count: storeCount })}
+                                </span>
+                            </div>
                         </div>
                     </div>
                     <button
@@ -382,7 +407,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                         <div className="flex items-center gap-2 shrink-0">
                             <LanguageSwitcher variant="app" />
 
-                            {isSandbox || isSuperAdmin ? (
+                            {isSandbox && !isSuperAdmin ? (
                                 <>
                                     <label htmlFor="rbac-role" className="sr-only">
                                         {t('app.activeRoleAria')}
@@ -393,7 +418,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                         onChange={(event) => handleRoleChange(event.target.value)}
                                         className="rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-medium text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors"
                                     >
-                                        {ROLE_OPTIONS.map((item) => (
+                                        {SANDBOX_ROLE_OPTIONS.map((item) => (
                                             <option key={item.value} value={item.value}>
                                                 {item.labelKey ? t(item.labelKey) : item.label}
                                             </option>
@@ -402,7 +427,11 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                 </>
                             ) : (
                                 <span
-                                    title="Akun utama UMKM berstatus tetap (1 UMKM = 1 akun Owner/CEO)"
+                                    title={
+                                        isSuperAdmin
+                                            ? 'Portal khusus Super Admin (Pemilik Website)'
+                                            : 'Akun utama UMKM berstatus tetap (1 UMKM = 1 akun Owner/CEO)'
+                                    }
                                     className="rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B]"
                                 >
                                     {activeRoleLabel}

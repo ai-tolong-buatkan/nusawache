@@ -29,6 +29,7 @@ export const hi: TranslationSchema = {
     nav: {
         home: 'होम',
         features: 'सुविधाएँ',
+        pricing: 'मूल्य',
         about: 'हमारे बारे में',
         blog: 'मार्गदर्शिका',
         contact: 'संपर्क',
@@ -373,6 +374,7 @@ export const hi: TranslationSchema = {
         allGatesDone: 'सभी स्वीकृति गेट पूरे हो चुके हैं।',
         googleConnected: 'Google जुड़ा है',
         activeStores: '{{count}} सक्रिय स्टोर',
+        billingTab: 'प्लान और बिलिंग',
         securityTab: 'सुरक्षा और 2FA',
         logoutAria: 'खाते से लॉग आउट करें',
     },

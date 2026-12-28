@@ -3,15 +3,16 @@ use laravel::prelude::*;
 
 const CSP_POLICY: &str = "default-src 'self'; \
     base-uri 'self'; \
-    form-action 'self'; \
+    form-action 'self' https://app.sandbox.midtrans.com https://app.midtrans.com; \
     frame-ancestors 'self'; \
+    frame-src 'self' https://app.sandbox.midtrans.com https://app.midtrans.com; \
     object-src 'none'; \
-    img-src 'self' data: blob: https://*.googleusercontent.com https://lh3.googleusercontent.com; \
+    img-src 'self' data: blob: https://*.googleusercontent.com https://lh3.googleusercontent.com https://*.midtrans.com; \
     font-src 'self' data: https://fonts.gstatic.com; \
     style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; \
-    script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
+    script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://app.sandbox.midtrans.com https://app.midtrans.com https://api.sandbox.midtrans.com https://api.midtrans.com; \
     worker-src 'self' blob:; \
-    connect-src 'self' https://tessdata.projectnaptha.com https://cdn.jsdelivr.net;";
+    connect-src 'self' https://tessdata.projectnaptha.com https://cdn.jsdelivr.net https://app.sandbox.midtrans.com https://app.midtrans.com https://api.sandbox.midtrans.com https://api.midtrans.com;";
 
 #[middleware]
 pub async fn apply_security_headers(request: Request, next: Next) -> Response {
@@ -24,7 +25,7 @@ pub async fn apply_security_headers(request: Request, next: Next) -> Response {
         .with_header("referrer-policy", "strict-origin-when-cross-origin")
         .with_header(
             "permissions-policy",
-            "camera=(), microphone=(), geolocation=(), payment=()",
+            "camera=(), microphone=(), geolocation=(), payment=(self \"https://app.sandbox.midtrans.com\" \"https://app.midtrans.com\")",
         )
         .with_header("content-security-policy", CSP_POLICY);
 

@@ -29,6 +29,7 @@ export const zh: TranslationSchema = {
     nav: {
         home: '首页',
         features: '功能',
+        pricing: '价格',
         about: '关于',
         blog: '洞察',
         contact: '联系',
@@ -370,6 +371,7 @@ export const zh: TranslationSchema = {
         allGatesDone: '所有审批闸门均已处理完毕。',
         googleConnected: '已关联 Google',
         activeStores: '{{count}} 个活跃店铺',
+        billingTab: '套餐与账单',
         securityTab: '安全与 2FA',
         logoutAria: '退出当前账号',
     },

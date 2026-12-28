@@ -8,6 +8,8 @@ import { CredixNavbar } from '../components/CredixNavbar';
 import { FaqStackingCards } from '../components/FaqStackingCards';
 import { HeroSandboxPreview } from '../components/HeroSandboxPreview';
 import { RotatingWord } from '../components/RotatingWord';
+import { SaasPricingSection } from '../components/SaasPricingSection';
+import type { MidtransClientProp, SaasPlanProp } from '../lib/midtransSnap';
 import {
     easeOutCubic,
     rangeProgress,
@@ -19,6 +21,8 @@ import {
 
 interface LandingProps {
     signedIn: boolean;
+    currentPlan?: string | null;
+    canPurchase?: boolean;
     aiEngineMode: 'gemini_live' | 'deterministic_fallback';
     stats: {
         ordersAudited: number;
@@ -27,6 +31,8 @@ interface LandingProps {
         coreFeatures: number;
         addonFeatures: number;
     };
+    plans?: SaasPlanProp[];
+    midtrans?: MidtransClientProp;
 }
 
 interface RevealProps {
@@ -100,7 +106,15 @@ const WORKFLOW_TABS: Record<WorkflowTabKey, { label: string; desc: string; tools
     },
 };
 
-export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps) {
+export default function Landing({
+    signedIn,
+    currentPlan = null,
+    canPurchase = false,
+    aiEngineMode,
+    stats,
+    plans = [],
+    midtrans,
+}: LandingProps) {
     const { t, i18n } = useTranslation();
     const isZhLocale = (i18n.language || '').toLowerCase().startsWith('zh');
     const heroRotatingWords = [t('hero.line1Word1'), t('hero.line1Word2'), t('hero.line1Word3'), t('hero.line1Word4')];
@@ -1650,6 +1664,35 @@ export default function Landing({ signedIn, aiEngineMode, stats }: LandingProps)
                         </div>
                     </div>
                 </section>
+
+                {/* 8.5. Public SaaS Pricing & Midtrans Snap Section */}
+                {plans.length > 0 && (
+                    <section id="harga" className="py-[72px] scroll-mt-20">
+                        <div className="credix-container flex flex-col gap-[36px]">
+                            <div className="flex flex-col items-center text-center gap-[9px]">
+                                <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                                    Paket SaaS
+                                </span>
+                                <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
+                                    Pilih Kapasitas Sesuai Pertumbuhan Toko
+                                </h2>
+                                <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[580px]">
+                                    Daftar paket Free tanpa biaya, atau aktifkan Plus dan Pro secara instan melalui
+                                    Midtrans Snap.
+                                </p>
+                            </div>
+
+                            <SaasPricingSection
+                                plans={plans}
+                                signedIn={signedIn}
+                                currentPlan={currentPlan}
+                                canPurchase={canPurchase}
+                                midtrans={midtrans}
+                                variant="public"
+                            />
+                        </div>
+                    </section>
+                )}
 
                 {/* 9. FAQ Stacking Cards */}
                 <section id="faq" className="py-[76px] scroll-mt-20">

@@ -1,10 +1,19 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { useRef, useState, type FormEvent } from 'react';
 
+import { DataTable, type DataTableColumn } from '../../components/DataTable';
+import { FeatureGate, useFeatureAccess } from '../../components/FeatureGate';
+import { IconTabs, type IconTabItem } from '../../components/IconTabs';
+import { Modal } from '../../components/Modal';
+import { PageHeader } from '../../components/PageHeader';
 import { SpringSlider, useSpringValue } from '../../components/SpringSlider';
+import { StatCard } from '../../components/StatCard';
+import { StatusBadge, type BadgeTone } from '../../components/StatusBadge';
 import { usePrefersReducedMotion } from '../../hooks/useScrollMotion';
 import { AppShell } from '../../layouts/AppShell';
 import { scanDocumentWithFallback } from '../../lib/ocrClient';
+
+type AnalyticsTab = 'sim' | 'cod' | 'ops';
 
 interface SkuProp {
     sku_id: number;
@@ -153,57 +162,55 @@ function readXsrfCookie(): string {
     return match ? decodeURIComponent(match[1]) : '';
 }
 
-function marketPositionLabel(pos?: 'below_market' | 'competitive' | 'above_market' | null): {
-    text: string;
-    className: string;
-} | null {
-    if (pos === 'below_market') {
-        return { text: 'Di bawah median pasar', className: 'text-[#15473E]' };
-    }
-    if (pos === 'competitive') {
-        return { text: 'Sejajar pasar (kompetitif)', className: 'text-[#4A551F]' };
-    }
-    if (pos === 'above_market') {
-        return { text: 'Di atas median pasar', className: 'text-[#7A1F1A]' };
-    }
-    return null;
-}
-
 function formatRp(val: number): string {
     const neg = val < 0;
     const formatted = Math.abs(Math.round(val)).toLocaleString('id-ID');
     return neg ? `-Rp ${formatted}` : `Rp ${formatted}`;
 }
 
-function provinceCardClass(tone: 'urgent' | 'warning' | 'healthy'): string {
+function shortCodAction(tone: CodRegionProp['tone']): { label: string; icon: string; badgeTone: BadgeTone } {
     if (tone === 'urgent') {
-        return 'rounded-[18px] p-4 flex flex-col gap-2 bg-[#F7E4E2]/70 border border-[#9B2C26]/22';
+        return { label: 'Batasi COD >250rb', icon: 'block', badgeTone: 'danger' };
     }
     if (tone === 'warning') {
-        return 'rounded-[18px] p-4 flex flex-col gap-2 bg-[#F7EEDB]/75 border border-[#855718]/22';
+        return { label: 'Konfirmasi WA', icon: 'chat', badgeTone: 'warn' };
     }
-    return 'rounded-[18px] p-4 flex flex-col gap-2 bg-[#FAF8F3] border border-[#1F3D2B]/12';
+    return { label: 'COD Aman', icon: 'check_circle', badgeTone: 'ok' };
 }
 
-function provinceRateClass(tone: 'urgent' | 'warning' | 'healthy'): string {
-    if (tone === 'urgent') {
-        return 'font-mono text-[13px] font-bold text-[#7A1F1A] tabular-nums';
-    }
-    if (tone === 'warning') {
-        return 'font-mono text-[13px] font-bold text-[#613E0E] tabular-nums';
-    }
-    return 'font-mono text-[13px] font-bold text-[#15473E] tabular-nums';
-}
-
-function skuZoneLabel(classification: string): { text: string; color: string } {
+function skuZoneMeta(classification: string): { label: string; tone: BadgeTone; icon: string } {
     if (classification === 'bleeding') {
-        return { text: 'Rugi', color: 'text-[#7A1F1A]' };
+        return { label: 'Rugi', tone: 'danger', icon: 'trending_down' };
     }
     if (classification === 'thin') {
-        return { text: 'Tipis', color: 'text-[#613E0E]' };
+        return { label: 'Tipis', tone: 'warn', icon: 'warning' };
     }
-    return { text: 'Sehat', color: 'text-[#15473E]' };
+    return { label: 'Sehat', tone: 'ok', icon: 'check_circle' };
 }
+
+function marketPositionLabel(pos?: 'below_market' | 'competitive' | 'above_market' | null): {
+    text: string;
+    tone: BadgeTone;
+} | null {
+    if (pos === 'below_market') {
+        return { text: 'Di bawah pasar', tone: 'ok' };
+    }
+    if (pos === 'competitive') {
+        return { text: 'Kompetitif', tone: 'accent' };
+    }
+    if (pos === 'above_market') {
+        return { text: 'Di atas pasar', tone: 'danger' };
+    }
+    return null;
+}
+
+const COD_STATUS_MAP: Record<string, { label: string; tone: BadgeTone }> = {
+    pending: { label: 'Menunggu WA', tone: 'warn' },
+    wa_confirmed: { label: 'WA Konfirmasi', tone: 'ok' },
+    ship_approved: { label: 'Siap Kirim', tone: 'ok' },
+    converted_non_cod: { label: 'Ubah Non-COD', tone: 'accent' },
+    canceled: { label: 'Dibatalkan', tone: 'danger' },
+};
 
 export default function AnalyticsIndex({
     skus,
@@ -222,6 +229,7 @@ export default function AnalyticsIndex({
     canViewFinancials,
     serpapiConfigured = false,
 }: AnalyticsProps) {
+    const [activeTab, setActiveTab] = useState<AnalyticsTab>('sim');
     const [selectedSkuCode, setSelectedSkuCode] = useState(skus[0]?.sku_code ?? '');
     const [promo, setPromo] = useState(5);
     const [admin, setAdmin] = useState(8.5);
@@ -230,7 +238,13 @@ export default function AnalyticsIndex({
     const [ongkir, setOngkir] = useState(4000);
     const reducedMotion = usePrefersReducedMotion();
 
-    const marketPanelRef = useRef<HTMLElement | null>(null);
+    // Reusable Modal states
+    const [marketModalOpen, setMarketModalOpen] = useState(false);
+    const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+    const [promoModalOpen, setPromoModalOpen] = useState(false);
+    const [codCreateModalOpen, setCodCreateModalOpen] = useState(false);
+    const [selectedCodReview, setSelectedCodReview] = useState<CodRiskReviewProp | null>(null);
+
     const [marketQuery, setMarketQuery] = useState(skus[0]?.sku_name ?? '');
     const [marketSkuRef, setMarketSkuRef] = useState<SkuProp | null>(skus[0] ?? null);
     const [marketLoading, setMarketLoading] = useState(false);
@@ -242,6 +256,7 @@ export default function AnalyticsIndex({
     const [receiptOcrError, setReceiptOcrError] = useState<string | null>(null);
     const [copiedReviewId, setCopiedReviewId] = useState<number | null>(null);
     const [busyKey, setBusyKey] = useState<string | null>(null);
+    const marketAccess = useFeatureAccess({ permission: 'market.price', minTier: 'pro' });
 
     const expenseForm = useForm<{
         period_month: string;
@@ -287,9 +302,39 @@ export default function AnalyticsIndex({
         cod_total_idr: 298_000,
     });
 
+    if (!canViewFinancials) {
+        return (
+            <AppShell activeNav="analytics" breadcrumb="Margin & COD Lab">
+                <section className="rounded-[24px] bg-white border border-[#1F3D2B]/12 p-6 sm:p-8 flex flex-col gap-4 max-w-[700px]">
+                    <div className="flex items-start gap-3.5">
+                        <div className="w-11 h-11 rounded-[14px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
+                            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                                lock
+                            </span>
+                        </div>
+                        <div>
+                            <StatusBadge tone="accent" icon="inventory_2">
+                                Akses Tim Gudang
+                            </StatusBadge>
+                            <h1 className="font-display text-[24px] font-bold text-[#1F3D2B] mt-2">
+                                Margin &amp; HPP Khusus Pemilik &amp; Keuangan
+                            </h1>
+                            <p className="font-body text-[13.5px] text-[#355240] mt-1">
+                                Buka Impor &amp; Vault untuk inspeksi paket retur dan foto timbangan.
+                            </p>
+                        </div>
+                    </div>
+                    <Link href="/ingest" className="credix-btn-solid w-fit">
+                        Buka Impor &amp; Vault
+                    </Link>
+                </section>
+            </AppShell>
+        );
+    }
+
     const handleScanReceiptOcr = async () => {
         if (!expenseForm.data.receipt) {
-            setReceiptOcrError('Pilih foto nota atau struk belanja terlebih dahulu.');
+            setReceiptOcrError('Pilih foto nota terlebih dahulu.');
             return;
         }
         setReceiptOcrError(null);
@@ -305,7 +350,7 @@ export default function AnalyticsIndex({
                 ocr_extracted_json: JSON.stringify(res),
             }));
         } catch (err) {
-            setReceiptOcrError(err instanceof Error ? err.message : 'Gagal membaca nota dengan OCR.');
+            setReceiptOcrError(err instanceof Error ? err.message : 'Gagal membaca nota.');
         } finally {
             setReceiptOcrStage(null);
         }
@@ -314,7 +359,7 @@ export default function AnalyticsIndex({
     const runMarketCheck = async (targetQuery: string, skuObj: SkuProp | null) => {
         const clean = targetQuery.trim();
         if (clean.length < 3) {
-            setMarketError('Masukkan kata kunci produk minimal 3 karakter.');
+            setMarketError('Masukkan minimal 3 karakter.');
             return;
         }
         setMarketLoading(true);
@@ -351,8 +396,10 @@ export default function AnalyticsIndex({
     const handleQuickMarketCheck = (row: SkuProp) => {
         setMarketSkuRef(row);
         setMarketQuery(row.sku_name);
-        marketPanelRef.current?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
-        void runMarketCheck(row.sku_name, row);
+        setMarketModalOpen(true);
+        if (marketAccess.canAct) {
+            void runMarketCheck(row.sku_name, row);
+        }
     };
 
     const handleMarketFormSubmit = (e: FormEvent) => {
@@ -370,6 +417,7 @@ export default function AnalyticsIndex({
                 if (receiptRef.current) {
                     receiptRef.current.value = '';
                 }
+                setExpenseModalOpen(false);
             },
         });
     };
@@ -385,12 +433,18 @@ export default function AnalyticsIndex({
 
     const submitPromoProposal = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        promoForm.post('/analytics/promos', { preserveScroll: true });
+        promoForm.post('/analytics/promos', {
+            preserveScroll: true,
+            onSuccess: () => setPromoModalOpen(false),
+        });
     };
 
     const submitCodReview = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        codForm.post('/analytics/cod-reviews', { preserveScroll: true });
+        codForm.post('/analytics/cod-reviews', {
+            preserveScroll: true,
+            onSuccess: () => setCodCreateModalOpen(false),
+        });
     };
 
     const decideCodReview = (id: number, action: string) => {
@@ -398,7 +452,13 @@ export default function AnalyticsIndex({
         router.post(
             `/analytics/cod-reviews/${id}/decide`,
             { action },
-            { preserveScroll: true, onFinish: () => setBusyKey(null) },
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    setBusyKey(null);
+                    setSelectedCodReview(null);
+                },
+            },
         );
     };
 
@@ -428,977 +488,968 @@ export default function AnalyticsIndex({
     const pct = animatedMargin.toFixed(1).replace('.', ',');
     const urgentZones = codHeatmap.filter((c) => c.tone === 'urgent').length;
 
-    if (!canViewFinancials) {
-        return (
-            <AppShell activeNav="analytics" breadcrumb="Margin & COD Lab">
-                <section className="rounded-[24px] bg-[#E8DCC4]/75 border border-[#1F3D2B]/14 p-7 sm:p-10 flex flex-col gap-4 max-w-[760px]">
-                    <span className="font-label text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[#4A551F]">
-                        Akses Terbatas · Admin Gudang
+    const marketplaceNetTotal = channelPnl.reduce((sum, ch) => sum + ch.net_profit_idr, 0);
+    const finalStoreNet = marketplaceNetTotal - approvedExpensesTotalIdr;
+
+    const tabs: IconTabItem<AnalyticsTab>[] = [
+        { key: 'sim', label: 'Simulasi & SKU', icon: 'calculate', count: skus.length },
+        {
+            key: 'cod',
+            label: 'Wilayah & Saring COD',
+            icon: 'local_shipping',
+            count: urgentZones,
+            tone: urgentZones > 0 ? 'danger' : 'ok',
+        },
+        {
+            key: 'ops',
+            label: 'Biaya Luar & Bundling',
+            icon: 'payments',
+            count: operatingExpenses.length + promoProposals.length,
+        },
+    ];
+
+    const channelColumns: DataTableColumn<ChannelProfitProp>[] = [
+        {
+            key: 'label',
+            header: 'Kanal',
+            render: (ch) => <span className="font-title font-semibold text-[#1F3D2B]">{ch.label}</span>,
+        },
+        {
+            key: 'orders',
+            header: 'Pesanan',
+            align: 'right',
+            render: (ch) => <span className="font-mono text-[12.5px] tabular-nums">{ch.orders_count}</span>,
+        },
+        {
+            key: 'gross',
+            header: 'Omzet',
+            align: 'right',
+            render: (ch) => <span className="font-mono text-[12.5px] tabular-nums">{formatRp(ch.gross_idr)}</span>,
+        },
+        {
+            key: 'fees',
+            header: 'Admin + Iklan',
+            align: 'right',
+            render: (ch) => (
+                <span className="font-mono text-[12.5px] tabular-nums">
+                    {formatRp(ch.fees_idr + ch.affiliate_fee_idr + ch.ad_cost_idr)}
+                </span>
+            ),
+        },
+        {
+            key: 'hpp',
+            header: 'HPP + Kemas',
+            align: 'right',
+            render: (ch) => (
+                <span className="font-mono text-[12.5px] tabular-nums">{formatRp(ch.cogs_and_packaging_idr)}</span>
+            ),
+        },
+        {
+            key: 'net',
+            header: 'Laba Bersih',
+            align: 'right',
+            render: (ch) => (
+                <StatusBadge tone={ch.net_profit_idr >= 0 ? 'ok' : 'danger'}>
+                    {formatRp(ch.net_profit_idr)} ({ch.net_margin_pct.toFixed(1).replace('.', ',')}%)
+                </StatusBadge>
+            ),
+        },
+    ];
+
+    const skuColumns: DataTableColumn<SkuProp>[] = [
+        {
+            key: 'sku',
+            header: 'SKU & Produk',
+            render: (row) => (
+                <div>
+                    <p className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">{row.sku_code}</p>
+                    <p className="font-body text-[12px] text-[#355240]">{row.sku_name}</p>
+                </div>
+            ),
+        },
+        {
+            key: 'price',
+            header: 'Harga Jual',
+            align: 'right',
+            render: (row) => (
+                <span className="font-mono text-[12.5px] tabular-nums">{formatRp(row.current_price_idr)}</span>
+            ),
+        },
+        {
+            key: 'hpp',
+            header: 'HPP + Kemas',
+            align: 'right',
+            render: (row) => (
+                <span className="font-mono text-[12.5px] tabular-nums">{formatRp(row.hpp_per_unit_idr)}</span>
+            ),
+        },
+        {
+            key: 'fees',
+            header: 'Potongan + COD',
+            align: 'right',
+            render: (row) => (
+                <span className="font-mono text-[12.5px] tabular-nums">
+                    {formatRp(row.channel_fee_per_unit_idr + row.cod_reserve_per_unit_idr)}
+                </span>
+            ),
+        },
+        {
+            key: 'profit',
+            header: 'Laba / Unit',
+            align: 'right',
+            render: (row) => (
+                <span
+                    className={`font-mono text-[12.5px] font-semibold tabular-nums ${
+                        row.net_margin_pct >= 0 ? 'text-[#15473E]' : 'text-[#7A1F1A]'
+                    }`}
+                >
+                    {formatRp(row.net_profit_per_unit_idr)} ({row.net_margin_pct.toFixed(1).replace('.', ',')}%)
+                </span>
+            ),
+        },
+        {
+            key: 'zone',
+            header: 'Status',
+            render: (row) => {
+                const meta = skuZoneMeta(row.classification);
+                return (
+                    <StatusBadge tone={meta.tone} icon={meta.icon}>
+                        {meta.label}
+                    </StatusBadge>
+                );
+            },
+        },
+        {
+            key: 'market',
+            header: 'Pasar',
+            align: 'right',
+            render: (row) => (
+                <button
+                    type="button"
+                    disabled={marketLoading}
+                    onClick={() => handleQuickMarketCheck(row)}
+                    className="credix-btn px-3 h-[34px] text-[12px] whitespace-nowrap"
+                >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        travel_explore
                     </span>
-                    <h1 className="font-display text-[28px] sm:text-[34px] font-semibold leading-[1.2] text-[#1F3D2B]">
-                        Rincian HPP &amp; Margin Produk Disembunyikan
-                    </h1>
-                    <p className="font-body text-[15.5px] leading-[1.6] text-[#1F3D2B]/82">
-                        Data harga pokok penjualan (HPP), simulasi komisi promo, dan margin bersih per SKU hanya dapat
-                        dibuka oleh Pemilik Toko, Admin Keuangan, atau Akuntan Eksternal.
+                    <span>Cek Pasar</span>
+                </button>
+            ),
+        },
+    ];
+
+    const codColumns: DataTableColumn<CodRiskReviewProp>[] = [
+        {
+            key: 'order',
+            header: 'Pesanan & Pembeli',
+            render: (item) => (
+                <div>
+                    <p className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">{item.orderCode}</p>
+                    <p className="font-body text-[12px] text-[#355240]">
+                        {item.buyerName} · {item.skuCode} x{item.quantity}
                     </p>
-                    <div className="pt-2">
-                        <Link href="/ingest" className="credix-btn-solid">
-                            Buka Brankas Bukti Packing
-                        </Link>
+                </div>
+            ),
+        },
+        {
+            key: 'region',
+            header: 'Wilayah',
+            render: (item) => (
+                <span className="font-body text-[13px] text-[#1F3D2B]">
+                    {item.shippingRegion} ({item.regionRtsPct.toFixed(1).replace('.', ',')}%)
+                </span>
+            ),
+        },
+        {
+            key: 'total',
+            header: 'Tagihan COD',
+            align: 'right',
+            render: (item) => (
+                <span className="font-mono text-[12.5px] font-semibold tabular-nums">{formatRp(item.codTotalIdr)}</span>
+            ),
+        },
+        {
+            key: 'risk',
+            header: 'Risiko',
+            render: (item) => (
+                <StatusBadge
+                    tone={item.riskLevel === 'high' ? 'danger' : item.riskLevel === 'medium' ? 'warn' : 'ok'}
+                    icon="shield"
+                >
+                    {item.riskLevel === 'high' ? 'Tinggi' : item.riskLevel === 'medium' ? 'Sedang' : 'Rendah'}
+                </StatusBadge>
+            ),
+        },
+        {
+            key: 'status',
+            header: 'Status',
+            render: (item) => {
+                const st = COD_STATUS_MAP[item.status] ?? { label: item.status, tone: 'neutral' as BadgeTone };
+                return <StatusBadge tone={st.tone}>{st.label}</StatusBadge>;
+            },
+        },
+        {
+            key: 'action',
+            header: 'Aksi',
+            align: 'right',
+            render: (item) => (
+                <button
+                    type="button"
+                    onClick={() => setSelectedCodReview(item)}
+                    className="credix-btn-solid px-3.5 h-[34px] text-[12px]"
+                >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                        chat
+                    </span>
+                    <span>WA &amp; Aksi</span>
+                </button>
+            ),
+        },
+    ];
+
+    const expenseColumns: DataTableColumn<OperatingExpenseProp>[] = [
+        {
+            key: 'title',
+            header: 'Pengeluaran',
+            render: (exp) => (
+                <div>
+                    <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{exp.title}</p>
+                    <p className="font-mono text-[11.5px] text-[#355240]">
+                        {exp.periodMonth} · {exp.category}
+                    </p>
+                </div>
+            ),
+        },
+        {
+            key: 'amount',
+            header: 'Nominal',
+            align: 'right',
+            render: (exp) => (
+                <span className="font-mono text-[12.5px] font-semibold tabular-nums">{exp.amountFormatted}</span>
+            ),
+        },
+        {
+            key: 'status',
+            header: 'Status',
+            align: 'right',
+            render: (exp) =>
+                exp.status === 'pending' && isOwner ? (
+                    <div className="inline-flex items-center gap-1.5">
+                        <button
+                            type="button"
+                            disabled={busyKey === `exp-${exp.id}`}
+                            onClick={() => decideExpenseInline(exp.id, 'approve')}
+                            className="credix-btn-solid px-3 h-[32px] text-[11.5px]"
+                        >
+                            Setujui
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busyKey === `exp-${exp.id}`}
+                            onClick={() => decideExpenseInline(exp.id, 'reject')}
+                            className="credix-btn px-2.5 h-[32px] text-[11.5px]"
+                        >
+                            Tolak
+                        </button>
                     </div>
-                </section>
-            </AppShell>
-        );
-    }
+                ) : (
+                    <StatusBadge
+                        tone={exp.status === 'approved' ? 'ok' : exp.status === 'rejected' ? 'danger' : 'warn'}
+                    >
+                        {exp.status === 'approved' ? 'Disetujui' : exp.status === 'rejected' ? 'Ditolak' : 'Menunggu'}
+                    </StatusBadge>
+                ),
+        },
+    ];
+
+    const promoColumns: DataTableColumn<PromoProposalProp>[] = [
+        {
+            key: 'bundle',
+            header: 'Paket Bundling',
+            render: (p) => (
+                <div>
+                    <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{p.bundleName}</p>
+                    <p className="font-mono text-[11px] uppercase text-[#4A551F]">{p.platform}</p>
+                </div>
+            ),
+        },
+        {
+            key: 'price',
+            header: 'Harga',
+            align: 'right',
+            render: (p) => <span className="font-mono text-[12.5px] tabular-nums">{formatRp(p.bundlePriceIdr)}</span>,
+        },
+        {
+            key: 'profit',
+            header: 'Laba',
+            align: 'right',
+            render: (p) => (
+                <span className="font-mono text-[12.5px] font-semibold tabular-nums">
+                    {formatRp(p.netProfitIdr)} ({p.netMarginPct.toFixed(1).replace('.', ',')}%)
+                </span>
+            ),
+        },
+        {
+            key: 'status',
+            header: 'Status',
+            align: 'right',
+            render: (p) => (
+                <StatusBadge tone={p.status === 'approved' ? 'ok' : p.status === 'rejected' ? 'danger' : 'warn'}>
+                    {p.status === 'approved' ? 'Disetujui' : p.status === 'rejected' ? 'Ditolak' : 'Menunggu'}
+                </StatusBadge>
+            ),
+        },
+    ];
+
+    const listingColumns: DataTableColumn<MarketListingProp>[] = [
+        {
+            key: 'title',
+            header: 'Produk',
+            render: (item) => <span className="font-body text-[12.5px] text-[#1F3D2B]">{item.title}</span>,
+        },
+        {
+            key: 'source',
+            header: 'Sumber',
+            render: (item) => <span className="font-body text-[12px] text-[#355240]">{item.source}</span>,
+        },
+        {
+            key: 'price',
+            header: 'Harga',
+            align: 'right',
+            render: (item) => (
+                <span className="font-mono text-[12.5px] font-semibold tabular-nums">{formatRp(item.price_idr)}</span>
+            ),
+        },
+        {
+            key: 'link',
+            header: 'Tautan',
+            align: 'right',
+            render: (item) =>
+                item.link && item.link.startsWith('https://') ? (
+                    <a
+                        href={item.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-label text-[12px] font-semibold text-[#4A551F] underline underline-offset-2"
+                    >
+                        Buka
+                    </a>
+                ) : (
+                    <span className="text-[12px] text-[#355240]/60">-</span>
+                ),
+        },
+    ];
+
+    // Live calculation inside bundling modal
+    const p1 = skus.find((s) => s.sku_code === promoForm.data.primary_sku);
+    const p2 = skus.find((s) => s.sku_code === promoForm.data.secondary_sku);
+    const bundleNormalTotal =
+        (p1?.current_price_idr ?? 0) * promoForm.data.primary_qty +
+        (p2 && promoForm.data.secondary_qty > 0 ? p2.current_price_idr * promoForm.data.secondary_qty : 0);
+    const bundleCogsTotal =
+        (p1?.hpp_per_unit_idr ?? 0) * promoForm.data.primary_qty +
+        (p2 && promoForm.data.secondary_qty > 0 ? p2.hpp_per_unit_idr * promoForm.data.secondary_qty : 0);
+    const bundleEstFee = Math.round(promoForm.data.bundle_price_idr * (promoForm.data.fee_pct / 100));
+    const bundleEstNet =
+        promoForm.data.bundle_price_idr - bundleEstFee - promoForm.data.campaign_subsidy_idr - bundleCogsTotal;
+    const bundleEstMarginPct =
+        promoForm.data.bundle_price_idr > 0 ? (bundleEstNet / promoForm.data.bundle_price_idr) * 100 : 0;
 
     return (
         <AppShell activeNav="analytics" breadcrumb="Margin & COD Lab">
-            <div>
-                <h1 className="font-display text-display-lg-mobile xl:text-display-lg text-[#1F3D2B] leading-tight">
-                    Simulasi <span className="text-[#4A551F]">Margin &amp; Wilayah COD</span>
-                </h1>
-                <p className="font-body text-[14.5px] text-[#1F3D2B]/78 mt-1">
-                    Uji dampak program promo beserta PPh 22 PMK 37/2025 sebelum tayang, pantau wilayah retur COD tinggi,
-                    dan cek perubahan biaya layanan marketplace.
-                </p>
-            </div>
-
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                {/* T2 What-If Promo & COD Margin Simulator */}
-                <div className="lg:col-span-5 credix-card rounded-[24px] p-6 flex flex-col justify-between gap-4">
-                    <div className="border-b border-[#1F3D2B]/12 pb-3 flex flex-col gap-2">
-                        <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
-                            Simulasi Promo &amp; Titik Impas Harga
-                        </h2>
-                        <label htmlFor="sim-sku-select" className="sr-only">
-                            Pilih SKU yang disimulasikan
-                        </label>
-                        <select
-                            id="sim-sku-select"
-                            value={selectedSkuCode}
-                            onChange={(e) => setSelectedSkuCode(e.target.value)}
-                            className="rounded-[12px] bg-[#E8DCC4]/55 border border-[#1F3D2B]/14 px-3 py-2 font-label text-[13px] text-[#1F3D2B]"
-                        >
-                            {skus.map((sku) => (
-                                <option key={sku.sku_code} value={sku.sku_code}>
-                                    {sku.sku_code} ({formatRp(sku.current_price_idr)})
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    <div className="flex flex-col gap-3">
-                        <SpringSlider
-                            id="sim-promo"
-                            label="Diskon Voucher Toko"
-                            value={promo}
-                            min={0}
-                            max={25}
-                            displayValue={`${promo}%`}
-                            onChange={setPromo}
-                        />
-                        <SpringSlider
-                            id="sim-admin"
-                            label="Biaya Admin & Program Promo"
-                            value={admin}
-                            min={4}
-                            max={16}
-                            step={0.5}
-                            displayValue={`${String(admin).replace('.', ',')}%`}
-                            onChange={setAdmin}
-                        />
-                        <SpringSlider
-                            id="sim-affiliate"
-                            label="Komisi Kreator Afiliasi"
-                            value={affiliate}
-                            min={0}
-                            max={20}
-                            displayValue={`${affiliate}%`}
-                            onChange={setAffiliate}
-                        />
-                        <SpringSlider
-                            id="sim-cod"
-                            label="Estimasi Rasio Retur COD"
-                            value={codReturnPct}
-                            min={0}
-                            max={30}
-                            displayValue={`${codReturnPct}%`}
-                            onChange={setCodReturnPct}
-                        />
-                        <SpringSlider
-                            id="sim-ongkir"
-                            label="Subsidi Ongkir Toko"
-                            value={ongkir}
-                            min={0}
-                            max={15000}
-                            step={1000}
-                            displayValue={formatRp(ongkir)}
-                            onChange={setOngkir}
-                        />
-                    </div>
-
-                    <div className="rounded-[20px] bg-[#1F3D2B] p-5 text-[#FAF8F3] border border-[#E8DCC4]/15 flex flex-col gap-2">
-                        <div className="flex items-center justify-between gap-4">
-                            <div>
-                                <p className="font-label text-[11.5px] uppercase tracking-wider text-[#ACBD5E]">
-                                    Laba Bersih per Unit (PPh 22: {pph22Pct}%)
-                                </p>
-                                <p className="font-mono text-[24px] font-bold text-white tabular-nums mt-0.5">
-                                    {formatRp(animatedNet)} / pcs
-                                </p>
-                            </div>
-                            <span
-                                className={
-                                    marginNum < 0
-                                        ? 'font-mono text-[18px] font-bold text-[#F2B8B3] tabular-nums'
-                                        : marginNum < 5
-                                          ? 'font-mono text-[18px] font-bold text-[#E8DCC4] tabular-nums'
-                                          : 'font-mono text-[18px] font-bold text-[#ACBD5E] tabular-nums'
-                                }
-                            >
-                                {pct}%
-                            </span>
-                        </div>
-                        <p className="font-mono text-[12px] text-[#E8DCC4]/90 border-t border-[#E8DCC4]/15 pt-2 tabular-nums">
-                            Harga impas minimum (break-even): {formatRp(animatedBreakEven)}
-                        </p>
-                        {marginNum < 5 && (
-                            <p className="font-body text-[12px] text-[#F2B8B3] leading-snug">
-                                Peringatan margin tipis/rugi (&lt;5%): kombinasi promo dan retur COD ini berisiko
-                                menggerus kas. Kurangi diskon atau naikkan harga jual mendekati {formatRp(breakEven)}.
-                            </p>
-                        )}
-                    </div>
-                </div>
-
-                {/* T1 COD High-Return Region Heatmap */}
-                <div className="lg:col-span-7 credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
-                        <div>
-                            <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
-                                Peta Wilayah Retur COD &amp; Kerugian Ongkir + Kemasan
-                            </h2>
-                            <p className="font-body text-[13px] text-[#355240]">
-                                Dihitung dari transaksi COD gagal kirim pada basis data toko Anda
-                            </p>
-                        </div>
-                        <span className="font-mono text-[12.5px] font-semibold text-[#7A1F1A] tabular-nums">
-                            {urgentZones} provinsi zona merah
+            <PageHeader
+                icon="analytics"
+                title="Margin"
+                accent="& Risiko COD"
+                subtitle="Simulasi komisi promo, laba per kanal, dan skrining pesanan COD."
+                actions={
+                    <button
+                        type="button"
+                        onClick={() => setMarketModalOpen(true)}
+                        className="credix-btn h-[40px] px-4 text-[12.5px]"
+                    >
+                        <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                            travel_explore
                         </span>
-                    </div>
+                        <span>Cek Harga Pasar</span>
+                    </button>
+                }
+            />
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {codHeatmap.map((item) => (
-                            <div key={item.province} className={provinceCardClass(item.tone)}>
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="font-title text-[15px] font-semibold text-[#1F3D2B]">
-                                        {item.province}
-                                    </span>
-                                    <span className={provinceRateClass(item.tone)}>
-                                        {item.rts_rate_pct.toFixed(1).replace('.', ',')}%
-                                    </span>
-                                </div>
-                                <p className="font-mono text-[11.5px] text-[#4A551F] font-medium tabular-nums">
-                                    {item.returned_orders}/{item.total_cod_orders} paket retur · Rugi{' '}
-                                    {formatRp(item.loss_idr)}
-                                </p>
-                                <p className="font-body text-[12.5px] text-[#355240] leading-snug">
-                                    {item.recommendation}
-                                </p>
-                            </div>
-                        ))}
-                    </div>
+            {tariffAlerts.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                    {tariffAlerts.map((alert) => (
+                        <Link
+                            key={alert.platform}
+                            href="/approvals"
+                            className="rounded-full bg-[#F7EEDB] border border-[#855718]/25 px-4 py-2 inline-flex items-center gap-2 font-body text-[12.5px] font-semibold text-[#613E0E] hover:bg-[#EFE0C1] transition-colors"
+                        >
+                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                trending_up
+                            </span>
+                            <span>{alert.message}</span>
+                            <span className="underline">Gerbang B</span>
+                        </Link>
+                    ))}
                 </div>
-            </section>
+            )}
 
-            {/* Laba Rugi Bersih per Kanal + Biaya Operasional Luar */}
-            {channelPnl.length > 0 &&
-                (() => {
-                    const marketplaceNetTotal = channelPnl.reduce((sum, ch) => sum + ch.net_profit_idr, 0);
-                    const finalStoreNet = marketplaceNetTotal - approvedExpensesTotalIdr;
-                    return (
-                        <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+            <IconTabs
+                ariaLabel="Kategori simulasi margin dan COD"
+                tabs={tabs}
+                activeKey={activeTab}
+                onChange={setActiveTab}
+                idPrefix="analytics"
+            />
+
+            {/* TAB 1: SIMULASI & SKU */}
+            {activeTab === 'sim' && (
+                <div role="tabpanel" aria-labelledby="analytics-tab-sim" className="flex flex-col gap-5">
+                    <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                        <FeatureGate featureKey="analytics.simulator" minTier="free" className="lg:col-span-5">
+                            <div className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
+                                <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                                    <div className="flex items-center gap-2">
+                                        <span
+                                            className="material-symbols-outlined text-[20px] text-[#4A551F]"
+                                            aria-hidden="true"
+                                        >
+                                            tune
+                                        </span>
+                                        <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                            Simulasi Promo &amp; Impas
+                                        </h2>
+                                    </div>
+                                    <StatusBadge tone="neutral">PPh 22: {pph22Pct}%</StatusBadge>
+                                </div>
+
                                 <div>
-                                    <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
-                                        Laba Rugi Bersih per Kanal &amp; Hasil Akhir Toko
-                                    </h2>
-                                    <p className="font-body text-[13px] text-[#355240]">
-                                        Menghitung laba aktual setelah potongan admin, afiliasi, iklan toko, retur COD,
-                                        PPh 22, HPP, serta dikurangi biaya operasional luar marketplace yang disetujui.
-                                    </p>
-                                </div>
-                                <span className="font-mono text-[12.5px] font-semibold text-[#4A551F] tabular-nums">
-                                    {channelPnl.length} kanal aktif
-                                </span>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                <div className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-4">
-                                    <p className="font-label text-[11.5px] text-[#355240]">
-                                        Laba Bersih Kanal Marketplace
-                                    </p>
-                                    <p className="font-mono text-[19px] font-bold text-[#1F3D2B] tabular-nums mt-0.5">
-                                        {formatRp(marketplaceNetTotal)}
-                                    </p>
-                                </div>
-                                <div className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-4">
-                                    <p className="font-label text-[11.5px] text-[#355240]">
-                                        Biaya Operasional Luar (Disetujui)
-                                    </p>
-                                    <p className="font-mono text-[19px] font-bold text-[#7A1F1A] tabular-nums mt-0.5">
-                                        -{formatRp(approvedExpensesTotalIdr)}
-                                    </p>
-                                    {pendingExpensesTotalIdr > 0 && (
-                                        <p className="font-body text-[11.5px] text-[#613E0E] mt-0.5">
-                                            +{formatRp(pendingExpensesTotalIdr)} menunggu persetujuan pemilik
-                                        </p>
-                                    )}
-                                </div>
-                                <div className="rounded-[16px] bg-[#1F3D2B] text-[#FAF8F3] p-4">
-                                    <p className="font-label text-[11.5px] text-[#ACBD5E]">Laba Bersih Akhir Toko</p>
-                                    <p className="font-mono text-[19px] font-bold text-white tabular-nums mt-0.5">
-                                        {formatRp(finalStoreNet)}
-                                    </p>
-                                </div>
-                            </div>
-                            <div
-                                tabIndex={0}
-                                role="region"
-                                aria-label="Tabel laba rugi bersih per kanal"
-                                className="overflow-x-auto"
-                            >
-                                <table className="w-full text-left border-collapse">
-                                    <thead>
-                                        <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
-                                            <th className="py-2.5 pr-3">Kanal</th>
-                                            <th className="py-2.5 pr-3 text-right">Pesanan</th>
-                                            <th className="py-2.5 pr-3 text-right">Omzet Bruto</th>
-                                            <th className="py-2.5 pr-3 text-right">Admin + Afiliasi</th>
-                                            <th className="py-2.5 pr-3 text-right">Biaya Iklan</th>
-                                            <th className="py-2.5 pr-3 text-right">Dana Cair</th>
-                                            <th className="py-2.5 pr-3 text-right">HPP + Kemas</th>
-                                            <th className="py-2.5 text-right">Laba Bersih</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-[#1F3D2B]/10 font-mono text-[12.5px] tabular-nums">
-                                        {channelPnl.map((ch) => (
-                                            <tr key={ch.platform}>
-                                                <td className="py-3 pr-3 font-title font-semibold text-[#1F3D2B]">
-                                                    {ch.label}
-                                                </td>
-                                                <td className="py-3 pr-3 text-right">{ch.orders_count}</td>
-                                                <td className="py-3 pr-3 text-right">{formatRp(ch.gross_idr)}</td>
-                                                <td className="py-3 pr-3 text-right">
-                                                    {formatRp(ch.fees_idr + ch.affiliate_fee_idr)}
-                                                </td>
-                                                <td className="py-3 pr-3 text-right">{formatRp(ch.ad_cost_idr)}</td>
-                                                <td className="py-3 pr-3 text-right">{formatRp(ch.payout_idr)}</td>
-                                                <td className="py-3 pr-3 text-right">
-                                                    {formatRp(ch.cogs_and_packaging_idr)}
-                                                </td>
-                                                <td
-                                                    className={`py-3 text-right font-semibold ${
-                                                        ch.net_profit_idr >= 0 ? 'text-[#15473E]' : 'text-[#7A1F1A]'
-                                                    }`}
-                                                >
-                                                    {formatRp(ch.net_profit_idr)} (
-                                                    {ch.net_margin_pct.toFixed(1).replace('.', ',')}%)
-                                                </td>
-                                            </tr>
+                                    <label htmlFor="sim-sku-select" className="sr-only">
+                                        Pilih SKU yang disimulasikan
+                                    </label>
+                                    <select
+                                        id="sim-sku-select"
+                                        value={selectedSkuCode}
+                                        onChange={(e) => setSelectedSkuCode(e.target.value)}
+                                        className="w-full rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px] text-[#1F3D2B]"
+                                    >
+                                        {skus.map((sku) => (
+                                            <option key={sku.sku_code} value={sku.sku_code}>
+                                                {sku.sku_code} ({formatRp(sku.current_price_idr)})
+                                            </option>
                                         ))}
-                                    </tbody>
-                                </table>
+                                    </select>
+                                </div>
+
+                                <div className="flex flex-col gap-2.5">
+                                    <SpringSlider
+                                        id="sim-promo"
+                                        label="Voucher Toko"
+                                        value={promo}
+                                        min={0}
+                                        max={25}
+                                        displayValue={`${promo}%`}
+                                        onChange={setPromo}
+                                    />
+                                    <SpringSlider
+                                        id="sim-admin"
+                                        label="Biaya Admin"
+                                        value={admin}
+                                        min={4}
+                                        max={16}
+                                        step={0.5}
+                                        displayValue={`${String(admin).replace('.', ',')}%`}
+                                        onChange={setAdmin}
+                                    />
+                                    <SpringSlider
+                                        id="sim-affiliate"
+                                        label="Komisi Afiliasi"
+                                        value={affiliate}
+                                        min={0}
+                                        max={20}
+                                        displayValue={`${affiliate}%`}
+                                        onChange={setAffiliate}
+                                    />
+                                    <SpringSlider
+                                        id="sim-cod"
+                                        label="Rasio Retur COD"
+                                        value={codReturnPct}
+                                        min={0}
+                                        max={30}
+                                        displayValue={`${codReturnPct}%`}
+                                        onChange={setCodReturnPct}
+                                    />
+                                    <SpringSlider
+                                        id="sim-ongkir"
+                                        label="Subsidi Ongkir"
+                                        value={ongkir}
+                                        min={0}
+                                        max={15000}
+                                        step={1000}
+                                        displayValue={formatRp(ongkir)}
+                                        onChange={setOngkir}
+                                    />
+                                </div>
+
+                                <div className="rounded-[18px] bg-[#1F3D2B] p-4 text-[#FAF8F3] flex flex-col gap-2">
+                                    <div className="flex items-center justify-between gap-3">
+                                        <div>
+                                            <span className="font-label text-[11px] uppercase tracking-wider text-[#ACBD5E]">
+                                                Laba Bersih / Unit
+                                            </span>
+                                            <p className="font-mono text-[22px] font-bold text-white tabular-nums">
+                                                {formatRp(animatedNet)}
+                                            </p>
+                                        </div>
+                                        <StatusBadge
+                                            tone={marginNum < 0 ? 'danger' : marginNum < 5 ? 'warn' : 'accent'}
+                                        >
+                                            {pct}%
+                                        </StatusBadge>
+                                    </div>
+                                    <div className="flex items-center justify-between pt-2 border-t border-[#E8DCC4]/15 font-mono text-[12px] text-[#E8DCC4]">
+                                        <span>Impas minimum</span>
+                                        <span className="font-bold text-white">{formatRp(animatedBreakEven)}</span>
+                                    </div>
+                                </div>
                             </div>
+                        </FeatureGate>
+
+                        <FeatureGate
+                            featureKey="analytics.channel_pnl"
+                            minTier="free"
+                            className="lg:col-span-7 flex flex-col gap-4"
+                        >
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <StatCard
+                                    tone="sand"
+                                    icon="storefront"
+                                    label="Laba Marketplace"
+                                    value={formatRp(marketplaceNetTotal)}
+                                    hint={`${channelPnl.length} kanal aktif`}
+                                />
+                                <StatCard
+                                    tone="sand"
+                                    icon="receipt_long"
+                                    label="Biaya Luar"
+                                    value={`-${formatRp(approvedExpensesTotalIdr)}`}
+                                    hint={
+                                        pendingExpensesTotalIdr > 0
+                                            ? `+${formatRp(pendingExpensesTotalIdr)} menunggu`
+                                            : 'Semua tercatat'
+                                    }
+                                />
+                                <StatCard
+                                    tone="hero"
+                                    icon="account_balance_wallet"
+                                    label="Laba Akhir Toko"
+                                    value={formatRp(finalStoreNet)}
+                                    hint="Bersih setelah biaya"
+                                />
+                            </div>
+
+                            <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-3">
+                                <div className="flex items-center gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                                    <span
+                                        className="material-symbols-outlined text-[20px] text-[#4A551F]"
+                                        aria-hidden="true"
+                                    >
+                                        bar_chart
+                                    </span>
+                                    <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                        Laba Rugi per Kanal
+                                    </h2>
+                                </div>
+                                <DataTable
+                                    caption="Laba rugi bersih per kanal marketplace"
+                                    columns={channelColumns}
+                                    rows={channelPnl}
+                                    rowKey={(ch) => ch.platform}
+                                    emptyIcon="bar_chart"
+                                    emptyTitle="Belum ada data laba per kanal"
+                                />
+                            </section>
+                        </FeatureGate>
+                    </section>
+
+                    <FeatureGate featureKey="analytics.sku_economics" minTier="free">
+                        <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-3">
+                            <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                                <div className="flex items-center gap-2">
+                                    <span
+                                        className="material-symbols-outlined text-[20px] text-[#4A551F]"
+                                        aria-hidden="true"
+                                    >
+                                        inventory
+                                    </span>
+                                    <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                        Ekonomi Unit per SKU
+                                    </h2>
+                                </div>
+                                <StatusBadge tone="accent">{skus.length} SKU</StatusBadge>
+                            </div>
+                            <DataTable
+                                caption="Rincian ekonomi unit per SKU"
+                                columns={skuColumns}
+                                rows={skus}
+                                rowKey={(row) => row.sku_code}
+                                pageSize={6}
+                                itemLabel="SKU"
+                                emptyIcon="inventory"
+                                emptyTitle="Belum ada data SKU"
+                            />
                         </section>
-                    );
-                })()}
-
-            {/* F4 Unit Economics Ledger */}
-            <section className="credix-card rounded-[24px] p-6 flex flex-col gap-3">
-                <div className="flex items-center justify-between border-b border-[#1F3D2B]/12 pb-3">
-                    <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
-                        Rincian Ekonomi Unit per SKU
-                    </h2>
-                    <span className="font-mono text-[12.5px] font-semibold text-[#4A551F] tabular-nums">
-                        {skus.length} SKU terdata
-                    </span>
+                    </FeatureGate>
                 </div>
+            )}
 
-                <div tabIndex={0} role="region" aria-label="Tabel ekonomi unit per SKU" className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                        <thead>
-                            <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
-                                <th className="py-2.5 pr-4">SKU &amp; Produk</th>
-                                <th className="py-2.5 pr-4 text-right">Harga Jual</th>
-                                <th className="py-2.5 pr-4 text-right">HPP + Kemas</th>
-                                <th className="py-2.5 pr-4 text-right">Potongan Kanal</th>
-                                <th className="py-2.5 pr-4 text-right">Cadangan Retur COD</th>
-                                <th className="py-2.5 pr-4 text-right">Laba Bersih / Unit</th>
-                                <th className="py-2.5 pr-4 text-right">Kondisi</th>
-                                <th className="py-2.5 text-right">Harga Pasar</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#1F3D2B]/10 font-mono text-[12.5px] tabular-nums">
-                            {skus.map((row) => {
-                                const positive = row.net_margin_pct >= 0;
-                                const zone = skuZoneLabel(row.classification);
+            {/* TAB 2: WILAYAH & SARING COD */}
+            {activeTab === 'cod' && (
+                <div role="tabpanel" aria-labelledby="analytics-tab-cod" className="flex flex-col gap-5">
+                    <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
+                        <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                            <div className="flex items-center gap-2">
+                                <span
+                                    className="material-symbols-outlined text-[20px] text-[#4A551F]"
+                                    aria-hidden="true"
+                                >
+                                    map
+                                </span>
+                                <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                    Peta Wilayah Retur COD
+                                </h2>
+                            </div>
+                            <StatusBadge tone={urgentZones > 0 ? 'danger' : 'ok'} icon="warning">
+                                {urgentZones} zona merah
+                            </StatusBadge>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                            {codHeatmap.map((item) => {
+                                const action = shortCodAction(item.tone);
                                 return (
-                                    <tr key={row.sku_code}>
-                                        <td className="py-3 pr-4">
-                                            <p className="font-semibold text-[#1F3D2B]">{row.sku_code}</p>
-                                            <p className="font-body text-[11.5px] text-[#355240]">{row.sku_name}</p>
-                                        </td>
-                                        <td className="py-3 pr-4 text-right">{formatRp(row.current_price_idr)}</td>
-                                        <td className="py-3 pr-4 text-right">{formatRp(row.hpp_per_unit_idr)}</td>
-                                        <td className="py-3 pr-4 text-right">
-                                            {formatRp(row.channel_fee_per_unit_idr)}
-                                        </td>
-                                        <td className="py-3 pr-4 text-right">
-                                            {formatRp(row.cod_reserve_per_unit_idr)}
-                                        </td>
-                                        <td
-                                            className={
-                                                positive
-                                                    ? 'py-3 pr-4 text-right text-[#15473E] font-semibold'
-                                                    : 'py-3 pr-4 text-right text-[#7A1F1A] font-semibold'
-                                            }
-                                        >
-                                            {formatRp(row.net_profit_per_unit_idr)} (
-                                            {row.net_margin_pct.toFixed(1).replace('.', ',')}%)
-                                        </td>
-                                        <td
-                                            className={`py-3 pr-4 text-right font-body text-[12px] font-semibold ${zone.color}`}
-                                        >
-                                            {zone.text}
-                                        </td>
-                                        <td className="py-3 text-right">
-                                            <button
-                                                type="button"
-                                                disabled={marketLoading}
-                                                onClick={() => handleQuickMarketCheck(row)}
-                                                className="credix-btn px-3 h-[34px] text-[11.5px] whitespace-nowrap disabled:opacity-60"
-                                            >
-                                                Cek Pasar
-                                            </button>
-                                        </td>
-                                    </tr>
+                                    <div
+                                        key={item.province}
+                                        className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 flex flex-col gap-2.5"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <span
+                                                    className="material-symbols-outlined text-[18px] text-[#4A551F] shrink-0"
+                                                    aria-hidden="true"
+                                                >
+                                                    location_on
+                                                </span>
+                                                <span className="font-title text-[14.5px] font-semibold text-[#1F3D2B] truncate">
+                                                    {item.province}
+                                                </span>
+                                            </div>
+                                            <StatusBadge tone={action.badgeTone}>
+                                                {item.rts_rate_pct.toFixed(1).replace('.', ',')}%
+                                            </StatusBadge>
+                                        </div>
+
+                                        <p className="font-mono text-[12px] text-[#355240] tabular-nums">
+                                            {item.returned_orders}/{item.total_cod_orders} retur · Rugi{' '}
+                                            {formatRp(item.loss_idr)}
+                                        </p>
+
+                                        <StatusBadge tone={action.badgeTone} icon={action.icon} className="w-fit">
+                                            {action.label}
+                                        </StatusBadge>
+                                    </div>
                                 );
                             })}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
-
-            {/* Pembanding Harga Pasar Kompetitor (SerpApi Google Shopping, cache 24 jam) */}
-            <section
-                ref={marketPanelRef}
-                className="credix-card rounded-[24px] p-6 flex flex-col gap-4"
-                aria-labelledby="market-price-heading"
-            >
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
-                    <div>
-                        <h2
-                            id="market-price-heading"
-                            className="font-title text-headline-md font-semibold text-[#1F3D2B]"
-                        >
-                            Pembanding Harga Pasar (Google Shopping)
-                        </h2>
-                        <p className="font-body text-[13px] text-[#355240] mt-0.5">
-                            Bandingkan harga jual SKU Anda dan rekomendasi harga Gerbang B dengan listing produk serupa.
-                            Data disimpan di cache 24 jam untuk menghemat kredit SerpApi.
-                        </p>
-                    </div>
-                    <span className="font-label text-[11.5px] font-semibold px-3 py-1 rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/12 text-[#355240]">
-                        {serpapiConfigured ? 'SerpApi aktif' : 'Opsional · belum aktif'}
-                    </span>
-                </div>
-
-                {!serpapiConfigured && (
-                    <div className="rounded-[14px] bg-[#F7EEDB] border border-[#855718]/25 px-4 py-3 text-[13px] text-[#613E0E] font-body">
-                        Isi <code className="font-mono">SERPAPI_API_KEY</code> pada file{' '}
-                        <code className="font-mono">.env</code> untuk mengaktifkan pencarian harga pasar langsung.
-                        Kalkulasi margin dan seluruh fitur audit tetap berjalan normal tanpa kunci ini.
-                    </div>
-                )}
-
-                <form onSubmit={handleMarketFormSubmit} className="flex flex-col sm:flex-row gap-3 items-stretch">
-                    <div className="flex-1 flex flex-col gap-1">
-                        <label htmlFor="market-query-input" className="font-label text-[12px] text-[#355240]">
-                            Kata kunci produk pembanding
-                        </label>
-                        <input
-                            id="market-query-input"
-                            type="text"
-                            maxLength={120}
-                            value={marketQuery}
-                            onChange={(e) => {
-                                setMarketQuery(e.target.value);
-                                if (marketSkuRef && e.target.value.trim() !== marketSkuRef.sku_name) {
-                                    setMarketSkuRef(null);
-                                }
-                            }}
-                            placeholder="Contoh: Kamis Batik Modern Lengan Panjang"
-                            className="h-[44px] rounded-[12px] border border-[#1F3D2B]/20 bg-white px-3.5 text-[13.5px] text-[#1F3D2B] focus:border-[#4A551F]"
-                        />
-                    </div>
-                    <div className="flex items-end">
-                        <button
-                            type="submit"
-                            disabled={marketLoading}
-                            className="credix-btn-solid h-[44px] px-5 text-[13px] w-full sm:w-auto disabled:opacity-60"
-                        >
-                            {marketLoading ? 'Mencari harga pasar...' : 'Cari Harga Pasar'}
-                        </button>
-                    </div>
-                </form>
-
-                {marketError && (
-                    <div
-                        role="alert"
-                        className="rounded-[14px] bg-[#F7E4E2] border border-[#9B2C26]/25 px-4 py-3 text-[13px] text-[#7A1F1A] font-body"
-                    >
-                        {marketError}
-                    </div>
-                )}
-
-                {marketReport && (
-                    <div className="flex flex-col gap-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px] font-body text-[#355240]">
-                            <span>{marketReport.message}</span>
-                            {marketReport.cache_hit && (
-                                <span className="font-label text-[11.5px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EDF1DC] text-[#4A551F]">
-                                    Cache 24 jam
-                                </span>
-                            )}
                         </div>
+                    </section>
 
-                        {marketReport.summary && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                                <div className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-3.5">
-                                    <p className="font-label text-[11.5px] text-[#355240]">Harga Terendah</p>
-                                    <p className="font-mono text-[18px] font-bold text-[#1F3D2B] tabular-nums mt-0.5">
-                                        {formatRp(marketReport.summary.min_price_idr)}
-                                    </p>
-                                </div>
-                                <div className="rounded-[14px] bg-[#1F3D2B] text-[#FAF8F3] p-3.5">
-                                    <p className="font-label text-[11.5px] text-[#ACBD5E]">Median Pasar</p>
-                                    <p className="font-mono text-[18px] font-bold text-white tabular-nums mt-0.5">
-                                        {formatRp(marketReport.summary.median_price_idr)}
-                                    </p>
-                                </div>
-                                <div className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-3.5">
-                                    <p className="font-label text-[11.5px] text-[#355240]">Harga Tertinggi</p>
-                                    <p className="font-mono text-[18px] font-bold text-[#1F3D2B] tabular-nums mt-0.5">
-                                        {formatRp(marketReport.summary.max_price_idr)}
-                                    </p>
-                                </div>
-                                <div className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-3.5">
-                                    <p className="font-label text-[11.5px] text-[#355240]">
-                                        Posisi {marketReport.sku_code ? marketReport.sku_code : 'SKU'}
-                                    </p>
-                                    {(() => {
-                                        const curPos = marketPositionLabel(marketReport.current_position);
-                                        const recPos = marketPositionLabel(marketReport.recommended_position);
-                                        return (
-                                            <div className="mt-1 flex flex-col gap-0.5 text-[12px] font-body">
-                                                {curPos ? (
-                                                    <span className={`font-semibold ${curPos.className}`}>
-                                                        Saat ini: {curPos.text}
-                                                    </span>
-                                                ) : (
-                                                    <span className="text-[#355240]">
-                                                        Rata-rata: {formatRp(marketReport.summary.avg_price_idr)}
-                                                    </span>
-                                                )}
-                                                {recPos && (
-                                                    <span className={recPos.className}>Rekomendasi: {recPos.text}</span>
-                                                )}
-                                            </div>
-                                        );
-                                    })()}
-                                </div>
-                            </div>
-                        )}
-
-                        {marketReport.listings.length > 0 && (
-                            <div
-                                tabIndex={0}
-                                role="region"
-                                aria-label="Daftar harga produk pembanding"
-                                className="overflow-x-auto"
-                            >
-                                <table className="w-full text-left border-collapse">
-                                    <thead>
-                                        <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
-                                            <th className="py-2 pr-4">Produk</th>
-                                            <th className="py-2 pr-4">Toko / Sumber</th>
-                                            <th className="py-2 pr-4 text-right">Harga</th>
-                                            <th className="py-2 text-right">Tautan</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-[#1F3D2B]/10 text-[12.5px]">
-                                        {marketReport.listings.map((item, idx) => (
-                                            <tr key={`${item.source}-${idx}`}>
-                                                <td className="py-2.5 pr-4 font-body text-[#1F3D2B]">{item.title}</td>
-                                                <td className="py-2.5 pr-4 font-body text-[#355240]">{item.source}</td>
-                                                <td className="py-2.5 pr-4 text-right font-mono font-semibold text-[#1F3D2B] tabular-nums">
-                                                    {formatRp(item.price_idr)}
-                                                </td>
-                                                <td className="py-2.5 text-right font-label">
-                                                    {item.link && item.link.startsWith('https://') ? (
-                                                        <a
-                                                            href={item.link}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            className="text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F]"
-                                                        >
-                                                            Lihat
-                                                        </a>
-                                                    ) : (
-                                                        <span className="text-[#355240]/60">Tidak ada</span>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </div>
-                )}
-            </section>
-
-            {/* T6 Tariff Drift Watcher */}
-            {tariffAlerts.map((alert) => (
-                <section
-                    key={alert.platform}
-                    className="rounded-[20px] bg-[#E8DCC4]/75 border border-[#1F3D2B]/14 px-6 py-4 flex flex-wrap items-center justify-between gap-3"
-                >
-                    <p className="font-body text-[13.5px] font-semibold text-[#613E0E]">{alert.message}</p>
-                    <Link
-                        href="/approvals"
-                        className="font-label text-[12.5px] font-semibold text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F]"
+                    <FeatureGate
+                        featureKey="analytics.cod_screening"
+                        permission="cod.screen"
+                        minTier="plus"
+                        title="Antrean Saring COD Pra-Kirim & Konfirmasi WhatsApp"
                     >
-                        {alert.affected_skus} SKU terdampak · Tinjau di Gerbang B
-                    </Link>
-                </section>
-            ))}
+                        <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
+                                <div className="flex items-center gap-2">
+                                    <span
+                                        className="material-symbols-outlined text-[20px] text-[#4A551F]"
+                                        aria-hidden="true"
+                                    >
+                                        verified_user
+                                    </span>
+                                    <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                        Antrean Saring COD Pra-Kirim
+                                    </h2>
+                                </div>
 
-            {/* Biaya Operasional Luar Marketplace + Scan Nota OCR & Paket Promo Bundling */}
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                <div className="lg:col-span-6 credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                    <div className="border-b border-[#1F3D2B]/12 pb-3">
-                        <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
-                            Biaya Operasional Luar &amp; Scan Struk (OCR)
-                        </h2>
-                        <p className="font-body text-[13px] text-[#355240] mt-0.5">
-                            Catat pembelian lakban, kardus, gaji lembur, atau iklan luar. Entri Admin Keuangan menunggu
-                            persetujuan Pemilik Toko sebelum memotong laba bersih.
-                        </p>
-                    </div>
-
-                    {canManageFin && (
-                        <form onSubmit={submitExpense} className="flex flex-col gap-3">
-                            <div className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-3.5 flex flex-col gap-2">
-                                <label htmlFor="exp-receipt" className="font-label text-[12px] text-[#355240]">
-                                    Foto Nota / Struk Belanja (Opsional untuk isi otomatis OCR)
-                                </label>
-                                <div className="flex flex-col sm:flex-row gap-2">
-                                    <input
-                                        ref={receiptRef}
-                                        id="exp-receipt"
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={(e) => {
-                                            expenseForm.setData('receipt', e.target.files?.[0] ?? null);
-                                            setReceiptOcrError(null);
-                                        }}
-                                        className="flex-1 rounded-[10px] bg-white border border-[#1F3D2B]/16 px-2.5 py-1.5 font-mono text-[11.5px]"
-                                    />
+                                {canScreenCod && (
                                     <button
                                         type="button"
-                                        disabled={!expenseForm.data.receipt || Boolean(receiptOcrStage)}
-                                        onClick={handleScanReceiptOcr}
-                                        className="credix-btn px-3.5 h-[40px] text-[12px] shrink-0"
+                                        onClick={() => setCodCreateModalOpen(true)}
+                                        className="credix-btn-purple h-[38px] px-4 text-[12.5px]"
                                     >
-                                        {receiptOcrStage ? receiptOcrStage : 'Baca Struk (OCR)'}
+                                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                            add
+                                        </span>
+                                        <span>Saring Pesanan COD</span>
                                     </button>
-                                </div>
-                                {receiptOcrError && (
-                                    <p role="alert" className="font-body text-[12px] text-[#7A1F1A]">
-                                        {receiptOcrError}
-                                    </p>
                                 )}
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div className="flex flex-col gap-1">
-                                    <label htmlFor="exp-title" className="font-label text-[12px] text-[#355240]">
-                                        Nama Pengeluaran
-                                    </label>
-                                    <input
-                                        id="exp-title"
-                                        type="text"
-                                        required
-                                        value={expenseForm.data.title}
-                                        onChange={(e) => expenseForm.setData('title', e.target.value)}
-                                        className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
-                                    />
-                                </div>
-                                <div className="flex flex-col gap-1">
-                                    <label htmlFor="exp-cat" className="font-label text-[12px] text-[#355240]">
-                                        Kategori Biaya
-                                    </label>
-                                    <select
-                                        id="exp-cat"
-                                        value={expenseForm.data.category}
-                                        onChange={(e) => expenseForm.setData('category', e.target.value)}
-                                        className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px]"
+                            <DataTable
+                                caption="Daftar pesanan COD yang disaring sebelum kirim"
+                                columns={codColumns}
+                                rows={codRiskReviews}
+                                rowKey={(item) => item.id}
+                                pageSize={6}
+                                itemLabel="pesanan COD"
+                                emptyIcon="local_shipping"
+                                emptyTitle="Belum ada pesanan COD disaring"
+                                emptyAction={
+                                    canScreenCod ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setCodCreateModalOpen(true)}
+                                            className="credix-btn-solid h-[38px] px-4 text-[12.5px]"
+                                        >
+                                            Saring Pesanan Pertama
+                                        </button>
+                                    ) : undefined
+                                }
+                            />
+                        </section>
+                    </FeatureGate>
+                </div>
+            )}
+
+            {/* TAB 3: BIAYA LUAR & BUNDLING */}
+            {activeTab === 'ops' && (
+                <div
+                    role="tabpanel"
+                    aria-labelledby="analytics-tab-ops"
+                    className="grid grid-cols-1 lg:grid-cols-2 gap-5"
+                >
+                    <FeatureGate
+                        featureKey="analytics.expenses"
+                        permission="ops.manage"
+                        minTier="plus"
+                        title="Catatan Biaya Operasional Luar & Scan Nota OCR"
+                    >
+                        <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4 h-full">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                                <div className="flex items-center gap-2">
+                                    <span
+                                        className="material-symbols-outlined text-[20px] text-[#4A551F]"
+                                        aria-hidden="true"
                                     >
-                                        <option value="packaging">Kardus, Lakban &amp; Kemasan</option>
-                                        <option value="payroll">Gaji &amp; Lembur Tim Gudang</option>
-                                        <option value="external_ads">Iklan Luar &amp; Kreator</option>
-                                        <option value="utilities">Listrik, Internet &amp; Sewa</option>
-                                        <option value="other">Operasional Lainnya</option>
-                                    </select>
+                                        receipt_long
+                                    </span>
+                                    <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                        Biaya Operasional Luar
+                                    </h2>
                                 </div>
-                                <div className="flex flex-col gap-1">
-                                    <label htmlFor="exp-vendor" className="font-label text-[12px] text-[#355240]">
-                                        Toko / Vendor
-                                    </label>
-                                    <input
-                                        id="exp-vendor"
-                                        type="text"
-                                        placeholder="Toko Kemasan Jaya"
-                                        value={expenseForm.data.vendor_name}
-                                        onChange={(e) => expenseForm.setData('vendor_name', e.target.value)}
-                                        className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
-                                    />
-                                </div>
-                                <div className="flex flex-col gap-1">
-                                    <label htmlFor="exp-amount" className="font-label text-[12px] text-[#355240]">
-                                        Nominal Biaya (Rp)
-                                    </label>
-                                    <input
-                                        id="exp-amount"
-                                        type="number"
-                                        min={1}
-                                        step={1}
-                                        required
-                                        value={expenseForm.data.amount_idr}
-                                        onChange={(e) => expenseForm.setData('amount_idr', Number(e.target.value))}
-                                        className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px] tabular-nums"
-                                    />
-                                </div>
+                                {canManageFin && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setExpenseModalOpen(true)}
+                                        className="credix-btn-purple h-[36px] px-3.5 text-[12px]"
+                                    >
+                                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                            document_scanner
+                                        </span>
+                                        <span>Catat / Scan Nota</span>
+                                    </button>
+                                )}
                             </div>
 
+                            <DataTable
+                                caption="Catatan biaya operasional luar marketplace"
+                                columns={expenseColumns}
+                                rows={operatingExpenses}
+                                rowKey={(exp) => exp.id}
+                                pageSize={5}
+                                itemLabel="biaya"
+                                emptyIcon="receipt_long"
+                                emptyTitle="Belum ada biaya luar tercatat"
+                            />
+                        </section>
+                    </FeatureGate>
+
+                    <FeatureGate
+                        featureKey="analytics.bundling"
+                        permission="ops.manage"
+                        minTier="plus"
+                        title="Simulasi & Pengajuan Paket Promo Bundling"
+                    >
+                        <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4 h-full">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                                <div className="flex items-center gap-2">
+                                    <span
+                                        className="material-symbols-outlined text-[20px] text-[#4A551F]"
+                                        aria-hidden="true"
+                                    >
+                                        redeem
+                                    </span>
+                                    <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                        Paket Promo Bundling
+                                    </h2>
+                                </div>
+                                {canManageFin && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setPromoModalOpen(true)}
+                                        className="credix-btn-purple h-[36px] px-3.5 text-[12px]"
+                                    >
+                                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                            add
+                                        </span>
+                                        <span>Buat Bundling</span>
+                                    </button>
+                                )}
+                            </div>
+
+                            <DataTable
+                                caption="Daftar usulan paket promo bundling"
+                                columns={promoColumns}
+                                rows={promoProposals}
+                                rowKey={(p) => p.id}
+                                pageSize={5}
+                                itemLabel="paket promo"
+                                emptyIcon="redeem"
+                                emptyTitle="Belum ada paket bundling diajukan"
+                            />
+                        </section>
+                    </FeatureGate>
+                </div>
+            )}
+
+            {/* Modal: Pembanding Harga Pasar */}
+            <Modal
+                open={marketModalOpen}
+                onClose={() => setMarketModalOpen(false)}
+                icon="travel_explore"
+                title="Pembanding Harga Pasar"
+                subtitle={serpapiConfigured ? 'Google Shopping · Cache 24 jam' : 'SerpApi opsional belum diatur'}
+                size="lg"
+            >
+                <FeatureGate
+                    featureKey="analytics.market_price"
+                    permission="market.price"
+                    minTier="pro"
+                    title="Pembanding Harga Pasar Kompetitor (Google Shopping)"
+                >
+                    <div className="flex flex-col gap-4">
+                        <form onSubmit={handleMarketFormSubmit} className="flex flex-col sm:flex-row gap-2.5">
+                            <label htmlFor="market-query-input" className="sr-only">
+                                Kata kunci produk pembanding
+                            </label>
+                            <input
+                                id="market-query-input"
+                                type="text"
+                                maxLength={120}
+                                value={marketQuery}
+                                onChange={(e) => {
+                                    setMarketQuery(e.target.value);
+                                    if (marketSkuRef && e.target.value.trim() !== marketSkuRef.sku_name) {
+                                        setMarketSkuRef(null);
+                                    }
+                                }}
+                                placeholder="Cari nama produk pembanding..."
+                                className="flex-1 h-[42px] rounded-[12px] border border-[#1F3D2B]/20 bg-white px-3.5 text-[13.5px] text-[#1F3D2B]"
+                            />
                             <button
                                 type="submit"
-                                disabled={expenseForm.processing}
-                                className="credix-btn-purple w-full h-[44px] text-[13px]"
+                                disabled={marketLoading}
+                                className="credix-btn-solid h-[42px] px-5 text-[13px] shrink-0"
                             >
-                                {expenseForm.processing
-                                    ? 'Menyimpan...'
-                                    : isOwner
-                                      ? 'Simpan & Potong Laba Bersih'
-                                      : 'Kirim Draft Biaya ke Pemilik Toko'}
+                                {marketLoading ? 'Mencari...' : 'Cari Harga'}
                             </button>
                         </form>
-                    )}
 
-                    <div className="flex flex-col divide-y divide-[#1F3D2B]/10 pt-1">
-                        {operatingExpenses.length === 0 ? (
-                            <p className="font-body text-[13px] text-[#355240]">
-                                Belum ada catatan biaya operasional luar marketplace.
-                            </p>
-                        ) : (
-                            operatingExpenses.slice(0, 6).map((exp) => (
-                                <div
-                                    key={exp.id}
-                                    className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-[13px]"
-                                >
-                                    <div>
-                                        <p className="font-title font-semibold text-[#1F3D2B]">{exp.title}</p>
-                                        <p className="font-mono text-[11.5px] text-[#355240]">
-                                            {exp.periodMonth} · {exp.category} · {exp.submittedBy}
-                                        </p>
-                                    </div>
-                                    <div className="flex items-center gap-2.5">
-                                        <span className="font-mono font-semibold text-[#1F3D2B] tabular-nums">
-                                            {exp.amountFormatted}
-                                        </span>
-                                        {exp.status === 'pending' && isOwner ? (
-                                            <div className="inline-flex gap-1.5">
-                                                <button
-                                                    type="button"
-                                                    disabled={busyKey === `exp-${exp.id}`}
-                                                    onClick={() => decideExpenseInline(exp.id, 'approve')}
-                                                    className="font-label text-[11.5px] font-semibold text-[#15473E] underline"
-                                                >
-                                                    Setujui
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={busyKey === `exp-${exp.id}`}
-                                                    onClick={() => decideExpenseInline(exp.id, 'reject')}
-                                                    className="font-label text-[11.5px] font-semibold text-[#7A1F1A] underline"
-                                                >
-                                                    Tolak
-                                                </button>
-                                            </div>
-                                        ) : (
-                                            <span
-                                                className={
-                                                    exp.status === 'approved'
-                                                        ? 'font-label text-[11.5px] font-semibold text-[#15473E]'
-                                                        : exp.status === 'rejected'
-                                                          ? 'font-label text-[11.5px] font-semibold text-[#7A1F1A]'
-                                                          : 'font-label text-[11.5px] font-semibold text-[#613E0E]'
-                                                }
-                                            >
-                                                {exp.status === 'approved'
-                                                    ? 'Disetujui'
-                                                    : exp.status === 'rejected'
-                                                      ? 'Ditolak'
-                                                      : 'Menunggu'}
-                                            </span>
-                                        )}
-                                    </div>
+                        {marketError && (
+                            <div
+                                role="alert"
+                                className="rounded-[12px] bg-[#F7E4E2] border border-[#9B2C26]/25 px-3.5 py-2.5 text-[12.5px] text-[#7A1F1A]"
+                            >
+                                {marketError}
+                            </div>
+                        )}
+
+                        {marketReport && (
+                            <div className="flex flex-col gap-4">
+                                <div className="flex items-center justify-between gap-2 text-[12.5px] text-[#355240]">
+                                    <span>{marketReport.message}</span>
+                                    {marketReport.cache_hit && <StatusBadge tone="accent">Cache 24j</StatusBadge>}
                                 </div>
-                            ))
+
+                                {marketReport.summary && (
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                        <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
+                                            <p className="font-label text-[11px] text-[#355240]">Terendah</p>
+                                            <p className="font-mono text-[15px] font-bold text-[#1F3D2B] mt-0.5">
+                                                {formatRp(marketReport.summary.min_price_idr)}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-[14px] bg-[#1F3D2B] text-[#FAF8F3] p-3">
+                                            <p className="font-label text-[11px] text-[#ACBD5E]">Median Pasar</p>
+                                            <p className="font-mono text-[15px] font-bold text-white mt-0.5">
+                                                {formatRp(marketReport.summary.median_price_idr)}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
+                                            <p className="font-label text-[11px] text-[#355240]">Tertinggi</p>
+                                            <p className="font-mono text-[15px] font-bold text-[#1F3D2B] mt-0.5">
+                                                {formatRp(marketReport.summary.max_price_idr)}
+                                            </p>
+                                        </div>
+                                        <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3 flex flex-col justify-between">
+                                            <p className="font-label text-[11px] text-[#355240]">Posisi SKU</p>
+                                            {(() => {
+                                                const cur = marketPositionLabel(marketReport.current_position);
+                                                return cur ? (
+                                                    <StatusBadge tone={cur.tone} className="w-fit mt-1">
+                                                        {cur.text}
+                                                    </StatusBadge>
+                                                ) : (
+                                                    <span className="font-mono text-[13px] font-semibold">
+                                                        {formatRp(marketReport.summary.avg_price_idr)}
+                                                    </span>
+                                                );
+                                            })()}
+                                        </div>
+                                    </div>
+                                )}
+
+                                {marketReport.listings.length > 0 && (
+                                    <DataTable
+                                        caption="Daftar harga produk pembanding"
+                                        columns={listingColumns}
+                                        rows={marketReport.listings}
+                                        rowKey={(item, idx) => `${item.source}-${idx}`}
+                                        pageSize={5}
+                                        itemLabel="produk"
+                                    />
+                                )}
+                            </div>
                         )}
                     </div>
-                </div>
+                </FeatureGate>
+            </Modal>
 
-                {/* Kalkulator & Pengajuan Paket Promo Bundling (HITL) */}
-                <div className="lg:col-span-6 credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                    <div className="border-b border-[#1F3D2B]/12 pb-3">
-                        <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
-                            Simulasi &amp; Pengajuan Paket Promo Bundling
-                        </h2>
-                        <p className="font-body text-[13px] text-[#355240] mt-0.5">
-                            Uji margin paket bundling lintas SKU. Paket dengan margin tipis di bawah 5% wajib disetujui
-                            langsung oleh Pemilik Toko.
-                        </p>
-                    </div>
-
-                    {canManageFin &&
-                        (() => {
-                            const p1 = skus.find((s) => s.sku_code === promoForm.data.primary_sku);
-                            const p2 = skus.find((s) => s.sku_code === promoForm.data.secondary_sku);
-                            const normalTotal =
-                                (p1?.current_price_idr ?? 0) * promoForm.data.primary_qty +
-                                (p2 && promoForm.data.secondary_qty > 0
-                                    ? p2.current_price_idr * promoForm.data.secondary_qty
-                                    : 0);
-                            const cogsTotal =
-                                (p1?.hpp_per_unit_idr ?? 0) * promoForm.data.primary_qty +
-                                (p2 && promoForm.data.secondary_qty > 0
-                                    ? p2.hpp_per_unit_idr * promoForm.data.secondary_qty
-                                    : 0);
-                            const estFee = Math.round(promoForm.data.bundle_price_idr * (promoForm.data.fee_pct / 100));
-                            const estNet =
-                                promoForm.data.bundle_price_idr -
-                                estFee -
-                                promoForm.data.campaign_subsidy_idr -
-                                cogsTotal;
-                            const estMarginPct =
-                                promoForm.data.bundle_price_idr > 0
-                                    ? (estNet / promoForm.data.bundle_price_idr) * 100
-                                    : 0;
-
-                            return (
-                                <form onSubmit={submitPromoProposal} className="flex flex-col gap-3">
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <div className="flex flex-col gap-1">
-                                            <label htmlFor="prm-name" className="font-label text-[12px] text-[#355240]">
-                                                Nama Paket Promo
-                                            </label>
-                                            <input
-                                                id="prm-name"
-                                                type="text"
-                                                required
-                                                value={promoForm.data.bundle_name}
-                                                onChange={(e) => promoForm.setData('bundle_name', e.target.value)}
-                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
-                                            />
-                                        </div>
-                                        <div className="flex flex-col gap-1">
-                                            <label htmlFor="prm-plat" className="font-label text-[12px] text-[#355240]">
-                                                Kanal Kampanye
-                                            </label>
-                                            <select
-                                                id="prm-plat"
-                                                value={promoForm.data.platform}
-                                                onChange={(e) => promoForm.setData('platform', e.target.value)}
-                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px]"
-                                            >
-                                                <option value="shopee">Shopee</option>
-                                                <option value="tiktok">TikTok Shop</option>
-                                                <option value="tokopedia">Tokopedia</option>
-                                            </select>
-                                        </div>
-                                        <div className="flex flex-col gap-1">
-                                            <label htmlFor="prm-sku1" className="font-label text-[12px] text-[#355240]">
-                                                SKU Utama
-                                            </label>
-                                            <select
-                                                id="prm-sku1"
-                                                value={promoForm.data.primary_sku}
-                                                onChange={(e) => promoForm.setData('primary_sku', e.target.value)}
-                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[12.5px]"
-                                            >
-                                                {skus.map((s) => (
-                                                    <option key={s.sku_code} value={s.sku_code}>
-                                                        {s.sku_code}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                        <div className="flex flex-col gap-1">
-                                            <label htmlFor="prm-sku2" className="font-label text-[12px] text-[#355240]">
-                                                SKU Kedua (Opsional)
-                                            </label>
-                                            <select
-                                                id="prm-sku2"
-                                                value={promoForm.data.secondary_sku}
-                                                onChange={(e) => {
-                                                    const v = e.target.value;
-                                                    promoForm.setData((prev) => ({
-                                                        ...prev,
-                                                        secondary_sku: v,
-                                                        secondary_qty: v ? Math.max(1, prev.secondary_qty) : 0,
-                                                    }));
-                                                }}
-                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[12.5px]"
-                                            >
-                                                <option value="">Tanpa SKU kedua</option>
-                                                {skus.map((s) => (
-                                                    <option key={s.sku_code} value={s.sku_code}>
-                                                        {s.sku_code}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        </div>
-                                        <div className="flex flex-col gap-1">
-                                            <label
-                                                htmlFor="prm-price"
-                                                className="font-label text-[12px] text-[#355240]"
-                                            >
-                                                Harga Paket Bundling (Rp)
-                                            </label>
-                                            <input
-                                                id="prm-price"
-                                                type="number"
-                                                min={1000}
-                                                step={1}
-                                                value={promoForm.data.bundle_price_idr}
-                                                onChange={(e) =>
-                                                    promoForm.setData('bundle_price_idr', Number(e.target.value))
-                                                }
-                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px] tabular-nums"
-                                            />
-                                        </div>
-                                        <div className="flex flex-col gap-1">
-                                            <label htmlFor="prm-fee" className="font-label text-[12px] text-[#355240]">
-                                                Total Komisi &amp; Admin (%)
-                                            </label>
-                                            <input
-                                                id="prm-fee"
-                                                type="number"
-                                                min={0}
-                                                max={45}
-                                                step={0.5}
-                                                value={promoForm.data.fee_pct}
-                                                onChange={(e) => promoForm.setData('fee_pct', Number(e.target.value))}
-                                                className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px] tabular-nums"
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-3.5 flex flex-wrap items-center justify-between gap-2">
-                                        <div>
-                                            <p className="font-mono text-[12px] text-[#355240]">
-                                                Harga normal {formatRp(normalTotal)} · HPP {formatRp(cogsTotal)}
-                                            </p>
-                                            <p className="font-mono text-[14px] font-bold text-[#1F3D2B] tabular-nums mt-0.5">
-                                                Estimasi laba paket: {formatRp(estNet)} (
-                                                {estMarginPct.toFixed(1).replace('.', ',')}%)
-                                            </p>
-                                        </div>
-                                        {estMarginPct < 5 && (
-                                            <span className="font-label text-[11.5px] font-semibold text-[#7A1F1A]">
-                                                Wajib Izin Pemilik (&lt;5%)
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    <button
-                                        type="submit"
-                                        disabled={promoForm.processing}
-                                        className="credix-btn-purple w-full h-[44px] text-[13px]"
-                                    >
-                                        {promoForm.processing
-                                            ? 'Mengajukan...'
-                                            : 'Ajukan Paket Promo ke Kotak Persetujuan'}
-                                    </button>
-                                </form>
-                            );
-                        })()}
-
-                    {promoProposals.length > 0 && (
-                        <div className="flex flex-col divide-y divide-[#1F3D2B]/10 pt-1">
-                            {promoProposals.slice(0, 4).map((p) => (
-                                <div key={p.id} className="py-2 flex items-center justify-between gap-2 text-[12.5px]">
-                                    <div>
-                                        <p className="font-title font-semibold text-[#1F3D2B]">{p.bundleName}</p>
-                                        <p className="font-mono text-[11.5px] text-[#355240]">
-                                            {formatRp(p.bundlePriceIdr)} · Laba {formatRp(p.netProfitIdr)} (
-                                            {p.netMarginPct.toFixed(1).replace('.', ',')}%)
-                                        </p>
-                                    </div>
-                                    <span className="font-label text-[11.5px] font-semibold text-[#4A551F]">
-                                        {p.status === 'approved'
-                                            ? 'Disetujui'
-                                            : p.status === 'rejected'
-                                              ? 'Ditolak'
-                                              : 'Menunggu Izin'}
-                                    </span>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            </section>
-
-            {/* Saring Pesanan COD Berisiko Sebelum Kirim & Draf Konfirmasi WhatsApp */}
-            <section className="credix-card rounded-[24px] p-6 flex flex-col gap-5">
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
-                    <div>
-                        <span className="font-label text-[12px] font-semibold uppercase tracking-[0.06em] text-[#4A551F]">
-                            Pencegahan Paket Gagal Kirim
-                        </span>
-                        <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B] mt-0.5">
-                            Saring Pesanan COD Berisiko &amp; Draf Konfirmasi WhatsApp
-                        </h2>
-                        <p className="font-body text-[13px] text-[#355240] mt-0.5">
-                            Periksa pesanan COD baru terhadap rasio retur wilayah toko Anda dan kirim pesan konfirmasi
-                            sebelum paket dicetak resinya.
-                        </p>
-                    </div>
-                    <span className="font-mono text-[12.5px] font-semibold text-[#4A551F] tabular-nums">
-                        {codRiskReviews.length} pesanan disaring
-                    </span>
-                </div>
-
-                {canScreenCod && (
-                    <form
-                        onSubmit={submitCodReview}
-                        className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
-                    >
-                        <div className="lg:col-span-2 flex flex-col gap-1">
+            {/* Modal: Create COD Risk Review */}
+            <Modal
+                open={codCreateModalOpen}
+                onClose={() => setCodCreateModalOpen(false)}
+                icon="local_shipping"
+                title="Saring Pesanan COD"
+                subtitle="Hitung risiko retur wilayah dan siapkan pesan WhatsApp."
+                size="md"
+            >
+                <form onSubmit={submitCodReview} className="flex flex-col gap-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="flex flex-col gap-1">
                             <label htmlFor="cod-order" className="font-label text-[12px] text-[#355240]">
                                 No. Pesanan
                             </label>
@@ -1408,10 +1459,10 @@ export default function AnalyticsIndex({
                                 required
                                 value={codForm.data.order_code}
                                 onChange={(e) => codForm.setData('order_code', e.target.value)}
-                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12px]"
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px]"
                             />
                         </div>
-                        <div className="lg:col-span-2 flex flex-col gap-1">
+                        <div className="flex flex-col gap-1">
                             <label htmlFor="cod-buyer" className="font-label text-[12px] text-[#355240]">
                                 Nama Pembeli
                             </label>
@@ -1424,7 +1475,7 @@ export default function AnalyticsIndex({
                                 className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
                             />
                         </div>
-                        <div className="lg:col-span-2 flex flex-col gap-1">
+                        <div className="flex flex-col gap-1">
                             <label htmlFor="cod-phone" className="font-label text-[12px] text-[#355240]">
                                 No. WhatsApp
                             </label>
@@ -1434,10 +1485,10 @@ export default function AnalyticsIndex({
                                 placeholder="0812..."
                                 value={codForm.data.buyer_phone}
                                 onChange={(e) => codForm.setData('buyer_phone', e.target.value)}
-                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12px]"
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px]"
                             />
                         </div>
-                        <div className="lg:col-span-2 flex flex-col gap-1">
+                        <div className="flex flex-col gap-1">
                             <label htmlFor="cod-region" className="font-label text-[12px] text-[#355240]">
                                 Provinsi Tujuan
                             </label>
@@ -1447,10 +1498,10 @@ export default function AnalyticsIndex({
                                 required
                                 value={codForm.data.shipping_region}
                                 onChange={(e) => codForm.setData('shipping_region', e.target.value)}
-                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[12.5px]"
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
                             />
                         </div>
-                        <div className="lg:col-span-2 flex flex-col gap-1">
+                        <div className="flex flex-col gap-1 sm:col-span-2">
                             <label htmlFor="cod-total" className="font-label text-[12px] text-[#355240]">
                                 Nilai Tagihan COD (Rp)
                             </label>
@@ -1461,134 +1512,374 @@ export default function AnalyticsIndex({
                                 step={1}
                                 value={codForm.data.cod_total_idr}
                                 onChange={(e) => codForm.setData('cod_total_idr', Number(e.target.value))}
-                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12px] tabular-nums"
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[13px] tabular-nums"
                             />
                         </div>
-                        <div className="lg:col-span-2">
-                            <button
-                                type="submit"
-                                disabled={codForm.processing}
-                                className="credix-btn-purple w-full h-[42px] text-[13px]"
-                            >
-                                {codForm.processing ? 'Menyaring...' : 'Saring Risiko COD'}
-                            </button>
+                    </div>
+                    <div className="flex justify-end gap-2 pt-2">
+                        <button
+                            type="button"
+                            onClick={() => setCodCreateModalOpen(false)}
+                            className="credix-btn h-[40px] px-4 text-[12.5px]"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={codForm.processing}
+                            className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
+                        >
+                            {codForm.processing ? 'Menyaring...' : 'Saring Risiko'}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* Modal: COD WhatsApp Draft & Decision */}
+            <Modal
+                open={Boolean(selectedCodReview)}
+                onClose={() => setSelectedCodReview(null)}
+                icon="chat"
+                title={selectedCodReview ? `Konfirmasi ${selectedCodReview.orderCode}` : ''}
+                subtitle={
+                    selectedCodReview
+                        ? `${selectedCodReview.buyerName} · ${selectedCodReview.shippingRegion} · ${formatRp(selectedCodReview.codTotalIdr)}`
+                        : undefined
+                }
+                size="md"
+            >
+                {selectedCodReview && (
+                    <div className="flex flex-col gap-4">
+                        <p className="font-body text-[13px] text-[#355240]">{selectedCodReview.riskReason}</p>
+                        <div className="rounded-[14px] bg-white border border-[#1F3D2B]/14 p-3.5 font-body text-[13px] text-[#1F3D2B]">
+                            {selectedCodReview.whatsappDraft}
                         </div>
-                    </form>
-                )}
-
-                {codRiskReviews.length === 0 ? (
-                    <p className="font-body text-[13.5px] text-[#355240]">
-                        Belum ada antrean pesanan COD pra-kirim. Masukkan pesanan COD bernilai besar atau tujuan wilayah
-                        rawan di atas untuk menyiapkan draf konfirmasi WhatsApp.
-                    </p>
-                ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {codRiskReviews.map((item) => {
-                            const isHigh = item.riskLevel === 'high';
-                            const statusMap: Record<string, string> = {
-                                pending: 'Menunggu Konfirmasi',
-                                wa_confirmed: 'WA Terkonfirmasi (Siap Kirim)',
-                                ship_approved: 'Disetujui Kirim',
-                                converted_non_cod: 'Dialihkan ke Non-COD',
-                                canceled: 'Pesanan Dibatalkan',
-                            };
-                            return (
-                                <article
-                                    key={item.id}
-                                    className={
-                                        isHigh
-                                            ? 'rounded-[18px] bg-[#F7E4E2]/55 border border-[#9B2C26]/22 p-4 flex flex-col justify-between gap-3'
-                                            : 'rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 flex flex-col justify-between gap-3'
-                                    }
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    void handleCopyWaDraft(selectedCodReview.id, selectedCodReview.whatsappDraft)
+                                }
+                                className="credix-btn h-[38px] px-4 text-[12.5px]"
+                            >
+                                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                    content_copy
+                                </span>
+                                <span>{copiedReviewId === selectedCodReview.id ? 'Tersalin' : 'Salin Pesan'}</span>
+                            </button>
+                            {selectedCodReview.buyerPhone &&
+                                selectedCodReview.buyerPhone.replace(/\D/g, '').length >= 8 && (
+                                    <a
+                                        href={`https://wa.me/${selectedCodReview.buyerPhone.replace(/\D/g, '')}?text=${encodeURIComponent(selectedCodReview.whatsappDraft)}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="credix-btn-solid h-[38px] px-4 text-[12.5px]"
+                                    >
+                                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                            open_in_new
+                                        </span>
+                                        <span>Buka WhatsApp</span>
+                                    </a>
+                                )}
+                        </div>
+                        {canScreenCod && selectedCodReview.status === 'pending' && (
+                            <div className="pt-3 border-t border-[#1F3D2B]/12 flex flex-wrap gap-2">
+                                <button
+                                    type="button"
+                                    disabled={busyKey === `cod-${selectedCodReview.id}`}
+                                    onClick={() => decideCodReview(selectedCodReview.id, 'wa_confirmed')}
+                                    className="credix-btn-purple h-[38px] px-4 text-[12.5px]"
                                 >
-                                    <div className="flex flex-col gap-1.5">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-mono text-[13px] font-bold text-[#1F3D2B]">
-                                                {item.orderCode} · {item.buyerName}
-                                            </span>
-                                            <span
-                                                className={
-                                                    isHigh
-                                                        ? 'font-label text-[11.5px] font-semibold text-[#7A1F1A]'
-                                                        : 'font-label text-[11.5px] font-semibold text-[#613E0E]'
-                                                }
-                                            >
-                                                Risiko{' '}
-                                                {isHigh ? 'Tinggi' : item.riskLevel === 'medium' ? 'Sedang' : 'Rendah'}{' '}
-                                                ({item.regionRtsPct.toFixed(1).replace('.', ',')}%)
-                                            </span>
-                                        </div>
-                                        <p className="font-mono text-[12px] text-[#4A551F]">
-                                            {formatRp(item.codTotalIdr)} · {item.shippingRegion} · {item.skuCode} x
-                                            {item.quantity}
-                                        </p>
-                                        <p className="font-body text-[12.5px] text-[#355240]">{item.riskReason}</p>
-                                        <div className="rounded-[12px] bg-white/90 border border-[#1F3D2B]/10 p-3 font-body text-[12px] text-[#1F3D2B]">
-                                            {item.whatsappDraft}
-                                        </div>
-                                    </div>
-
-                                    <div className="flex flex-col gap-2 pt-1">
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleCopyWaDraft(item.id, item.whatsappDraft)}
-                                                    className="credix-btn px-3 h-[38px] text-[12px]"
-                                                >
-                                                    {copiedReviewId === item.id ? 'Pesan Tersalin' : 'Salin Pesan WA'}
-                                                </button>
-                                                {item.buyerPhone && item.buyerPhone.replace(/\D/g, '').length >= 8 && (
-                                                    <a
-                                                        href={`https://wa.me/${item.buyerPhone.replace(/\D/g, '')}?text=${encodeURIComponent(item.whatsappDraft)}`}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="credix-btn-solid px-3.5 h-[38px] text-[12px]"
-                                                    >
-                                                        Buka WhatsApp
-                                                    </a>
-                                                )}
-                                            </div>
-                                            <span className="font-label text-[11.5px] font-semibold text-[#15473E]">
-                                                {statusMap[item.status] ?? item.status}
-                                            </span>
-                                        </div>
-
-                                        {canScreenCod && item.status === 'pending' && (
-                                            <div className="flex flex-wrap gap-2 pt-1 border-t border-[#1F3D2B]/10">
-                                                <button
-                                                    type="button"
-                                                    disabled={busyKey === `cod-${item.id}`}
-                                                    onClick={() => decideCodReview(item.id, 'wa_confirmed')}
-                                                    className="font-label text-[11.5px] font-semibold text-[#15473E] underline py-1"
-                                                >
-                                                    Tandai WA Konfirmasi
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={busyKey === `cod-${item.id}`}
-                                                    onClick={() => decideCodReview(item.id, 'converted_non_cod')}
-                                                    className="font-label text-[11.5px] font-semibold text-[#4A551F] underline py-1"
-                                                >
-                                                    Ubah Non-COD
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    disabled={busyKey === `cod-${item.id}`}
-                                                    onClick={() => decideCodReview(item.id, 'canceled')}
-                                                    className="font-label text-[11.5px] font-semibold text-[#7A1F1A] underline py-1"
-                                                >
-                                                    Batalkan Kirim
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                </article>
-                            );
-                        })}
+                                    WA Terkonfirmasi
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={busyKey === `cod-${selectedCodReview.id}`}
+                                    onClick={() => decideCodReview(selectedCodReview.id, 'converted_non_cod')}
+                                    className="credix-btn h-[38px] px-4 text-[12.5px]"
+                                >
+                                    Ubah Non-COD
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={busyKey === `cod-${selectedCodReview.id}`}
+                                    onClick={() => decideCodReview(selectedCodReview.id, 'canceled')}
+                                    className="rounded-full border border-[#9B2C26]/35 bg-[#F7E4E2] px-4 h-[38px] font-label text-[12.5px] font-semibold text-[#7A1F1A]"
+                                >
+                                    Batalkan Kirim
+                                </button>
+                            </div>
+                        )}
                     </div>
                 )}
-            </section>
+            </Modal>
+
+            {/* Modal: Add Operating Expense + OCR */}
+            <Modal
+                open={expenseModalOpen}
+                onClose={() => setExpenseModalOpen(false)}
+                icon="document_scanner"
+                title="Catat Biaya Operasional"
+                subtitle="Opsional: pindai foto nota dengan OCR untuk isi otomatis."
+                size="md"
+            >
+                <form onSubmit={submitExpense} className="flex flex-col gap-3.5">
+                    <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3 flex flex-col gap-2">
+                        <label htmlFor="exp-receipt" className="font-label text-[12px] text-[#355240]">
+                            Foto Nota / Struk (Opsional)
+                        </label>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                                ref={receiptRef}
+                                id="exp-receipt"
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => {
+                                    expenseForm.setData('receipt', e.target.files?.[0] ?? null);
+                                    setReceiptOcrError(null);
+                                }}
+                                className="flex-1 rounded-[10px] bg-[#FAF8F3] border border-[#1F3D2B]/14 px-2.5 py-1.5 font-mono text-[11.5px]"
+                            />
+                            <button
+                                type="button"
+                                disabled={!expenseForm.data.receipt || Boolean(receiptOcrStage)}
+                                onClick={handleScanReceiptOcr}
+                                className="credix-btn px-3.5 h-[38px] text-[12px] shrink-0"
+                            >
+                                {receiptOcrStage ? receiptOcrStage : 'Scan OCR'}
+                            </button>
+                        </div>
+                        {receiptOcrError && (
+                            <p role="alert" className="font-body text-[12px] text-[#7A1F1A]">
+                                {receiptOcrError}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="exp-title" className="font-label text-[12px] text-[#355240]">
+                                Nama Pengeluaran
+                            </label>
+                            <input
+                                id="exp-title"
+                                type="text"
+                                required
+                                value={expenseForm.data.title}
+                                onChange={(e) => expenseForm.setData('title', e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="exp-cat" className="font-label text-[12px] text-[#355240]">
+                                Kategori
+                            </label>
+                            <select
+                                id="exp-cat"
+                                value={expenseForm.data.category}
+                                onChange={(e) => expenseForm.setData('category', e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px]"
+                            >
+                                <option value="packaging">Kardus &amp; Kemasan</option>
+                                <option value="payroll">Gaji &amp; Lembur</option>
+                                <option value="external_ads">Iklan Luar</option>
+                                <option value="utilities">Listrik &amp; Sewa</option>
+                                <option value="other">Lainnya</option>
+                            </select>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="exp-vendor" className="font-label text-[12px] text-[#355240]">
+                                Vendor / Toko
+                            </label>
+                            <input
+                                id="exp-vendor"
+                                type="text"
+                                placeholder="Toko Kemasan Jaya"
+                                value={expenseForm.data.vendor_name}
+                                onChange={(e) => expenseForm.setData('vendor_name', e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="exp-amount" className="font-label text-[12px] text-[#355240]">
+                                Nominal (Rp)
+                            </label>
+                            <input
+                                id="exp-amount"
+                                type="number"
+                                min={1}
+                                step={1}
+                                required
+                                value={expenseForm.data.amount_idr}
+                                onChange={(e) => expenseForm.setData('amount_idr', Number(e.target.value))}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[13px] tabular-nums"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2">
+                        <button
+                            type="button"
+                            onClick={() => setExpenseModalOpen(false)}
+                            className="credix-btn h-[40px] px-4 text-[12.5px]"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={expenseForm.processing}
+                            className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
+                        >
+                            {expenseForm.processing ? 'Menyimpan...' : isOwner ? 'Simpan Biaya' : 'Ajukan ke Pemilik'}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
+
+            {/* Modal: Create Promo Bundle */}
+            <Modal
+                open={promoModalOpen}
+                onClose={() => setPromoModalOpen(false)}
+                icon="redeem"
+                title="Simulasi Paket Bundling"
+                subtitle="Margin di bawah 5% wajib disetujui Pemilik Toko."
+                size="md"
+            >
+                <form onSubmit={submitPromoProposal} className="flex flex-col gap-3.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="prm-name" className="font-label text-[12px] text-[#355240]">
+                                Nama Paket
+                            </label>
+                            <input
+                                id="prm-name"
+                                type="text"
+                                required
+                                value={promoForm.data.bundle_name}
+                                onChange={(e) => promoForm.setData('bundle_name', e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="prm-plat" className="font-label text-[12px] text-[#355240]">
+                                Kanal
+                            </label>
+                            <select
+                                id="prm-plat"
+                                value={promoForm.data.platform}
+                                onChange={(e) => promoForm.setData('platform', e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px]"
+                            >
+                                <option value="shopee">Shopee</option>
+                                <option value="tiktok">TikTok Shop</option>
+                                <option value="tokopedia">Tokopedia</option>
+                            </select>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="prm-sku1" className="font-label text-[12px] text-[#355240]">
+                                SKU Utama
+                            </label>
+                            <select
+                                id="prm-sku1"
+                                value={promoForm.data.primary_sku}
+                                onChange={(e) => promoForm.setData('primary_sku', e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[12.5px]"
+                            >
+                                {skus.map((s) => (
+                                    <option key={s.sku_code} value={s.sku_code}>
+                                        {s.sku_code}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="prm-sku2" className="font-label text-[12px] text-[#355240]">
+                                SKU Kedua (Opsional)
+                            </label>
+                            <select
+                                id="prm-sku2"
+                                value={promoForm.data.secondary_sku}
+                                onChange={(e) => {
+                                    const v = e.target.value;
+                                    promoForm.setData((prev) => ({
+                                        ...prev,
+                                        secondary_sku: v,
+                                        secondary_qty: v ? Math.max(1, prev.secondary_qty) : 0,
+                                    }));
+                                }}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[12.5px]"
+                            >
+                                <option value="">Tanpa SKU kedua</option>
+                                {skus.map((s) => (
+                                    <option key={s.sku_code} value={s.sku_code}>
+                                        {s.sku_code}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="prm-price" className="font-label text-[12px] text-[#355240]">
+                                Harga Bundling (Rp)
+                            </label>
+                            <input
+                                id="prm-price"
+                                type="number"
+                                min={1000}
+                                step={1}
+                                value={promoForm.data.bundle_price_idr}
+                                onChange={(e) => promoForm.setData('bundle_price_idr', Number(e.target.value))}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[13px] tabular-nums"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="prm-fee" className="font-label text-[12px] text-[#355240]">
+                                Komisi &amp; Admin (%)
+                            </label>
+                            <input
+                                id="prm-fee"
+                                type="number"
+                                min={0}
+                                max={45}
+                                step={0.5}
+                                value={promoForm.data.fee_pct}
+                                onChange={(e) => promoForm.setData('fee_pct', Number(e.target.value))}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[13px] tabular-nums"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="rounded-[14px] bg-[#1F3D2B] text-[#FAF8F3] p-3.5 flex items-center justify-between gap-2">
+                        <div>
+                            <p className="font-mono text-[11.5px] text-[#E8DCC4]">
+                                Normal {formatRp(bundleNormalTotal)} · HPP {formatRp(bundleCogsTotal)}
+                            </p>
+                            <p className="font-mono text-[15px] font-bold text-white tabular-nums mt-0.5">
+                                Laba {formatRp(bundleEstNet)}
+                            </p>
+                        </div>
+                        <StatusBadge tone={bundleEstMarginPct < 5 ? 'danger' : 'accent'}>
+                            {bundleEstMarginPct.toFixed(1).replace('.', ',')}%
+                        </StatusBadge>
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-1">
+                        <button
+                            type="button"
+                            onClick={() => setPromoModalOpen(false)}
+                            className="credix-btn h-[40px] px-4 text-[12.5px]"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={promoForm.processing}
+                            className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
+                        >
+                            {promoForm.processing ? 'Mengajukan...' : 'Ajukan ke Persetujuan'}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
         </AppShell>
     );
 }

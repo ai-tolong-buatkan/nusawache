@@ -119,7 +119,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     let inspections = CodReturnInspection::query()
         .filter(CodReturnInspection::user_id.eq(owner_id))
         .order_by(CodReturnInspection::id.desc())
-        .limit(40)
+        .limit(200)
         .get()
         .await?;
     let inspected_codes: HashSet<String> = inspections
@@ -209,7 +209,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         let rows = TaxBupotRow::query()
             .filter(TaxBupotRow::user_id.eq(owner_id))
             .order_by(TaxBupotRow::id.desc())
-            .limit(20)
+            .limit(500)
             .get()
             .await?;
         let items = rows
@@ -313,6 +313,22 @@ pub async fn store_csv(
     {
         Some(existing) => existing,
         None => {
+            let active_stores = Store::query()
+                .filter(Store::user_id.eq(owner_id) & Store::active.eq(true))
+                .count()
+                .await? as usize;
+            let ws_tier = crate::models::resolve_workspace_plan_tier(&user).await?;
+            let max_stores = crate::models::max_stores_for_tier(ws_tier);
+            if active_stores >= max_stores {
+                return Err(laravel::abort_with(
+                    403,
+                    format!(
+                        "Paket {} dibatasi maksimal {} toko marketplace aktif. Upgrade paket di menu Paket & Tagihan untuk menambah kanal toko baru.",
+                        User::plan_tier_label(ws_tier),
+                        max_stores
+                    ),
+                ));
+            }
             create!(Store {
                 user_id: owner_id,
                 name: format!("{} · {}", user.entity_name, parsed.detected_platform.to_uppercase()),
@@ -470,6 +486,22 @@ pub async fn store_bupot(
     {
         Some(existing) => existing,
         None => {
+            let active_stores = Store::query()
+                .filter(Store::user_id.eq(owner_id) & Store::active.eq(true))
+                .count()
+                .await? as usize;
+            let ws_tier = crate::models::resolve_workspace_plan_tier(&user).await?;
+            let max_stores = crate::models::max_stores_for_tier(ws_tier);
+            if active_stores >= max_stores {
+                return Err(laravel::abort_with(
+                    403,
+                    format!(
+                        "Paket {} dibatasi maksimal {} toko marketplace aktif. Upgrade paket di menu Paket & Tagihan untuk menambah kanal toko baru.",
+                        User::plan_tier_label(ws_tier),
+                        max_stores
+                    ),
+                ));
+            }
             create!(Store {
                 user_id: owner_id,
                 name: format!("{} · {}", user.entity_name, parsed.detected_platform.to_uppercase()),

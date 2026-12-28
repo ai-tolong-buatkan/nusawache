@@ -1,13 +1,21 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
+import { DataTable, type DataTableColumn } from '../../components/DataTable';
+import { FeatureGate, useFeatureAccess } from '../../components/FeatureGate';
 import { FormError } from '../../components/FormError';
+import { IconTabs, type IconTabItem } from '../../components/IconTabs';
+import { Modal } from '../../components/Modal';
+import { PageHeader } from '../../components/PageHeader';
+import { StatusBadge, type BadgeTone } from '../../components/StatusBadge';
 import { AppShell } from '../../layouts/AppShell';
 
+type AuditTopTab = 'packs' | 'team' | 'logs';
 type FilterCategory = 'all' | 'hitl' | 'claim' | 'tax' | 'pricing' | 'ingest';
 
 interface PackProp {
     id: number;
+    packType?: string;
     category: string;
     title: string;
     fileName: string;
@@ -65,17 +73,17 @@ const CLAIM_STATUS_OPTIONS = [
     { value: 'rejected', label: 'Ditolak' },
 ] as const;
 
-function claimStatusToneClass(status: string): string {
+function claimTone(status: string): BadgeTone {
     if (status === 'recovered') {
-        return 'text-[#15473E]';
+        return 'ok';
     }
     if (status === 'rejected') {
-        return 'text-[#7A1F1A]';
+        return 'danger';
     }
     if (status === 'in_review' || status === 'submitted') {
-        return 'text-[#4A551F]';
+        return 'accent';
     }
-    return 'text-[#613E0E]';
+    return 'warn';
 }
 
 function formatRp(val: number): string {
@@ -91,15 +99,31 @@ export default function AuditIndex({
     canManageTeam = false,
     canViewFinancials,
 }: AuditProps) {
+    const [activeTab, setActiveTab] = useState<AuditTopTab>('packs');
     const [activeFilter, setActiveFilter] = useState<FilterCategory>('all');
+    const [logSearch, setLogSearch] = useState('');
+    const [logPage, setLogPage] = useState(1);
     const [sendingAlert, setSendingAlert] = useState(false);
-    const [draftStatuses, setDraftStatuses] = useState<Record<number, string>>({});
-    const [draftTickets, setDraftTickets] = useState<Record<number, string>>({});
-    const [draftRecovered, setDraftRecovered] = useState<Record<number, number>>({});
-    const [draftNotes, setDraftNotes] = useState<Record<number, string>>({});
-    const [savingPackId, setSavingPackId] = useState<number | null>(null);
+
+    // Modal states
+    const [editingPack, setEditingPack] = useState<PackProp | null>(null);
+    const [claimStatusDraft, setClaimStatusDraft] = useState('draft');
+    const [ticketDraft, setTicketDraft] = useState('');
+    const [recoveredDraft, setRecoveredDraft] = useState(0);
+    const [claimNoteDraft, setClaimNoteDraft] = useState('');
+    const [savingPack, setSavingPack] = useState(false);
+
+    const [addTeamModalOpen, setAddTeamModalOpen] = useState(false);
+    const [memberToRemove, setMemberToRemove] = useState<TeamMemberProp | null>(null);
     const [updatingMemberId, setUpdatingMemberId] = useState<number | null>(null);
     const [teamErrorPulse, setTeamErrorPulse] = useState(0);
+
+    const [selectedLog, setSelectedLog] = useState<AuditLogProp | null>(null);
+    const [copiedHash, setCopiedHash] = useState(false);
+
+    const alertsAccess = useFeatureAccess({ permission: 'alerts.dispatch', minTier: 'pro' });
+    const gateBAccess = useFeatureAccess({ permission: 'gate.approve_b', minTier: 'plus' });
+    const coretaxAccess = useFeatureAccess({ permission: 'tax.coretax', minTier: 'pro' });
 
     const teamForm = useForm({
         name: '',
@@ -108,29 +132,64 @@ export default function AuditIndex({
         password: '',
     });
 
-    const handleSaveClaimStatus = (pack: PackProp) => {
-        if (!canUpdateClaimStatus) {
+    if (!canViewFinancials) {
+        return (
+            <AppShell activeNav="audit" breadcrumb="Audit & Arsip">
+                <section className="rounded-[24px] bg-white border border-[#1F3D2B]/12 p-6 sm:p-8 flex flex-col gap-4 max-w-[700px]">
+                    <div className="flex items-start gap-3.5">
+                        <div className="w-11 h-11 rounded-[14px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
+                            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                                lock
+                            </span>
+                        </div>
+                        <div>
+                            <StatusBadge tone="accent" icon="inventory_2">
+                                Akses Tim Gudang
+                            </StatusBadge>
+                            <h1 className="font-display text-[24px] font-bold text-[#1F3D2B] mt-2">
+                                Arsip Pajak Khusus Pemilik, Keuangan &amp; Akuntan
+                            </h1>
+                            <p className="font-body text-[13.5px] text-[#355240] mt-1">
+                                Buka Impor &amp; Vault untuk memeriksa hash bukti foto timbangan.
+                            </p>
+                        </div>
+                    </div>
+                    <Link href="/ingest" className="credix-btn-solid w-fit">
+                        Buka Impor &amp; Vault
+                    </Link>
+                </section>
+            </AppShell>
+        );
+    }
+
+    const openEditPackModal = (pack: PackProp) => {
+        setEditingPack(pack);
+        setClaimStatusDraft(pack.claimStatus);
+        setTicketDraft(pack.ticketNo);
+        setRecoveredDraft(pack.recoveredAmountIdr ?? 0);
+        setClaimNoteDraft(pack.claimNote ?? '');
+    };
+
+    const handleSaveClaimStatus = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!editingPack || !canUpdateClaimStatus) {
             return;
         }
-        const selectedStatus = draftStatuses[pack.id] ?? pack.claimStatus;
-        const defaultAmount =
-            selectedStatus === 'recovered'
-                ? pack.recoveredAmountIdr && pack.recoveredAmountIdr > 0
-                    ? pack.recoveredAmountIdr
-                    : (pack.totalAmountIdr ?? 0)
-                : (pack.recoveredAmountIdr ?? 0);
-        setSavingPackId(pack.id);
+        setSavingPack(true);
         router.patch(
-            `/audit/packs/${pack.id}/status`,
+            `/audit/packs/${editingPack.id}/status`,
             {
-                claim_status: selectedStatus,
-                marketplace_ticket_no: draftTickets[pack.id] ?? pack.ticketNo,
-                recovered_amount_idr: draftRecovered[pack.id] ?? defaultAmount,
-                claim_note: draftNotes[pack.id] ?? pack.claimNote ?? '',
+                claim_status: claimStatusDraft,
+                marketplace_ticket_no: ticketDraft,
+                recovered_amount_idr: recoveredDraft,
+                claim_note: claimNoteDraft,
             },
             {
                 preserveScroll: true,
-                onFinish: () => setSavingPackId(null),
+                onFinish: () => {
+                    setSavingPack(false);
+                    setEditingPack(null);
+                },
             },
         );
     };
@@ -143,7 +202,10 @@ export default function AuditIndex({
         teamForm.post('/audit/team', {
             preserveScroll: true,
             onError: () => setTeamErrorPulse((n) => n + 1),
-            onSuccess: () => teamForm.reset('name', 'email', 'password'),
+            onSuccess: () => {
+                teamForm.reset('name', 'email', 'password');
+                setAddTeamModalOpen(false);
+            },
         });
     };
 
@@ -159,52 +221,19 @@ export default function AuditIndex({
         );
     };
 
-    const handleRemoveMember = (memberId: number) => {
-        if (!canManageTeam) {
+    const confirmRemoveMember = () => {
+        if (!memberToRemove || !canManageTeam) {
             return;
         }
-        setUpdatingMemberId(memberId);
-        router.delete(`/audit/team/${memberId}`, {
+        setUpdatingMemberId(memberToRemove.id);
+        router.delete(`/audit/team/${memberToRemove.id}`, {
             preserveScroll: true,
-            onFinish: () => setUpdatingMemberId(null),
+            onFinish: () => {
+                setUpdatingMemberId(null);
+                setMemberToRemove(null);
+            },
         });
     };
-
-    if (!canViewFinancials) {
-        return (
-            <AppShell activeNav="audit" breadcrumb="Audit & Arsip">
-                <section className="rounded-[24px] bg-[#E8DCC4]/75 border border-[#1F3D2B]/14 p-7 sm:p-10 flex flex-col gap-4 max-w-[760px]">
-                    <span className="font-label text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[#4A551F]">
-                        Akses Terbatas · Admin Gudang
-                    </span>
-                    <h1 className="font-display text-[28px] sm:text-[34px] font-semibold leading-[1.2] text-[#1F3D2B]">
-                        Arsip Pajak &amp; Berkas Keuangan Disembunyikan
-                    </h1>
-                    <p className="font-body text-[15.5px] leading-[1.6] text-[#1F3D2B]/82">
-                        Riwayat nilai klaim, perubahan harga, dan unduhan CSV Coretax hanya dapat diakses oleh Pemilik
-                        Toko, Admin Keuangan, atau Akuntan Eksternal. Untuk memeriksa hash foto resi gudang, silakan
-                        buka Brankas Bukti Packing.
-                    </p>
-                    <div className="pt-2">
-                        <Link href="/ingest" className="credix-btn-solid">
-                            Buka Brankas Bukti Packing
-                        </Link>
-                    </div>
-                </section>
-            </AppShell>
-        );
-    }
-
-    const visibleLogs = activeFilter === 'all' ? logs : logs.filter((row) => row.category === activeFilter);
-
-    const filterTabs: { key: FilterCategory; label: string }[] = [
-        { key: 'all', label: `Semua (${logs.length})` },
-        { key: 'hitl', label: 'Persetujuan' },
-        { key: 'claim', label: 'Klaim Banding' },
-        { key: 'tax', label: 'Pajak PMK 37' },
-        { key: 'pricing', label: 'Harga SKU' },
-        { key: 'ingest', label: 'Impor Data' },
-    ];
 
     const handleTriggerAlerts = () => {
         if (!canDispatchAlerts) {
@@ -214,496 +243,713 @@ export default function AuditIndex({
         router.post('/audit/alerts/dispatch', {}, { preserveScroll: true, onFinish: () => setSendingAlert(false) });
     };
 
-    return (
-        <AppShell activeNav="audit" breadcrumb="Audit & Arsip">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
+    const handleCopyFullHash = async (hash: string) => {
+        try {
+            await navigator.clipboard.writeText(hash);
+            setCopiedHash(true);
+            window.setTimeout(() => setCopiedHash(false), 2000);
+        } catch {
+            setCopiedHash(false);
+        }
+    };
+
+    const searchLower = logSearch.trim().toLowerCase();
+    const visibleLogs = logs.filter((row) => {
+        if (activeFilter !== 'all' && row.category !== activeFilter) {
+            return false;
+        }
+        if (!searchLower) {
+            return true;
+        }
+        return (
+            row.actor.toLowerCase().includes(searchLower) ||
+            row.action.toLowerCase().includes(searchLower) ||
+            row.hash.toLowerCase().includes(searchLower)
+        );
+    });
+
+    const topTabs: IconTabItem<AuditTopTab>[] = [
+        { key: 'packs', label: 'Dokumen Resmi', icon: 'folder_managed', count: packs.length },
+        { key: 'team', label: 'Anggota Tim', icon: 'group', count: teamMembers.length },
+        { key: 'logs', label: 'Jejak Audit', icon: 'policy', count: logs.length },
+    ];
+
+    const filterTabs: { key: FilterCategory; label: string }[] = [
+        { key: 'all', label: `Semua (${logs.length})` },
+        { key: 'hitl', label: 'Persetujuan' },
+        { key: 'claim', label: 'Klaim' },
+        { key: 'tax', label: 'Pajak' },
+        { key: 'pricing', label: 'Harga' },
+        { key: 'ingest', label: 'Impor' },
+    ];
+
+    const packColumns: DataTableColumn<PackProp>[] = [
+        {
+            key: 'doc',
+            header: 'Dokumen',
+            render: (pack) => (
                 <div>
-                    <h1 className="font-display text-display-lg-mobile xl:text-display-lg text-[#1F3D2B] leading-tight">
-                        Riwayat Audit &amp; <span className="text-[#4A551F]">Arsip Dokumen</span>
-                    </h1>
-                    <p className="font-body text-[14.5px] text-[#1F3D2B]/78 mt-1">
-                        Catatan permanen ber-hash SHA-256 beserta unduhan PDF banding dan CSV Coretax yang sudah
-                        disetujui.
-                    </p>
+                    <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{pack.title}</p>
+                    <p className="font-mono text-[11.5px] text-[#355240]">{pack.fileName}</p>
                 </div>
-                <div className="flex flex-col items-start md:items-end gap-1">
+            ),
+        },
+        {
+            key: 'category',
+            header: 'Kategori',
+            render: (pack) => <StatusBadge tone="accent">{pack.category}</StatusBadge>,
+        },
+        {
+            key: 'claimStatus',
+            header: 'Status Klaim',
+            render: (pack) => <StatusBadge tone={claimTone(pack.claimStatus)}>{pack.claimStatusLabel}</StatusBadge>,
+        },
+        {
+            key: 'recovered',
+            header: 'Kas Cair',
+            align: 'right',
+            render: (pack) => (
+                <span className="font-mono text-[12.5px] font-semibold text-[#15473E] tabular-nums">
+                    {(pack.recoveredAmountIdr ?? 0) > 0 ? formatRp(pack.recoveredAmountIdr ?? 0) : '-'}
+                </span>
+            ),
+        },
+        {
+            key: 'action',
+            header: 'Aksi',
+            align: 'right',
+            render: (pack) => {
+                const isCoretaxPack = pack.packType === 'coretax_csv' || pack.packType === 'pmk37_letter_pdf';
+                const isGateBPack = pack.packType === 'pricing_snapshot';
+                const blockedTier =
+                    isCoretaxPack && !coretaxAccess.canAct ? 'pro' : isGateBPack && !gateBAccess.canAct ? 'plus' : null;
+
+                return (
+                    <div className="inline-flex items-center justify-end gap-2">
+                        {canUpdateClaimStatus && (
+                            <button
+                                type="button"
+                                onClick={() => openEditPackModal(pack)}
+                                className="credix-btn h-[34px] px-3 text-[12px]"
+                            >
+                                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                    edit
+                                </span>
+                                <span>Status</span>
+                            </button>
+                        )}
+                        {blockedTier ? (
+                            <Link
+                                href={`/billing?plan=${blockedTier}`}
+                                className="min-h-[34px] rounded-full bg-[#E8DCC4] text-[#1F3D2B] hover:bg-[#DFD1B4] px-3.5 font-label text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                            >
+                                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                    workspace_premium
+                                </span>
+                                <span>Paket {blockedTier === 'pro' ? 'Pro' : 'Plus'}</span>
+                            </Link>
+                        ) : (
+                            <a href={pack.downloadUrl} className="credix-btn-solid h-[34px] px-3.5 text-[12px]">
+                                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                    download
+                                </span>
+                                <span>Unduh</span>
+                            </a>
+                        )}
+                    </div>
+                );
+            },
+        },
+    ];
+
+    const teamColumns: DataTableColumn<TeamMemberProp>[] = [
+        {
+            key: 'name',
+            header: 'Staf',
+            render: (member) => (
+                <div>
+                    <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{member.name}</p>
+                    <p className="font-mono text-[12px] text-[#355240]">{member.email}</p>
+                </div>
+            ),
+        },
+        {
+            key: 'role',
+            header: 'Peran',
+            render: (member) =>
+                canManageTeam ? (
+                    <select
+                        aria-label={`Ubah peran untuk ${member.name}`}
+                        value={member.role}
+                        disabled={updatingMemberId === member.id}
+                        onChange={(e) => handleChangeMemberRole(member.id, e.target.value)}
+                        className="rounded-[10px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-2.5 py-1.5 font-label text-[12.5px] text-[#1F3D2B]"
+                    >
+                        <option value="warehouse_admin">Admin Gudang</option>
+                        <option value="finance_admin">Admin Keuangan</option>
+                        <option value="accountant">Akuntan Eksternal</option>
+                    </select>
+                ) : (
+                    <StatusBadge tone="accent">{member.roleLabel}</StatusBadge>
+                ),
+        },
+        {
+            key: 'created',
+            header: 'Terdaftar',
+            render: (member) => <span className="font-mono text-[12px] text-[#355240]">{member.createdAt}</span>,
+        },
+        {
+            key: 'action',
+            header: 'Aksi',
+            align: 'right',
+            render: (member) =>
+                canManageTeam ? (
                     <button
                         type="button"
-                        disabled={!canDispatchAlerts || sendingAlert}
-                        onClick={handleTriggerAlerts}
-                        className="credix-btn-purple px-5 h-[44px] text-[13px] w-fit disabled:opacity-50"
+                        disabled={updatingMemberId === member.id}
+                        onClick={() => setMemberToRemove(member)}
+                        className="rounded-full border border-[#9B2C26]/30 bg-[#F7E4E2] px-3 h-[34px] font-label text-[12px] font-semibold text-[#7A1F1A] hover:bg-[#F0D3CF]"
                     >
-                        <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                            notifications_active
-                        </span>
-                        <span>
-                            {sendingAlert ? 'Mengirim Peringatan...' : 'Kirim Peringatan SLA & Kuota Rp 500 Juta'}
-                        </span>
+                        Cabut
                     </button>
-                    {!canDispatchAlerts && (
-                        <span className="font-body text-[11.5px] text-[#613E0E]">
-                            Pengiriman webhook khusus Pemilik Toko &amp; Admin Keuangan
-                        </span>
-                    )}
-                </div>
-            </div>
-
-            {/* Generated PDF / CSV Artifacts */}
-            <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {packs.length === 0 ? (
-                    <article className="md:col-span-3 credix-card rounded-[24px] p-6 text-center flex flex-col items-center gap-2">
-                        <p className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                            Belum ada berkas PDF atau CSV yang diterbitkan
-                        </p>
-                        <p className="font-body text-[13.5px] text-[#355240]">
-                            Setujui Gerbang A (PDF Banding), Gerbang B (Lampiran Harga SKU), atau Gerbang C (CSV Coretax
-                            &amp; Surat PMK 37/2025) di halaman Approval Inbox.
-                        </p>
-                        <Link href="/approvals" className="credix-btn-solid mt-2">
-                            Buka Approval Inbox
-                        </Link>
-                    </article>
                 ) : (
-                    packs.map((artifact) => (
-                        <article
-                            key={artifact.id}
-                            className="credix-card rounded-[24px] p-6 flex flex-col justify-between gap-4"
-                        >
-                            <div className="flex flex-col gap-1.5">
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="font-label text-[11.5px] font-semibold uppercase tracking-[0.05em] text-[#4A551F]">
-                                        {artifact.category}
-                                    </span>
-                                    <span
-                                        className={`font-label text-[11.5px] font-semibold ${claimStatusToneClass(artifact.claimStatus)}`}
-                                    >
-                                        {artifact.claimStatusLabel}
-                                    </span>
-                                </div>
-                                <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
-                                    {artifact.title}
-                                </h2>
-                                <p className="font-body text-[13px] text-[#355240]">{artifact.description}</p>
-                            </div>
+                    <span className="text-[12px] text-[#355240]">Aktif</span>
+                ),
+        },
+    ];
 
-                            {canUpdateClaimStatus ? (
-                                <div className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-3 flex flex-col gap-2">
-                                    <label
-                                        htmlFor={`claim-status-${artifact.id}`}
-                                        className="font-label text-[11.5px] text-[#355240]"
-                                    >
-                                        Pelacak Status Klaim &amp; Kas Cair
-                                    </label>
-                                    <select
-                                        id={`claim-status-${artifact.id}`}
-                                        value={draftStatuses[artifact.id] ?? artifact.claimStatus}
-                                        onChange={(e) => {
-                                            const val = e.target.value;
-                                            setDraftStatuses((prev) => ({
-                                                ...prev,
-                                                [artifact.id]: val,
-                                            }));
-                                            if (
-                                                val === 'recovered' &&
-                                                draftRecovered[artifact.id] === undefined &&
-                                                (!artifact.recoveredAmountIdr || artifact.recoveredAmountIdr === 0)
-                                            ) {
-                                                setDraftRecovered((prev) => ({
-                                                    ...prev,
-                                                    [artifact.id]: artifact.totalAmountIdr ?? 0,
-                                                }));
-                                            }
-                                        }}
-                                        className="rounded-[10px] bg-white border border-[#1F3D2B]/16 px-2.5 min-h-[40px] font-label text-[12.5px] text-[#1F3D2B]"
-                                    >
-                                        {CLAIM_STATUS_OPTIONS.map((opt) => (
-                                            <option key={opt.value} value={opt.value}>
-                                                {opt.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                        <div className="flex flex-col gap-1">
-                                            <label
-                                                htmlFor={`claim-ticket-${artifact.id}`}
-                                                className="font-label text-[11px] text-[#355240]"
-                                            >
-                                                No. Tiket CS
-                                            </label>
-                                            <input
-                                                id={`claim-ticket-${artifact.id}`}
-                                                type="text"
-                                                placeholder="CS-SHP-2026..."
-                                                value={draftTickets[artifact.id] ?? artifact.ticketNo}
-                                                onChange={(e) =>
-                                                    setDraftTickets((prev) => ({
-                                                        ...prev,
-                                                        [artifact.id]: e.target.value,
-                                                    }))
-                                                }
-                                                className="rounded-[10px] bg-white border border-[#1F3D2B]/16 px-2.5 py-1.5 font-mono text-[11.5px] text-[#1F3D2B]"
-                                            />
-                                        </div>
-                                        <div className="flex flex-col gap-1">
-                                            <label
-                                                htmlFor={`claim-recovered-${artifact.id}`}
-                                                className="font-label text-[11px] text-[#355240]"
-                                            >
-                                                Nominal Cair (Rp)
-                                            </label>
-                                            <input
-                                                id={`claim-recovered-${artifact.id}`}
-                                                type="number"
-                                                min={0}
-                                                step={1}
-                                                value={draftRecovered[artifact.id] ?? artifact.recoveredAmountIdr ?? 0}
-                                                onChange={(e) =>
-                                                    setDraftRecovered((prev) => ({
-                                                        ...prev,
-                                                        [artifact.id]: Number(e.target.value),
-                                                    }))
-                                                }
-                                                className="rounded-[10px] bg-white border border-[#1F3D2B]/16 px-2.5 py-1.5 font-mono text-[11.5px] text-[#1F3D2B] tabular-nums"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="flex flex-col gap-1">
-                                        <label
-                                            htmlFor={`claim-note-${artifact.id}`}
-                                            className="font-label text-[11px] text-[#355240]"
-                                        >
-                                            Catatan Penyelesaian Klaim
-                                        </label>
-                                        <input
-                                            id={`claim-note-${artifact.id}`}
-                                            type="text"
-                                            placeholder="Contoh: Dana dikembalikan sebagian oleh ekspedisi"
-                                            value={draftNotes[artifact.id] ?? artifact.claimNote ?? ''}
-                                            onChange={(e) =>
-                                                setDraftNotes((prev) => ({
-                                                    ...prev,
-                                                    [artifact.id]: e.target.value,
-                                                }))
-                                            }
-                                            className="rounded-[10px] bg-white border border-[#1F3D2B]/16 px-2.5 py-1.5 font-body text-[12px] text-[#1F3D2B]"
-                                        />
-                                    </div>
+    const logColumns: DataTableColumn<AuditLogProp>[] = [
+        {
+            key: 'time',
+            header: 'Waktu',
+            render: (row) => <span className="font-mono text-[12px] text-[#355240] whitespace-nowrap">{row.time}</span>,
+        },
+        {
+            key: 'actor',
+            header: 'Pelaku',
+            render: (row) => (
+                <div className="inline-flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[16px] text-[#4A551F]" aria-hidden="true">
+                        {row.actorType === 'agent' || row.actorType === 'system' ? 'smart_toy' : 'person'}
+                    </span>
+                    <span className="font-title text-[13px] font-semibold text-[#1F3D2B]">{row.actor}</span>
+                </div>
+            ),
+        },
+        {
+            key: 'action',
+            header: 'Tindakan',
+            render: (row) => (
+                <p className="font-body text-[13px] text-[#1F3D2B] max-w-[380px] truncate" title={row.action}>
+                    {row.action}
+                </p>
+            ),
+        },
+        {
+            key: 'status',
+            header: 'Status',
+            render: (row) => (
+                <StatusBadge tone="ok" icon="check_circle">
+                    {row.status}
+                </StatusBadge>
+            ),
+        },
+        {
+            key: 'detail',
+            header: 'Detail',
+            align: 'right',
+            render: (row) => (
+                <button
+                    type="button"
+                    aria-label={`Detail audit ${row.id}`}
+                    onClick={() => {
+                        setCopiedHash(false);
+                        setSelectedLog(row);
+                    }}
+                    className="w-8 h-8 rounded-full border border-[#1F3D2B]/14 bg-[#FAF8F3] inline-flex items-center justify-center text-[#1F3D2B] hover:bg-[#E8DCC4]"
+                >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        visibility
+                    </span>
+                </button>
+            ),
+        },
+    ];
+
+    return (
+        <AppShell activeNav="audit" breadcrumb="Audit & Arsip">
+            <PageHeader
+                icon="history_edu"
+                title="Audit"
+                accent="& Arsip"
+                subtitle="Dokumen resmi ber-hash SHA-256, akses tim, dan jejak sistem."
+                actions={
+                    alertsAccess.canAct ? (
+                        <button
+                            type="button"
+                            disabled={!canDispatchAlerts || sendingAlert}
+                            onClick={handleTriggerAlerts}
+                            className="credix-btn-purple h-[40px] px-4 text-[12.5px] disabled:opacity-50"
+                        >
+                            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                                notifications_active
+                            </span>
+                            <span>{sendingAlert ? 'Mengirim...' : 'Kirim Peringatan SLA'}</span>
+                        </button>
+                    ) : (
+                        <Link
+                            href="/billing?plan=pro"
+                            className="min-h-[40px] rounded-full bg-[#E8DCC4] border border-[#1F3D2B]/16 text-[#1F3D2B] hover:bg-[#DFD1B4] px-4 font-label text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                                workspace_premium
+                            </span>
+                            <span>Peringatan SLA · Paket Pro</span>
+                        </Link>
+                    )
+                }
+            />
+
+            <IconTabs
+                ariaLabel="Menu arsip dokumen dan audit"
+                tabs={topTabs}
+                activeKey={activeTab}
+                onChange={setActiveTab}
+                idPrefix="audit"
+            />
+
+            {/* TAB 1: DOKUMEN RESMI */}
+            {activeTab === 'packs' && (
+                <div role="tabpanel" aria-labelledby="audit-tab-packs">
+                    <FeatureGate featureKey="audit.dispute_packs" permission="tax.export" minTier="free">
+                        <section className="credix-card rounded-[24px] p-5 sm:p-6">
+                            <DataTable
+                                caption="Daftar dokumen PDF banding dan CSV Coretax resmi"
+                                columns={packColumns}
+                                rows={packs}
+                                rowKey={(pack) => pack.id}
+                                pageSize={6}
+                                itemLabel="berkas"
+                                emptyIcon="folder_open"
+                                emptyTitle="Belum ada dokumen resmi diterbitkan"
+                                emptyDescription="Setujui Gerbang A, B, atau C di Kotak Persetujuan untuk membuat berkas."
+                                emptyAction={
+                                    <Link href="/approvals" className="credix-btn-solid h-[40px] px-5 text-[13px]">
+                                        Buka Kotak Persetujuan
+                                    </Link>
+                                }
+                            />
+                        </section>
+                    </FeatureGate>
+                </div>
+            )}
+
+            {/* TAB 2: ANGGOTA TIM */}
+            {activeTab === 'team' && (
+                <div role="tabpanel" aria-labelledby="audit-tab-team">
+                    <FeatureGate
+                        featureKey="audit.team_management"
+                        permission="team.manage"
+                        minTier="plus"
+                        title="Manajemen Anggota Tim (Gudang, Keuangan, Akuntan)"
+                    >
+                        <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <StatusBadge tone="neutral" icon="inventory_2">
+                                        Gudang: Foto &amp; Retur
+                                    </StatusBadge>
+                                    <StatusBadge tone="neutral" icon="payments">
+                                        Keuangan: CSV &amp; Klaim
+                                    </StatusBadge>
+                                    <StatusBadge tone="neutral" icon="policy">
+                                        Akuntan: Baca Pajak
+                                    </StatusBadge>
+                                </div>
+
+                                {canManageTeam ? (
                                     <button
                                         type="button"
-                                        disabled={savingPackId === artifact.id}
-                                        onClick={() => handleSaveClaimStatus(artifact)}
-                                        className="self-end font-label text-[12px] font-semibold text-[#4A551F] underline underline-offset-2 hover:text-[#1F3D2B] disabled:opacity-60 py-1"
+                                        onClick={() => setAddTeamModalOpen(true)}
+                                        className="credix-btn-purple h-[38px] px-4 text-[12.5px]"
                                     >
-                                        {savingPackId === artifact.id ? 'Menyimpan...' : 'Simpan Status & Kas Cair'}
+                                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                            person_add
+                                        </span>
+                                        <span>Tambah Staf</span>
                                     </button>
-                                </div>
-                            ) : (
-                                <div className="flex flex-col gap-1 font-mono text-[11.5px] text-[#355240]">
-                                    {artifact.ticketNo && <p>No. Tiket: {artifact.ticketNo}</p>}
-                                    {(artifact.recoveredAmountIdr ?? 0) > 0 && (
-                                        <p className="text-[#15473E] font-semibold">
-                                            Cair: {formatRp(artifact.recoveredAmountIdr ?? 0)}
-                                        </p>
-                                    )}
-                                    {artifact.claimNote && (
-                                        <p className="font-body text-[12px]">{artifact.claimNote}</p>
-                                    )}
-                                </div>
-                            )}
-                            <div className="flex items-center justify-between pt-3 border-t border-[#1F3D2B]/12 gap-2">
-                                <span
-                                    className="font-mono text-[11.5px] font-medium text-[#15473E] truncate"
-                                    title={artifact.fullHash}
-                                >
-                                    {artifact.status}
-                                </span>
-                                <a
-                                    href={artifact.downloadUrl}
-                                    className={
-                                        artifact.primaryAction
-                                            ? 'credix-btn-solid px-4 h-[38px] text-[13px] shrink-0'
-                                            : 'credix-btn px-4 h-[38px] text-[13px] shrink-0'
-                                    }
-                                >
-                                    Unduh Berkas
-                                </a>
+                                ) : (
+                                    <StatusBadge tone="warn" icon="lock">
+                                        Khusus Pemilik Toko
+                                    </StatusBadge>
+                                )}
                             </div>
-                        </article>
-                    ))
-                )}
-            </section>
 
-            {/* Real Multi-User Team & Role Management */}
-            <section
-                aria-label="Manajemen anggota tim toko"
-                className="credix-card rounded-[24px] p-6 flex flex-col gap-5"
-            >
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
-                    <div>
-                        <span className="font-label text-[12px] font-semibold uppercase tracking-[0.06em] text-[#4A551F]">
-                            Akses Staf &amp; Akuntan
-                        </span>
-                        <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B] mt-0.5">
-                            Anggota Tim &amp; Pembagian Wewenang
-                        </h2>
-                        <p className="font-body text-[13px] text-[#355240] mt-0.5">
-                            Staf masuk dengan email dan kata sandi masing-masing ke ruang kerja toko yang sama sesuai
-                            batasan wewenang server.
-                        </p>
-                    </div>
-                    <span className="font-mono text-[12.5px] font-semibold text-[#4A551F] tabular-nums">
-                        {teamMembers.length} akun staf terdaftar
-                    </span>
+                            <DataTable
+                                caption="Daftar anggota tim dan wewenang toko"
+                                columns={teamColumns}
+                                rows={teamMembers}
+                                rowKey={(member) => member.id}
+                                pageSize={6}
+                                itemLabel="staf"
+                                emptyIcon="group_add"
+                                emptyTitle="Belum ada akun staf tambahan"
+                                emptyAction={
+                                    canManageTeam ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setAddTeamModalOpen(true)}
+                                            className="credix-btn-solid h-[40px] px-5 text-[13px]"
+                                        >
+                                            Tambah Staf Pertama
+                                        </button>
+                                    ) : undefined
+                                }
+                            />
+                        </section>
+                    </FeatureGate>
                 </div>
+            )}
 
-                {canManageTeam ? (
-                    <form
-                        onSubmit={handleCreateTeamMember}
-                        className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
-                    >
-                        <div className="lg:col-span-3 flex flex-col gap-1">
-                            <label htmlFor="team-name" className="font-label text-[12px] text-[#355240]">
-                                Nama Staf
-                            </label>
-                            <input
-                                id="team-name"
-                                type="text"
-                                required
-                                placeholder="Siti Rahma"
-                                value={teamForm.data.name}
-                                onChange={(e) => teamForm.setData('name', e.target.value)}
-                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[44px] font-body text-[13px] text-[#1F3D2B]"
+            {/* TAB 3: JEJAK AUDIT */}
+            {activeTab === 'logs' && (
+                <div role="tabpanel" aria-labelledby="audit-tab-logs">
+                    <FeatureGate featureKey="audit.trail" permission="tax.export" minTier="free">
+                        <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
+                                <div
+                                    className="flex flex-wrap items-center gap-1.5"
+                                    role="group"
+                                    aria-label="Filter kategori"
+                                >
+                                    {filterTabs.map((tab) => {
+                                        const active = tab.key === activeFilter;
+                                        return (
+                                            <button
+                                                key={tab.key}
+                                                type="button"
+                                                aria-pressed={active}
+                                                onClick={() => {
+                                                    setActiveFilter(tab.key);
+                                                    setLogPage(1);
+                                                }}
+                                                className={
+                                                    active
+                                                        ? 'rounded-full bg-[#1F3D2B] px-3 py-1.5 font-label text-[12px] font-semibold text-[#FAF8F3]'
+                                                        : 'rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 px-3 py-1.5 font-label text-[12px] text-[#355240] hover:bg-[#E8DCC4]/60'
+                                                }
+                                            >
+                                                {tab.label}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                <input
+                                    type="search"
+                                    aria-label="Cari catatan audit"
+                                    value={logSearch}
+                                    onChange={(e) => {
+                                        setLogSearch(e.target.value);
+                                        setLogPage(1);
+                                    }}
+                                    placeholder="Cari pelaku atau tindakan..."
+                                    className="w-full sm:w-60 rounded-full border border-[#1F3D2B]/18 bg-[#FAF8F3] px-4 py-1.5 font-body text-[13px] text-[#1F3D2B]"
+                                />
+                            </div>
+
+                            <DataTable
+                                caption="Catatan audit permanen ber-hash SHA-256"
+                                columns={logColumns}
+                                rows={visibleLogs}
+                                rowKey={(row) => row.id}
+                                page={logPage}
+                                pageSize={8}
+                                onPageChange={setLogPage}
+                                itemLabel="catatan"
+                                emptyIcon="policy"
+                                emptyTitle="Tidak ada catatan pada filter ini"
                             />
-                            <FormError
-                                id="team-name-err"
-                                message={teamForm.errors.name}
-                                errorKey={teamErrorPulse}
-                                tone="on-light"
-                            />
-                        </div>
-                        <div className="lg:col-span-3 flex flex-col gap-1">
-                            <label htmlFor="team-email" className="font-label text-[12px] text-[#355240]">
-                                Email Login Staf
-                            </label>
-                            <input
-                                id="team-email"
-                                type="email"
-                                required
-                                placeholder="gudang@tokoanda.id"
-                                value={teamForm.data.email}
-                                onChange={(e) => teamForm.setData('email', e.target.value)}
-                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[44px] font-mono text-[12.5px] text-[#1F3D2B]"
-                            />
-                            <FormError
-                                id="team-email-err"
-                                message={teamForm.errors.email}
-                                errorKey={teamErrorPulse}
-                                tone="on-light"
-                            />
-                        </div>
-                        <div className="lg:col-span-2 flex flex-col gap-1">
-                            <label htmlFor="team-role" className="font-label text-[12px] text-[#355240]">
-                                Peran Wewenang
+                        </section>
+                    </FeatureGate>
+                </div>
+            )}
+
+            {/* Modal: Update Pack Claim Status */}
+            <Modal
+                open={Boolean(editingPack)}
+                onClose={() => setEditingPack(null)}
+                icon="paid"
+                title="Perbarui Status Klaim"
+                subtitle={editingPack?.title}
+                size="sm"
+            >
+                {editingPack && (
+                    <form onSubmit={handleSaveClaimStatus} className="flex flex-col gap-3.5">
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="modal-claim-status" className="font-label text-[12px] text-[#355240]">
+                                Status Klaim
                             </label>
                             <select
-                                id="team-role"
-                                value={teamForm.data.role}
-                                onChange={(e) => teamForm.setData('role', e.target.value)}
-                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[44px] font-label text-[13px] text-[#1F3D2B]"
+                                id="modal-claim-status"
+                                value={claimStatusDraft}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setClaimStatusDraft(val);
+                                    if (val === 'recovered' && recoveredDraft === 0) {
+                                        setRecoveredDraft(editingPack.totalAmountIdr ?? 0);
+                                    }
+                                }}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px] text-[#1F3D2B]"
                             >
-                                <option value="warehouse_admin">Admin Gudang</option>
-                                <option value="finance_admin">Admin Keuangan</option>
-                                <option value="accountant">Akuntan Eksternal</option>
+                                {CLAIM_STATUS_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                    </option>
+                                ))}
                             </select>
                         </div>
-                        <div className="lg:col-span-2 flex flex-col gap-1">
-                            <label htmlFor="team-password" className="font-label text-[12px] text-[#355240]">
-                                Kata Sandi Awal
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="flex flex-col gap-1">
+                                <label htmlFor="modal-claim-ticket" className="font-label text-[12px] text-[#355240]">
+                                    No. Tiket CS
+                                </label>
+                                <input
+                                    id="modal-claim-ticket"
+                                    type="text"
+                                    placeholder="CS-SHP-2026..."
+                                    value={ticketDraft}
+                                    onChange={(e) => setTicketDraft(e.target.value)}
+                                    className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px]"
+                                />
+                            </div>
+                            <div className="flex flex-col gap-1">
+                                <label
+                                    htmlFor="modal-claim-recovered"
+                                    className="font-label text-[12px] text-[#355240]"
+                                >
+                                    Nominal Cair (Rp)
+                                </label>
+                                <input
+                                    id="modal-claim-recovered"
+                                    type="number"
+                                    min={0}
+                                    step={1}
+                                    value={recoveredDraft}
+                                    onChange={(e) => setRecoveredDraft(Number(e.target.value))}
+                                    className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px] tabular-nums"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col gap-1">
+                            <label htmlFor="modal-claim-note" className="font-label text-[12px] text-[#355240]">
+                                Catatan
                             </label>
                             <input
-                                id="team-password"
-                                type="password"
-                                autoComplete="new-password"
-                                required
-                                minLength={8}
-                                placeholder="Minimal 8 karakter"
-                                value={teamForm.data.password}
-                                onChange={(e) => teamForm.setData('password', e.target.value)}
-                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[44px] font-mono text-[12.5px] text-[#1F3D2B]"
-                            />
-                            <FormError
-                                id="team-pass-err"
-                                message={teamForm.errors.password}
-                                errorKey={teamErrorPulse}
-                                tone="on-light"
+                                id="modal-claim-note"
+                                type="text"
+                                placeholder="Dana cair ke saldo penjual"
+                                value={claimNoteDraft}
+                                onChange={(e) => setClaimNoteDraft(e.target.value)}
+                                className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
                             />
                         </div>
-                        <div className="lg:col-span-2">
+
+                        <div className="flex justify-end gap-2 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setEditingPack(null)}
+                                className="credix-btn h-[40px] px-4 text-[12.5px]"
+                            >
+                                Batal
+                            </button>
                             <button
                                 type="submit"
-                                disabled={teamForm.processing}
-                                className="credix-btn-purple w-full h-[44px] px-4 text-[13px]"
+                                disabled={savingPack}
+                                className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
                             >
-                                {teamForm.processing ? 'Menambah...' : 'Tambah Staf'}
+                                {savingPack ? 'Menyimpan...' : 'Simpan'}
                             </button>
                         </div>
                     </form>
-                ) : (
-                    <p className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/10 px-4 py-3 font-body text-[13px] text-[#355240]">
-                        Penambahan dan pencabutan akun anggota tim hanya dapat dilakukan oleh Pemilik Toko utama.
-                    </p>
                 )}
+            </Modal>
 
-                {teamMembers.length === 0 ? (
-                    <p className="font-body text-[13.5px] text-[#355240]">
-                        Belum ada akun staf tambahan. Tambahkan Admin Gudang untuk cek fisik retur dan foto timbangan,
-                        Admin Keuangan untuk rekonsiliasi CSV, atau Akuntan Eksternal untuk akses baca laporan pajak.
-                    </p>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
-                            <thead>
-                                <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
-                                    <th className="py-2.5 pr-4">Nama</th>
-                                    <th className="py-2.5 pr-4">Email Login</th>
-                                    <th className="py-2.5 pr-4">Peran</th>
-                                    <th className="py-2.5 pr-4">Terdaftar</th>
-                                    {canManageTeam && <th className="py-2.5 text-right">Aksi</th>}
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[#1F3D2B]/10 font-body text-[13px]">
-                                {teamMembers.map((member) => (
-                                    <tr key={member.id}>
-                                        <td className="py-3 pr-4 font-title font-semibold text-[#1F3D2B]">
-                                            {member.name}
-                                        </td>
-                                        <td className="py-3 pr-4 font-mono text-[12.5px] text-[#355240]">
-                                            {member.email}
-                                        </td>
-                                        <td className="py-3 pr-4">
-                                            {canManageTeam ? (
-                                                <select
-                                                    aria-label={`Ubah peran untuk ${member.name}`}
-                                                    value={member.role}
-                                                    disabled={updatingMemberId === member.id}
-                                                    onChange={(e) => handleChangeMemberRole(member.id, e.target.value)}
-                                                    className="rounded-[10px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-2.5 py-1.5 font-label text-[12.5px] text-[#1F3D2B]"
-                                                >
-                                                    <option value="warehouse_admin">Admin Gudang</option>
-                                                    <option value="finance_admin">Admin Keuangan</option>
-                                                    <option value="accountant">Akuntan Eksternal</option>
-                                                </select>
-                                            ) : (
-                                                <span className="font-label text-[12.5px] font-semibold text-[#4A551F]">
-                                                    {member.roleLabel}
-                                                </span>
-                                            )}
-                                        </td>
-                                        <td className="py-3 pr-4 font-mono text-[12px] text-[#355240]">
-                                            {member.createdAt}
-                                        </td>
-                                        {canManageTeam && (
-                                            <td className="py-3 text-right">
-                                                <button
-                                                    type="button"
-                                                    disabled={updatingMemberId === member.id}
-                                                    onClick={() => handleRemoveMember(member.id)}
-                                                    className="font-label text-[12px] font-semibold text-[#7A1F1A] underline underline-offset-2 hover:opacity-80 disabled:opacity-50 py-1"
-                                                >
-                                                    Cabut Akses
-                                                </button>
-                                            </td>
-                                        )}
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </section>
-
-            {/* Filter Strip */}
-            <div
-                className="flex flex-wrap items-center gap-6 border-b border-[#1F3D2B]/12"
-                role="tablist"
-                aria-label="Filter kategori catatan audit"
+            {/* Modal: Add Team Member */}
+            <Modal
+                open={addTeamModalOpen}
+                onClose={() => setAddTeamModalOpen(false)}
+                icon="person_add"
+                title="Tambah Anggota Tim"
+                subtitle="Staf masuk dengan akun sendiri sesuai batasan perannya."
+                size="sm"
             >
-                {filterTabs.map((tab) => {
-                    const isActive = tab.key === activeFilter;
-                    return (
-                        <button
-                            key={tab.key}
-                            type="button"
-                            role="tab"
-                            aria-selected={isActive}
-                            onClick={() => setActiveFilter(tab.key)}
-                            className={
-                                isActive
-                                    ? 'pb-3 border-b-[3px] border-[#4A551F] font-label text-[13.5px] font-semibold text-[#1F3D2B] -mb-px'
-                                    : 'pb-3 border-b-[3px] border-transparent font-label text-[13.5px] text-[#355240] hover:text-[#1F3D2B] -mb-px'
-                            }
+                <form onSubmit={handleCreateTeamMember} className="flex flex-col gap-3.5">
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor="team-name" className="font-label text-[12px] text-[#355240]">
+                            Nama Staf
+                        </label>
+                        <input
+                            id="team-name"
+                            type="text"
+                            required
+                            placeholder="Siti Rahma"
+                            value={teamForm.data.name}
+                            onChange={(e) => teamForm.setData('name', e.target.value)}
+                            className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
+                        />
+                        <FormError
+                            id="team-name-err"
+                            message={teamForm.errors.name}
+                            errorKey={teamErrorPulse}
+                            tone="on-light"
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor="team-email" className="font-label text-[12px] text-[#355240]">
+                            Email Login
+                        </label>
+                        <input
+                            id="team-email"
+                            type="email"
+                            required
+                            placeholder="gudang@tokoanda.id"
+                            value={teamForm.data.email}
+                            onChange={(e) => teamForm.setData('email', e.target.value)}
+                            className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px]"
+                        />
+                        <FormError
+                            id="team-email-err"
+                            message={teamForm.errors.email}
+                            errorKey={teamErrorPulse}
+                            tone="on-light"
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor="team-role" className="font-label text-[12px] text-[#355240]">
+                            Peran Wewenang
+                        </label>
+                        <select
+                            id="team-role"
+                            value={teamForm.data.role}
+                            onChange={(e) => teamForm.setData('role', e.target.value)}
+                            className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px]"
                         >
-                            {tab.label}
+                            <option value="warehouse_admin">Admin Gudang</option>
+                            <option value="finance_admin">Admin Keuangan</option>
+                            <option value="accountant">Akuntan Eksternal</option>
+                        </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label htmlFor="team-password" className="font-label text-[12px] text-[#355240]">
+                            Kata Sandi Awal
+                        </label>
+                        <input
+                            id="team-password"
+                            type="password"
+                            autoComplete="new-password"
+                            required
+                            minLength={8}
+                            placeholder="Minimal 8 karakter"
+                            value={teamForm.data.password}
+                            onChange={(e) => teamForm.setData('password', e.target.value)}
+                            className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px]"
+                        />
+                        <FormError
+                            id="team-pass-err"
+                            message={teamForm.errors.password}
+                            errorKey={teamErrorPulse}
+                            tone="on-light"
+                        />
+                    </div>
+
+                    <div className="flex justify-end gap-2 pt-2">
+                        <button
+                            type="button"
+                            onClick={() => setAddTeamModalOpen(false)}
+                            className="credix-btn h-[40px] px-4 text-[12.5px]"
+                        >
+                            Batal
                         </button>
-                    );
-                })}
-            </div>
+                        <button
+                            type="submit"
+                            disabled={teamForm.processing}
+                            className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
+                        >
+                            {teamForm.processing ? 'Menambah...' : 'Tambah Staf'}
+                        </button>
+                    </div>
+                </form>
+            </Modal>
 
-            {/* Append-Only Ledger */}
-            <section className="credix-card rounded-[24px] p-6 flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
-                    <h2 className="font-title text-headline-md font-semibold text-[#1F3D2B]">
-                        Catatan Tindakan Agen &amp; Manusia
-                    </h2>
-                    <span className="font-body text-[12.5px] font-medium text-[#4A551F]">
-                        Tersimpan permanen (append-only SHA-256)
-                    </span>
-                </div>
+            {/* Modal: Confirm Remove Team Member */}
+            <Modal
+                open={Boolean(memberToRemove)}
+                onClose={() => setMemberToRemove(null)}
+                icon="person_remove"
+                title="Cabut Akses Staf"
+                subtitle={memberToRemove ? `${memberToRemove.name} (${memberToRemove.email})` : undefined}
+                size="sm"
+                footer={
+                    <>
+                        <button
+                            type="button"
+                            onClick={() => setMemberToRemove(null)}
+                            className="credix-btn h-[40px] px-4 text-[12.5px]"
+                        >
+                            Batal
+                        </button>
+                        <button
+                            type="button"
+                            disabled={updatingMemberId !== null}
+                            onClick={confirmRemoveMember}
+                            className="rounded-full bg-[#9B2C26] text-white px-5 h-[40px] font-label text-[12.5px] font-semibold hover:bg-[#7A1F1A]"
+                        >
+                            Ya, Cabut Akses
+                        </button>
+                    </>
+                }
+            >
+                <p className="font-body text-[13.5px] text-[#355240]">
+                    Akun staf ini tidak lagi dapat masuk ke ruang kerja toko Anda.
+                </p>
+            </Modal>
 
-                {visibleLogs.length === 0 ? (
-                    <p className="py-6 text-center font-body text-[14px] text-[#355240]">
-                        Belum ada catatan pada kategori ini.
-                    </p>
-                ) : (
-                    <div
-                        tabIndex={0}
-                        role="region"
-                        aria-label="Tabel catatan audit permanen"
-                        className="overflow-x-auto"
-                    >
-                        <table className="w-full text-left border-collapse">
-                            <thead>
-                                <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
-                                    <th className="py-2.5 pr-4">Waktu (UTC)</th>
-                                    <th className="py-2.5 pr-4">Pelaku</th>
-                                    <th className="py-2.5 pr-4">Rincian Tindakan</th>
-                                    <th className="py-2.5 pr-4">Hash SHA-256</th>
-                                    <th className="py-2.5 pl-3 pr-2 text-right">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-[#1F3D2B]/10 font-mono text-[12.5px] tabular-nums">
-                                {visibleLogs.map((row) => (
-                                    <tr key={row.id}>
-                                        <td className="py-3.5 pr-4 text-[#355240]">{row.time}</td>
-                                        <td className="py-3.5 pr-4 font-title font-semibold text-[#1F3D2B]">
-                                            {row.actor}
-                                        </td>
-                                        <td className="py-3.5 pr-4 font-body text-[13.5px] text-[#1F3D2B]">
-                                            {row.action}
-                                        </td>
-                                        <td className="py-3.5 pr-4 text-[#4A551F]" title={row.fullHash}>
-                                            {row.hash}
-                                        </td>
-                                        <td className="py-3.5 pl-3 pr-2 text-right whitespace-nowrap font-body text-[12.5px] font-semibold text-[#15473E]">
-                                            {row.status}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+            {/* Modal: Audit Log Detail */}
+            <Modal
+                open={Boolean(selectedLog)}
+                onClose={() => setSelectedLog(null)}
+                icon="policy"
+                title="Detail Jejak Audit"
+                subtitle={selectedLog ? `${selectedLog.time} · ${selectedLog.actor}` : undefined}
+                size="sm"
+            >
+                {selectedLog && (
+                    <div className="flex flex-col gap-3">
+                        <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
+                            <p className="font-label text-[11px] uppercase text-[#4A551F]">Tindakan</p>
+                            <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">{selectedLog.action}</p>
+                        </div>
+                        <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex flex-col gap-2">
+                            <div className="flex items-center justify-between">
+                                <span className="font-label text-[11px] uppercase text-[#4A551F]">Hash SHA-256</span>
+                                <button
+                                    type="button"
+                                    onClick={() => void handleCopyFullHash(selectedLog.fullHash)}
+                                    className="font-label text-[12px] font-semibold text-[#4A551F] underline"
+                                >
+                                    {copiedHash ? 'Tersalin' : 'Salin Hash'}
+                                </button>
+                            </div>
+                            <code className="font-mono text-[11.5px] text-[#1F3D2B] break-all">
+                                {selectedLog.fullHash}
+                            </code>
+                        </div>
                     </div>
                 )}
-            </section>
+            </Modal>
         </AppShell>
     );
 }

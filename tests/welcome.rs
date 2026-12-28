@@ -7,6 +7,7 @@ async fn public_pages_render_expected_inertia_components(app: Application) {
     let routes = [
         ("/", "Landing"),
         ("/features", "Features"),
+        ("/pricing", "Pricing"),
         ("/about", "About"),
         ("/blog", "Blog"),
         ("/contact", "Contact"),
@@ -36,7 +37,15 @@ async fn contact_form_submits_and_redirects_back_with_confirmation(app: Applicat
 
 #[laravel::test]
 async fn guests_are_redirected_from_workspace_pages(app: Application) {
-    for path in ["/dashboard", "/ingest", "/agent", "/approvals", "/analytics", "/audit"] {
+    for path in [
+        "/dashboard",
+        "/ingest",
+        "/agent",
+        "/approvals",
+        "/analytics",
+        "/audit",
+        "/billing",
+    ] {
         app.get(path).await.assert_redirect();
     }
 }
@@ -52,6 +61,7 @@ async fn authenticated_users_can_view_all_workspace_pages(app: Application) -> l
         ("/approvals", "Approvals/Index"),
         ("/analytics", "Analytics/Index"),
         ("/audit", "Audit/Index"),
+        ("/billing", "Billing/Index"),
     ];
 
     for (path, component) in routes {

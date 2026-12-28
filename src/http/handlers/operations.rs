@@ -1068,6 +1068,20 @@ pub async fn store_team_member(
         ));
     }
 
+    let ws_tier = crate::models::resolve_workspace_plan_tier(&user).await?;
+    let max_staff = crate::models::max_staff_for_tier(ws_tier);
+    let current_staff = User::query().filter(User::team_owner_id.eq(user.id)).count().await? as usize;
+    if current_staff >= max_staff {
+        return Err(laravel::abort_with(
+            403,
+            format!(
+                "Paket {} mendukung maksimal {} akun staf tambahan. Upgrade paket di menu Paket & Tagihan untuk menambah tim.",
+                User::plan_tier_label(ws_tier),
+                max_staff
+            ),
+        ));
+    }
+
     let role = input.role.trim().to_ascii_lowercase();
     if !ALLOWED_TEAM_ROLES.contains(&role.as_str()) {
         return Err(laravel::abort_with(
@@ -1091,6 +1105,7 @@ pub async fn store_team_member(
         email_verified_at: laravel::now(),
         password: input.password.as_str(),
         role: &role,
+        plan_tier: &user.plan_tier,
         entity_name: &user.entity_name,
         npwp16: &user.npwp16,
         tax_status: &user.tax_status,

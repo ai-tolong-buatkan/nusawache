@@ -176,3 +176,58 @@ pub struct SuperAdminConfig {
     #[env("SUPER_ADMIN_PASSWORD", default = "SuperAdmin#2026")]
     pub password: String,
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct MidtransConfig {
+    #[env("MIDTRANS_MERCHANT_ID")]
+    pub merchant_id: Option<String>,
+    #[env("MIDTRANS_CLIENT_KEY")]
+    pub client_key: Option<String>,
+    #[env("MIDTRANS_SERVER_KEY")]
+    pub server_key: Option<String>,
+    #[env("MIDTRANS_IS_PRODUCTION", default = false)]
+    pub is_production: bool,
+    #[env("VITE_MIDTRANS_SNAP_URL")]
+    pub snap_url: Option<String>,
+}
+
+impl MidtransConfig {
+    pub fn trimmed_client_key(&self) -> Option<&str> {
+        self.client_key.as_deref().map(str::trim).filter(|k| !k.is_empty())
+    }
+
+    pub fn trimmed_server_key(&self) -> Option<&str> {
+        self.server_key.as_deref().map(str::trim).filter(|k| !k.is_empty())
+    }
+
+    pub fn is_configured(&self) -> bool {
+        self.trimmed_client_key().is_some() && self.trimmed_server_key().is_some()
+    }
+
+    pub fn snap_js_url(&self) -> &str {
+        if let Some(custom) = self.snap_url.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
+            return custom;
+        }
+        if self.is_production {
+            "https://app.midtrans.com/snap/snap.js"
+        } else {
+            "https://app.sandbox.midtrans.com/snap/snap.js"
+        }
+    }
+
+    pub fn snap_api_url(&self) -> &'static str {
+        if self.is_production {
+            "https://app.midtrans.com/snap/v1/transactions"
+        } else {
+            "https://app.sandbox.midtrans.com/snap/v1/transactions"
+        }
+    }
+
+    pub fn core_status_url(&self, order_code: &str) -> String {
+        if self.is_production {
+            format!("https://api.midtrans.com/v2/{order_code}/status")
+        } else {
+            format!("https://api.sandbox.midtrans.com/v2/{order_code}/status")
+        }
+    }
+}

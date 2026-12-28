@@ -6,7 +6,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::http::handlers::{auth as auth_handler, dashboard, security};
-use crate::models::{ROLE_OWNER, User, sync_user_role_pivot};
+use crate::models::{PLAN_FREE, ROLE_OWNER, User, sync_user_role_pivot};
 use crate::services::{audit, sanitize};
 
 pub async fn redirect(Params(provider): Params<Provider>, request: Request) -> laravel::Result<Redirect> {
@@ -200,6 +200,7 @@ async fn find_or_create_user(profile: &social::User) -> laravel::Result<Option<U
         provider_id: &profile.id,
         avatar_url: safe_avatar,
         role: ROLE_OWNER,
+        plan_tier: PLAN_FREE,
         entity_name,
         npwp16: "",
         tax_status: "under_500m",

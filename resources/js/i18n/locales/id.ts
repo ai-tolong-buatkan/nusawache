@@ -27,6 +27,7 @@ export const id = {
     nav: {
         home: 'Beranda',
         features: 'Fitur',
+        pricing: 'Harga',
         about: 'Tentang',
         blog: 'Wawasan',
         contact: 'Kontak',
@@ -396,6 +397,7 @@ export const id = {
         allGatesDone: 'Semua gerbang persetujuan sudah selesai.',
         googleConnected: 'Google Terhubung',
         activeStores: '{{count}} toko aktif',
+        billingTab: 'Paket & Tagihan',
         securityTab: 'Keamanan & 2FA',
         logoutAria: 'Keluar dari akun',
     },

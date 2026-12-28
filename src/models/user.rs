@@ -18,6 +18,13 @@ pub const VALID_ROLES: [&str; 5] = [
     ROLE_ACCOUNTANT,
 ];
 
+pub const PLAN_FREE: &str = "free";
+pub const PLAN_PLUS: &str = "plus";
+pub const PLAN_PRO: &str = "pro";
+pub const PLAN_INTERNAL: &str = "internal";
+
+pub const VALID_SAAS_PLANS: [&str; 3] = [PLAN_FREE, PLAN_PLUS, PLAN_PRO];
+
 #[model]
 #[derive(Authenticatable)]
 pub struct User {
@@ -34,6 +41,8 @@ pub struct User {
     pub avatar_url: Option<String>,
     #[default]
     pub role: String,
+    #[default]
+    pub plan_tier: String,
     #[default]
     pub entity_name: String,
     #[default]
@@ -81,6 +90,27 @@ impl User {
             ROLE_WAREHOUSE_ADMIN => "Staf Gudang",
             ROLE_ACCOUNTANT => "Akuntan Pajak",
             _ => "Owner · CEO UMKM",
+        }
+    }
+
+    pub fn effective_plan_tier(&self, permissions: &[String]) -> &'static str {
+        if self.is_super_admin() {
+            return PLAN_INTERNAL;
+        }
+        match self.plan_tier.trim() {
+            PLAN_FREE => PLAN_FREE,
+            PLAN_PLUS => PLAN_PLUS,
+            PLAN_PRO => PLAN_PRO,
+            _ => crate::models::access_tier_for_permissions(&self.role, permissions),
+        }
+    }
+
+    pub fn plan_tier_label(plan: &str) -> &'static str {
+        match plan {
+            PLAN_INTERNAL => "Internal",
+            PLAN_PRO => "Pro",
+            PLAN_PLUS => "Plus",
+            _ => "Free",
         }
     }
 

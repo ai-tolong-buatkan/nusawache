@@ -12,7 +12,7 @@ use serde_json::json;
 use crate::actions::sandbox;
 use crate::config::services::NusawacheIntegrations;
 use crate::http::handlers::{dashboard, security};
-use crate::models::{ModelHasRole, ROLE_OWNER, Store, User, sync_user_role_pivot};
+use crate::models::{ModelHasRole, PLAN_FREE, ROLE_OWNER, Store, User, sync_user_role_pivot};
 use crate::services::audit;
 use crate::services::crypto::sha256_hex;
 
@@ -84,16 +84,31 @@ pub struct RegisterInput {
     pub tokopedia: bool,
     #[serde(default)]
     pub load_sample: bool,
+    #[validate(max_length(24))]
+    pub intended_plan: Option<String>,
 }
 
 #[laravel::auth::page(login)]
 pub async fn show_login() -> Page {
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
+    let seed_shortcuts = if app_cfg.app.env.is_local() {
+        json!([
+            {
+                "label": "Owner · Toko Fesyen Nusantara",
+                "email": "keuangan@fesyen-nusantara.id",
+                "password": "password123",
+            }
+        ])
+    } else {
+        json!([])
+    };
+
     inertia::render(
         "Auth/Login",
         props! {
             googleAuthEnabled => cfg.has_google_oauth(),
+            seedShortcuts => seed_shortcuts,
         },
     )
 }
@@ -437,12 +452,19 @@ pub async fn register(auth: Auth<User>, input: ValidRequest<RegisterInput>) -> l
     };
     let has_exemption = tax_status == "under_500m";
 
+    let normalized_intended = form
+        .intended_plan
+        .as_deref()
+        .map(str::trim)
+        .map(str::to_ascii_lowercase);
+
     let user = create!(User {
         name: &form.name,
         email: &form.email,
         email_verified_at: None::<laravel::time::Timestamp>,
         password: &form.password,
         role: ROLE_OWNER,
+        plan_tier: PLAN_FREE,
         entity_name: &form.entity_name,
         npwp16: &form.tax_id,
         tax_status,
@@ -458,35 +480,24 @@ pub async fn register(auth: Auth<User>, input: ValidRequest<RegisterInput>) -> l
     if form.load_sample {
         sandbox::seed_sandbox_for_user(&user, false).await?;
     } else {
-        if form.shopee {
+        // Free plan starts with 1 primary marketplace store; additional stores unlock after upgrading to Plus/Pro.
+        let primary_store = if form.shopee {
+            Some(("Shopee", "shopee", "SHP", 600))
+        } else if form.tiktok {
+            Some(("TikTok Shop", "tiktok", "TTS", 650))
+        } else if form.tokopedia {
+            Some(("Tokopedia", "tokopedia", "TKP", 550))
+        } else {
+            Some(("Shopee", "shopee", "SHP", 600))
+        };
+
+        if let Some((label, platform, prefix, fee_bps)) = primary_store {
             create!(Store {
                 user_id: user.id,
-                name: format!("{} · Shopee", form.entity_name),
-                platform: "shopee",
-                shop_code: format!("SHP-{}", user.id),
-                contract_fee_bps: 600,
-                active: true,
-            })
-            .await?;
-        }
-        if form.tiktok {
-            create!(Store {
-                user_id: user.id,
-                name: format!("{} · TikTok Shop", form.entity_name),
-                platform: "tiktok",
-                shop_code: format!("TTS-{}", user.id),
-                contract_fee_bps: 650,
-                active: true,
-            })
-            .await?;
-        }
-        if form.tokopedia {
-            create!(Store {
-                user_id: user.id,
-                name: format!("{} · Tokopedia", form.entity_name),
-                platform: "tokopedia",
-                shop_code: format!("TKP-{}", user.id),
-                contract_fee_bps: 550,
+                name: format!("{} · {label}", form.entity_name),
+                platform,
+                shop_code: format!("{prefix}-{}", user.id),
+                contract_fee_bps: fee_bps,
                 active: true,
             })
             .await?;
@@ -507,6 +518,12 @@ pub async fn register(auth: Auth<User>, input: ValidRequest<RegisterInput>) -> l
         "Akun toko aktif. Buka menu Keamanan untuk memverifikasi alamat email Anda.".into()
     };
     inertia::flash("toast", toast)?;
+    if let Some(plan) = normalized_intended
+        .as_deref()
+        .filter(|plan| matches!(*plan, "plus" | "pro"))
+    {
+        return Ok(Redirect::to(format!("/billing?plan={plan}")));
+    }
     Ok(redirect!(dashboard::show))
 }
 

@@ -403,6 +403,14 @@ pub async fn decide_approval_gate(
         ));
     }
 
+    let (gate_perm, gate_label) = match gate.gate_code.as_str() {
+        "GATE_A" => ("gate.approve_low", "Persetujuan Gerbang A"),
+        "GATE_B" => ("gate.approve_b", "Persetujuan Gerbang B"),
+        "GATE_C" => ("gate.approve_c", "Kunci Pajak Gerbang C"),
+        _ => ("gate.approve_low", "Persetujuan Gerbang"),
+    };
+    crate::models::ensure_user_permission(user, gate_perm, gate_label).await?;
+
     let max_price_change = extract_max_price_change_pct(&gate, input.edited_json.as_deref());
     if let Err(msg) = user.can_approve_gate(&gate.gate_code, max_price_change) {
         return Err(laravel::abort_with(403, msg));

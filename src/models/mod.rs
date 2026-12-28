@@ -10,6 +10,7 @@ mod operating_expense;
 mod password_reset_token;
 mod promo_proposal;
 mod rbac;
+mod saas_subscription;
 mod settlement_row;
 mod sku_cost;
 mod store;
@@ -29,15 +30,18 @@ pub use operating_expense::OperatingExpense;
 pub use password_reset_token::PasswordResetToken;
 pub use promo_proposal::PromoProposal;
 pub use rbac::{
-    ModelHasRole, PERMISSION_SPECS, Permission, ROLE_SPECS, Role, RoleHasPermission, default_permissions_for_role,
-    set_role_permission, sync_user_role_pivot, user_has_permission, user_has_role,
+    ModelHasRole, PERMISSION_SPECS, Permission, ROLE_SPECS, Role, RoleHasPermission, access_tier_for_permissions,
+    default_min_tier_for_permission, default_permissions_for_role, effective_permission_min_tier,
+    ensure_user_permission, max_staff_for_tier, max_stores_for_tier, permission_tier_map, resolve_workspace_plan_tier,
+    saas_tier_rank, set_role_permission, sync_user_role_pivot, user_has_permission, user_has_role, user_permissions,
 };
+pub use saas_subscription::SaasSubscription;
 pub use settlement_row::SettlementRow;
 pub use sku_cost::SkuCost;
 pub use store::Store;
 pub use store_rule::StoreRule;
 pub use tax_bupot_row::TaxBupotRow;
 pub use user::{
-    ROLE_ACCOUNTANT, ROLE_FINANCE_ADMIN, ROLE_OWNER, ROLE_SUPER_ADMIN, ROLE_WAREHOUSE_ADMIN, User, UserFactory,
-    VALID_ROLES,
+    PLAN_FREE, PLAN_INTERNAL, PLAN_PLUS, PLAN_PRO, ROLE_ACCOUNTANT, ROLE_FINANCE_ADMIN, ROLE_OWNER, ROLE_SUPER_ADMIN,
+    ROLE_WAREHOUSE_ADMIN, User, UserFactory, VALID_ROLES, VALID_SAAS_PLANS,
 };
