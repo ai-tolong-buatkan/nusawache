@@ -14,20 +14,21 @@ impl inertia::Middleware for HandleInertiaRequests {
         let app_cfg = laravel::config();
         let integrations = app_cfg.section::<NusawacheIntegrations>();
 
-        let (pending_count, pending_preview, store_count, permissions, plan_tier, access_tier) =
+        let (pending_count, pending_preview, store_count, permissions, plan_tier, access_tier, permission_tiers) =
             if let Some(ref u) = user {
                 let owner_id = u.owner_id();
+                let pending_filter = ApprovalGate::user_id.eq(owner_id) & ApprovalGate::status.eq("pending");
+                let count = ApprovalGate::query().filter(pending_filter.clone()).count().await?;
                 let gates = ApprovalGate::query()
-                    .filter(ApprovalGate::user_id.eq(owner_id) & ApprovalGate::status.eq("pending"))
+                    .filter(pending_filter)
                     .order_by(ApprovalGate::gate_code.asc())
+                    .limit(3)
                     .get()
                     .await?;
-                let count = gates.len();
                 let now = laravel::now();
                 let can_view_fin = u.can_view_financials();
                 let preview: Vec<_> = gates
                     .into_iter()
-                    .take(3)
                     .map(|g| {
                         let sla_hours = g
                             .sla_deadline_at
@@ -60,17 +61,28 @@ impl inertia::Middleware for HandleInertiaRequests {
                 } else {
                     u.effective_plan_tier(&perms)
                 };
-                (count, preview, stores, perms, resolved_saas, resolved_access)
+                let tiers = crate::models::permission_tier_map().await.unwrap_or_default();
+                (count, preview, stores, perms, resolved_saas, resolved_access, tiers)
             } else {
-                (0usize, Vec::new(), 0u64, Vec::new(), "pro", "free")
+                (0u64, Vec::new(), 0u64, Vec::new(), "pro", "free", serde_json::Map::new())
             };
-
-        let permission_tiers = crate::models::permission_tier_map().await.unwrap_or_default();
+        let safe_user = user.as_ref().map(|u| {
+            json!({
+                "id": u.id,
+                "name": u.name,
+                "email": u.email,
+                "email_verified_at": u.email_verified_at,
+                "avatar_url": u.avatar_url,
+                "role": u.role,
+                "entity_name": u.entity_name,
+                "is_sandbox": u.is_sandbox,
+            })
+        });
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
             auth => json!({
-                "user": user,
+                "user": safe_user,
                 "permissions": permissions,
                 "planTier": plan_tier,
                 "accessTier": access_tier,

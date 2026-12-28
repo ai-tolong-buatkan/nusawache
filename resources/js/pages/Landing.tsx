@@ -1,15 +1,20 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CredixCtaBanner } from '../components/CredixCtaBanner';
 import { CredixFooter } from '../components/CredixFooter';
 import { CredixNavbar } from '../components/CredixNavbar';
-import { FaqStackingCards } from '../components/FaqStackingCards';
 import { HeroSandboxPreview } from '../components/HeroSandboxPreview';
 import { RotatingWord } from '../components/RotatingWord';
-import { SaasPricingSection } from '../components/SaasPricingSection';
 import type { MidtransClientProp, SaasPlanProp } from '../lib/midtransSnap';
+
+const SaasPricingSection = lazy(() =>
+    import('../components/SaasPricingSection').then((m) => ({ default: m.SaasPricingSection })),
+);
+const FaqStackingCards = lazy(() =>
+    import('../components/FaqStackingCards').then((m) => ({ default: m.FaqStackingCards })),
+);
 import {
     easeOutCubic,
     rangeProgress,
@@ -443,7 +448,8 @@ export default function Landing({
         };
     }, []);
 
-    useLayoutEffect(() => {
+    // Defer below-the-fold layout reads out of initial mount to avoid forced reflow before hero paint.
+    useEffect(() => {
         const measurePill = () => {
             const btn = gateTabRefs.current[activeGateTab];
             if (!btn) return;
@@ -467,30 +473,36 @@ export default function Landing({
             });
         };
 
-        measurePill();
+        const rafId = window.requestAnimationFrame(measurePill);
         const tablistEl = gateTablistInnerRef.current;
         if (!tablistEl || typeof ResizeObserver === 'undefined') {
-            return;
+            return () => window.cancelAnimationFrame(rafId);
         }
         const observer = new ResizeObserver(measurePill);
         observer.observe(tablistEl);
-        return () => observer.disconnect();
+        return () => {
+            window.cancelAnimationFrame(rafId);
+            observer.disconnect();
+        };
     }, [activeGateTab]);
 
-    useLayoutEffect(() => {
+    useEffect(() => {
         const innerEl = gatePanelInnerRef.current;
         if (!innerEl) return;
         const measureHeight = () => {
             const nextHeight = Math.ceil(innerEl.getBoundingClientRect().height);
             setPanelHeight((prev) => (prev === nextHeight ? prev : nextHeight));
         };
-        measureHeight();
+        const rafId = window.requestAnimationFrame(measureHeight);
         if (typeof ResizeObserver === 'undefined') {
-            return;
+            return () => window.cancelAnimationFrame(rafId);
         }
         const observer = new ResizeObserver(measureHeight);
         observer.observe(innerEl);
-        return () => observer.disconnect();
+        return () => {
+            window.cancelAnimationFrame(rafId);
+            observer.disconnect();
+        };
     }, [activeGateTab]);
 
     useLayoutEffect(() => {
@@ -739,9 +751,6 @@ export default function Landing({
                             onMouseEnter={() => setHeroWordsPaused(true)}
                             onMouseLeave={() => setHeroWordsPaused(false)}
                         >
-                            <span className="block mb-3 font-label text-[12.5px] sm:text-[13.5px] font-semibold tracking-[0.08em] uppercase text-[#C2D275]">
-                                Nusawache.web.id · Audit Pencairan &amp; Pajak UMKM
-                            </span>
                             <span className="kc-mask-line">
                                 <span className="kc-mask-rise kc-mask-rise-1">
                                     {t('hero.line1Prefix')}
@@ -805,14 +814,6 @@ export default function Landing({
                             >
                                 {enteringRole === 'owner' ? t('hero.preparingOrders') : t('hero.tryWithoutSignup')}
                             </button>
-                            <span aria-hidden="true" className="hidden sm:inline opacity-50">
-                                ·
-                            </span>
-                            <span className="font-body text-[13px] text-[#E8DCC4]/90">
-                                {aiEngineMode === 'gemini_live'
-                                    ? t('common.connectedGemini')
-                                    : t('hero.runningSimulation')}
-                            </span>
                         </div>
 
                         {/* Sticky 3D Scrub Stage (extended scroll distance for silky, unhurried glide) */}
@@ -1553,7 +1554,7 @@ export default function Landing({
                                             className={
                                                 active
                                                     ? 'h-[42px] px-4 border-b-[3px] sm:border-b border-[#1F3D2B] sm:border-[#1F3D2B]/20 font-body text-[17px] font-medium text-[#1F3D2B] transition-colors'
-                                                    : 'h-[42px] px-4 border-b border-[#1F3D2B]/20 font-body text-[17px] font-medium text-[#1F3D2B]/65 hover:text-[#1F3D2B] transition-colors'
+                                                    : 'h-[42px] px-4 border-b border-[#1F3D2B]/20 font-body text-[17px] font-medium text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors'
                                             }
                                         >
                                             {workflowTabs[key].label}
@@ -1755,14 +1756,16 @@ export default function Landing({
                                 </p>
                             </div>
 
-                            <SaasPricingSection
-                                plans={plans}
-                                signedIn={signedIn}
-                                currentPlan={currentPlan}
-                                canPurchase={canPurchase}
-                                midtrans={midtrans}
-                                variant="public"
-                            />
+                            <Suspense fallback={<div aria-hidden="true" className="min-h-[620px]" />}>
+                                <SaasPricingSection
+                                    plans={plans}
+                                    signedIn={signedIn}
+                                    currentPlan={currentPlan}
+                                    canPurchase={canPurchase}
+                                    midtrans={midtrans}
+                                    variant="public"
+                                />
+                            </Suspense>
                         </div>
                     </section>
                 )}
@@ -1782,17 +1785,19 @@ export default function Landing({
                             </p>
                         </div>
 
-                        <FaqStackingCards
-                            items={faqItems}
-                            ctaTitle={t('landing.faqCtaTitle')}
-                            ctaLabel={t('landing.faqCtaLabel')}
-                            ctaBusy={enteringRole !== null}
-                            ctaBusyLabel={t('common.loading')}
-                            onCtaClick={() => enterSandbox('owner')}
-                            secondaryCtaLabel={t('landing.faqMoreLabel')}
-                            secondaryCtaHref="/contact#faq"
-                            defaultOpenIndex={null}
-                        />
+                        <Suspense fallback={<div aria-hidden="true" className="min-h-[420px]" />}>
+                            <FaqStackingCards
+                                items={faqItems}
+                                ctaTitle={t('landing.faqCtaTitle')}
+                                ctaLabel={t('landing.faqCtaLabel')}
+                                ctaBusy={enteringRole !== null}
+                                ctaBusyLabel={t('common.loading')}
+                                onCtaClick={() => enterSandbox('owner')}
+                                secondaryCtaLabel={t('landing.faqMoreLabel')}
+                                secondaryCtaHref="/contact#faq"
+                                defaultOpenIndex={null}
+                            />
+                        </Suspense>
                     </div>
                 </section>
 

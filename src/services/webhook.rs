@@ -1,7 +1,9 @@
 use laravel::http::client;
+use laravel::time::ToSpan;
 use serde_json::json;
 
 use crate::config::services::NusawacheIntegrations;
+use crate::services::sanitize;
 
 pub async fn dispatch_notification(title: &str, message: &str) -> String {
     let app_cfg = laravel::config();
@@ -15,6 +17,7 @@ pub async fn dispatch_notification(title: &str, message: &str) -> String {
         let text = format!("*{title}*\n{message}");
         match client::post(&url)
             .redact_url()
+            .timeout(10.seconds())
             .json(json!({
                 "chat_id": chat_id,
                 "text": text,
@@ -30,18 +33,23 @@ pub async fn dispatch_notification(title: &str, message: &str) -> String {
 
     if cfg.has_webhook() {
         let url = cfg.webhook_url.as_deref().unwrap_or_default().trim();
-        match client::post(url)
-            .json(json!({
-                "source": "Nusawache",
-                "title": title,
-                "message": message,
-                "sent_at": laravel::now().to_string(),
-            }))
-            .await
-        {
-            Ok(resp) if resp.successful() => statuses.push("webhook:sent".into()),
-            Ok(resp) => statuses.push(format!("webhook:http_{}", resp.status().as_u16())),
-            Err(_) => statuses.push("webhook:failed".into()),
+        if !sanitize::is_safe_https_url(url) {
+            statuses.push("webhook:blocked_unsafe_url".into());
+        } else {
+            match client::post(url)
+                .timeout(10.seconds())
+                .json(json!({
+                    "source": "Nusawache",
+                    "title": title,
+                    "message": message,
+                    "sent_at": laravel::now().to_string(),
+                }))
+                .await
+            {
+                Ok(resp) if resp.successful() => statuses.push("webhook:sent".into()),
+                Ok(resp) => statuses.push(format!("webhook:http_{}", resp.status().as_u16())),
+                Err(_) => statuses.push("webhook:failed".into()),
+            }
         }
     }
 
@@ -56,6 +64,7 @@ pub async fn dispatch_notification(title: &str, message: &str) -> String {
             .unwrap_or("onboarding@resend.dev");
         match client::post("https://api.resend.com/emails")
             .token(api_key)
+            .timeout(10.seconds())
             .json(json!({
                 "from": from_email,
                 "to": [to_email],

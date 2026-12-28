@@ -32,19 +32,35 @@ Panduan ini khusus untuk memasang dan menjalankan Nusawache di macOS (Apple Sili
    ```bash
    xcode-select --install
    ```
-2. Pasang paket sistem, Node.js, Rustup, MySQL, dan pustaka build OpenSSL:
+   Jika muncul popup konfirmasi, klik **Install** lalu tunggu hingga selesai. Jika muncul pesan `already installed`, lanjut ke langkah berikutnya.
+2. Pasang Homebrew bila belum ada (cek dulu dengan `brew --version`):
+   ```bash
+   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+   ```
+   Saat diminta `Password:`, ketik kata sandi login Mac Anda (karakter memang tidak tampil di layar), lalu tekan **Enter**. Setelah selesai, aktifkan perintah `brew` di terminal:
+   ```bash
+   # Apple Silicon (M1 / M2 / M3 / M4)
+   echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile
+   eval "$(/opt/homebrew/bin/brew shellenv)"
+
+   # Intel Mac (gunakan baris ini jika folder /opt/homebrew tidak ada)
+   # echo 'eval "$(/usr/local/bin/brew shellenv)"' >> ~/.zprofile
+   # eval "$(/usr/local/bin/brew shellenv)"
+   ```
+   Pastikan berhasil dengan menjalankan `brew --version`. (Alternatif installer grafis `.pkg` juga tersedia di halaman rilis resmi [brew.sh](https://brew.sh).)
+3. Pasang paket sistem, Node.js, Rustup, MySQL, dan pustaka build OpenSSL:
    ```bash
    brew install git rustup node mysql pkg-config openssl
    # Opsional jika ingin mencoba Redis lokal:
    brew install redis
    ```
-3. Inisialisasi Rust toolchain dan perbarui ke stable terbaru:
+4. Inisialisasi Rust toolchain dan perbarui ke stable terbaru:
    ```bash
    rustup-init -y
    source "$HOME/.cargo/env"
    rustup update stable
    ```
-4. Pastikan versi semua alat sudah sesuai:
+5. Pastikan versi semua alat sudah sesuai:
    ```bash
    rustc --version
    cargo --version

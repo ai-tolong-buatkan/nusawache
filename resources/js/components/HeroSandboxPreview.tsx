@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { NusawacheLogo } from './NusawacheLogo';
 import { LandingHeroBodySkeleton, LandingHeroPreviewSkeleton } from './PreviewSkeletons';
 
-type SandboxTabKey = 'dashboard' | 'ingest' | 'agent' | 'approvals' | 'analytics' | 'audit';
+type SandboxTabKey = 'dashboard' | 'ingest' | 'agent' | 'approvals' | 'analytics' | 'audit' | 'billing' | 'security';
 type ChannelKey = 'all' | 'shopee' | 'tiktok' | 'tokopedia';
 
 interface HeroSandboxPreviewProps {
@@ -44,9 +44,44 @@ const SIDEBAR_GROUPS: {
         items: [
             { key: 'analytics', labelKey: 'preview.tabAnalytics', icon: 'analytics', href: '/analytics' },
             { key: 'audit', labelKey: 'preview.tabAudit', icon: 'history_edu', href: '/audit' },
+            { key: 'billing', labelKey: 'app.billingTab', icon: 'workspace_premium', href: '/billing' },
+            { key: 'security', labelKey: 'app.securityTab', icon: 'security', href: '/security' },
         ],
     },
 ];
+
+const REAL_GATE_ITEMS = [
+    {
+        code: 'GATE_A',
+        title: 'Gerbang A: Banding Payout & COD (0 pesanan)',
+        detail: 'Nilai Rp 0',
+        sla: '1j lagi',
+    },
+    {
+        code: 'GATE_B',
+        title: 'Gerbang B: Penyesuaian Harga 0 SKU Rugi',
+        detail: 'Nilai Rp 0',
+        sla: '1j lagi',
+    },
+    {
+        code: 'GATE_C',
+        title: 'Gerbang C: Kunci Pajak PMK 37/2025 (0.0% kuota)',
+        detail: 'Nilai Rp 0',
+        sla: '1j lagi',
+    },
+] as const;
+
+const PREVIEW_PLAN_ITEMS = [
+    { id: 'FREE', name: 'Paket Free', desc: '1 toko, 1 staf, cek selisih & bukti dasar', price: 'Rp 0' },
+    { id: 'PLUS', name: 'Paket Plus', desc: 'Multi toko, OCR resi, Gate B & lab margin', price: 'Rp 99 rb/bln' },
+    { id: 'PRO', name: 'Paket Pro', desc: 'Kuota PMK 37/2025 lintas toko & ekspor Coretax', price: 'Rp 249 rb/bln' },
+] as const;
+
+const PREVIEW_SECURITY_ITEMS = [
+    { id: 'VERIFIKASI', name: 'Email & Token SHA-256', desc: 'Tautan verifikasi & reset sekali pakai' },
+    { id: '2FA TOTP', name: 'Authenticator RFC 6238', desc: 'Kode 6 digit + 8 kode pemulihan terenkripsi' },
+    { id: 'SESI', name: 'Auto Logout 1 Jam', desc: 'Menghentikan sesi idle secara otomatis' },
+] as const;
 
 const VAULT_TYPES = [
     {
@@ -115,7 +150,7 @@ export function HeroSandboxPreview({
     onEnterSandbox,
     entering,
 }: HeroSandboxPreviewProps) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
     const [activeTab, setActiveTab] = useState<SandboxTabKey>('dashboard');
     const [channel, setChannel] = useState<ChannelKey>('all');
     const [channelSwitching, setChannelSwitching] = useState(false);
@@ -147,29 +182,9 @@ export function HeroSandboxPreview({
         }, 280);
     };
 
-    const channelMap: Record<ChannelKey, { label: string; focus: string; rule: string }> = {
-        all: {
-            label: t('preview.chAllLabel'),
-            focus: t('preview.chAllFocus'),
-            rule: t('preview.chAllRule'),
-        },
-        shopee: {
-            label: 'Shopee',
-            focus: t('preview.chShopeeFocus'),
-            rule: t('preview.chShopeeRule'),
-        },
-        tiktok: {
-            label: 'TikTok Shop',
-            focus: t('preview.chTiktokFocus'),
-            rule: t('preview.chTiktokRule'),
-        },
-        tokopedia: {
-            label: 'Tokopedia',
-            focus: t('preview.chTokopediaFocus'),
-            rule: t('preview.chTokopediaRule'),
-        },
-    };
-    const channelInfo = channelMap[channel];
+    const activeLangCode = (i18n.language || 'id').slice(0, 2).toUpperCase();
+    const activeTabItem =
+        SIDEBAR_GROUPS.flatMap((g) => g.items).find((i) => i.key === activeTab) ?? SIDEBAR_GROUPS[0].items[0];
 
     const gateSpecs = [
         {
@@ -230,17 +245,17 @@ export function HeroSandboxPreview({
     }
 
     return (
-        <div className="kc-tab-enter rounded-[32px] bg-[#E8DCC4] credix-shadow overflow-hidden grid grid-cols-1 md:grid-cols-12 md:h-[510px]">
-            <aside className="hidden md:flex md:col-span-3 bg-[#E8DCC4] p-4 flex-col justify-between gap-4">
+        <div className="kc-tab-enter rounded-[32px] bg-[#E8DCC4] credix-shadow overflow-hidden grid grid-cols-1 md:grid-cols-12 md:min-h-[590px]">
+            <aside className="hidden md:flex md:col-span-2 lg:col-span-2 bg-[#E8DCC4] px-3 py-4 flex-col justify-between gap-4">
                 <div className="flex flex-col gap-3.5">
-                    <div className="px-1.5 pt-1">
+                    <div className="px-1 pt-0.5">
                         <NusawacheLogo variant="adaptive" />
                     </div>
 
                     <nav aria-label={t('nav.mainAria')} className="flex flex-col gap-3">
                         {SIDEBAR_GROUPS.map((group) => (
-                            <div key={group.labelKey} className="flex flex-col gap-1">
-                                <span className="px-2.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#355240]/80">
+                            <div key={group.labelKey} className="flex flex-col gap-0.5">
+                                <span className="px-2.5 pb-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.06em] text-[#355240]">
                                     {t(group.labelKey)}
                                 </span>
                                 {group.items.map((item) => {
@@ -253,16 +268,16 @@ export function HeroSandboxPreview({
                                             onClick={() => setActiveTab(item.key)}
                                             className={
                                                 active
-                                                    ? 'w-full px-3 py-2 rounded-full bg-white text-[#1F3D2B] font-label text-[12.5px] font-semibold flex items-center justify-between gap-2 shadow-[0_2px_8px_rgba(31,61,43,0.08)] transition-[background-color,color,box-shadow] duration-200'
-                                                    : 'w-full px-3 py-1.5 rounded-full text-[#355240] hover:bg-white/55 hover:text-[#1F3D2B] font-label text-[12.5px] font-medium flex items-center justify-between gap-2 transition-colors'
+                                                    ? 'w-full px-2.5 py-1.5 rounded-full bg-white text-[#1F3D2B] font-label text-[11.5px] font-semibold flex items-center justify-between gap-1.5 shadow-[0_2px_8px_rgba(31,61,43,0.08)] transition-[background-color,color,box-shadow] duration-200'
+                                                    : 'w-full px-2.5 py-1.5 rounded-full text-[#355240] hover:bg-white/55 hover:text-[#1F3D2B] font-label text-[11.5px] font-medium flex items-center justify-between gap-1.5 transition-colors'
                                             }
                                         >
-                                            <span className="flex items-center gap-2 truncate">
+                                            <span className="flex items-center gap-1.5 truncate">
                                                 <span
-                                                    className={`material-symbols-outlined text-[16px] shrink-0 ${
+                                                    className={`material-symbols-outlined text-[15px] shrink-0 ${
                                                         active ? 'text-[#4A551F]' : 'text-[#355240]'
                                                     }`}
-                                                    style={{ fontSize: '16px' }}
+                                                    style={{ fontSize: '15px' }}
                                                     aria-hidden="true"
                                                 >
                                                     {item.icon}
@@ -270,7 +285,7 @@ export function HeroSandboxPreview({
                                                 <span className="truncate">{t(item.labelKey)}</span>
                                             </span>
                                             {item.badge && (
-                                                <span className="font-mono text-[11px] font-semibold text-[#4A551F] leading-none shrink-0 tabular-nums">
+                                                <span className="font-mono text-[10.5px] font-semibold text-[#4A551F] leading-none shrink-0 tabular-nums">
                                                     {gatesEnforced}
                                                 </span>
                                             )}
@@ -283,7 +298,7 @@ export function HeroSandboxPreview({
                 </div>
 
                 <div className="flex flex-col gap-2">
-                    <p className="px-1.5 font-body text-[11px] font-medium text-[#4A551F] truncate">
+                    <p className="px-1.5 font-body text-[10.5px] font-medium text-[#4A551F] truncate">
                         {aiEngineMode === 'gemini_live' ? t('common.connectedGemini') : t('common.simulationMode')}
                     </p>
                     <div className="flex items-center gap-2 px-1">
@@ -294,7 +309,7 @@ export function HeroSandboxPreview({
                             <p className="font-label text-[11px] font-semibold text-[#1F3D2B] truncate">
                                 {t('preview.storeFallback')}
                             </p>
-                            <p className="font-mono text-[10px] text-[#355240]">
+                            <p className="font-mono text-[9.5px] text-[#355240]">
                                 {t('preview.supportedChannels', { count: storesConnected })}
                             </p>
                         </div>
@@ -302,7 +317,7 @@ export function HeroSandboxPreview({
                 </div>
             </aside>
 
-            <div className="md:col-span-9 bg-[#FAF8F3] md:m-2.5 md:ml-0 md:rounded-[24px] md:border md:border-[#1F3D2B]/10 p-4 sm:p-5 flex flex-col gap-3.5 overflow-hidden">
+            <div className="md:col-span-10 lg:col-span-10 bg-[#FAF8F3] md:m-2.5 md:ml-0 md:rounded-[24px] md:border md:border-[#1F3D2B]/10 p-4 flex flex-col gap-3 overflow-hidden text-left">
                 <div
                     className="flex md:hidden items-center gap-1.5 overflow-x-auto pb-1"
                     role="tablist"
@@ -329,203 +344,429 @@ export function HeroSandboxPreview({
                     })}
                 </div>
 
+                {/* Topbar matching real AppShell */}
                 <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#1F3D2B]/10">
-                    <span className="font-mono text-[11px] text-[#355240] truncate">
-                        {t('preview.badge')} /{' '}
-                        <strong className="text-[#1F3D2B]">
-                            {t(
-                                SIDEBAR_GROUPS.flatMap((g) => g.items).find((i) => i.key === activeTab)?.labelKey ??
-                                    'preview.tabDashboard',
-                            )}
-                        </strong>
+                    <span className="font-body text-[11px] text-[#355240] truncate">
+                        Nusawache <span className="opacity-45 mx-1">/</span>{' '}
+                        <strong className="font-semibold text-[#1F3D2B]">{t(activeTabItem.labelKey)}</strong>
                     </span>
-                    <div className="flex items-center gap-2 shrink-0">
-                        <span className="hidden sm:inline font-body text-[11px] text-[#355240]">
-                            {t('preview.realDataNote')}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#E8DCC4]/65 border border-[#1F3D2B]/12 px-2.5 py-1 font-label text-[10.5px] font-semibold text-[#1F3D2B]">
+                            <span
+                                className="material-symbols-outlined text-[13px] text-[#355240]"
+                                style={{ fontSize: '13px' }}
+                                aria-hidden="true"
+                            >
+                                language
+                            </span>
+                            {activeLangCode}
                         </span>
-                        {renderActionLink(
-                            SIDEBAR_GROUPS.flatMap((g) => g.items).find((i) => i.key === activeTab)?.href ??
-                                '/dashboard',
-                            signedIn ? t('common.openPage') : t('common.tryInSandbox'),
-                        )}
+                        <span className="hidden sm:inline-flex items-center rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/12 px-2.5 py-1 font-label text-[10.5px] font-semibold text-[#1F3D2B]">
+                            {t('landing.roleOwner')}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('approvals')}
+                            aria-label="Antrean persetujuan"
+                            className="relative w-7 h-7 rounded-full bg-white border border-[#1F3D2B]/12 inline-flex items-center justify-center text-[#1F3D2B] hover:bg-[#E8DCC4]/50 transition-colors"
+                        >
+                            <span
+                                className="material-symbols-outlined text-[14px]"
+                                style={{ fontSize: '14px' }}
+                                aria-hidden="true"
+                            >
+                                notifications
+                            </span>
+                            <span
+                                aria-hidden="true"
+                                className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#9B2C26]"
+                            />
+                        </button>
                     </div>
                 </div>
 
                 {activeTab === 'dashboard' && (
-                    <div key="tab-dashboard" className="kc-tab-enter flex-1 flex flex-col gap-3 min-h-0">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h3 className="font-display text-[17px] sm:text-[19px] font-bold text-[#1F3D2B] leading-tight">
-                                {t('preview.summaryTitle')}
-                            </h3>
-                            <div
-                                className="flex items-center gap-0.5 p-0.5 rounded-full bg-[#E8DCC4]/70 border border-[#1F3D2B]/12"
-                                role="group"
-                                aria-label={t('preview.channelCoverage')}
+                    <div key="tab-dashboard" className="kc-tab-enter flex-1 flex flex-col gap-2.5 min-h-0">
+                        {/* Page header matching real Dashboard */}
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="w-8 h-8 rounded-[10px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
+                                    <span
+                                        className="material-symbols-outlined text-[17px]"
+                                        style={{ fontSize: '17px' }}
+                                        aria-hidden="true"
+                                    >
+                                        space_dashboard
+                                    </span>
+                                </span>
+                                <div className="min-w-0 leading-tight">
+                                    <h3 className="font-display text-[17px] sm:text-[19px] font-bold text-[#1F3D2B] truncate">
+                                        Ringkasan <span className="text-[#4A551F]">Kas &amp; Pajak</span>
+                                    </h3>
+                                    <p className="font-body text-[10.5px] text-[#355240] truncate">
+                                        0 pesanan (0 Des) · 0 selisih terdeteksi
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('agent')}
+                                className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-[#ACBD5E] hover:bg-[#9DAD4F] text-[#1F3D2B] font-label text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0"
                             >
-                                {(['all', 'shopee', 'tiktok', 'tokopedia'] as ChannelKey[]).map((ch) => {
-                                    const active = channel === ch;
-                                    const label =
-                                        ch === 'all'
-                                            ? t('preview.allChannels')
-                                            : ch === 'tiktok'
-                                              ? 'TikTok'
-                                              : ch.charAt(0).toUpperCase() + ch.slice(1);
-                                    return (
-                                        <button
-                                            key={ch}
-                                            type="button"
-                                            aria-pressed={active}
-                                            onClick={() => handleSelectChannel(ch)}
-                                            className={
-                                                active
-                                                    ? 'px-2.5 py-1 rounded-full bg-[#ACBD5E] text-[#1F3D2B] font-label text-[10.5px] font-semibold whitespace-nowrap'
-                                                    : 'px-2.5 py-1 rounded-full font-label text-[10.5px] font-medium text-[#355240] hover:text-[#1F3D2B] whitespace-nowrap'
-                                            }
+                                <span
+                                    className="material-symbols-outlined text-[14px]"
+                                    style={{ fontSize: '14px' }}
+                                    aria-hidden="true"
+                                >
+                                    play_arrow
+                                </span>
+                                <span>Jalankan Audit</span>
+                            </button>
+                        </div>
+
+                        {/* Empty-state banner matching real Dashboard */}
+                        <div className="rounded-[14px] bg-[#E8DCC4]/70 border border-[#1F3D2B]/14 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                    className="material-symbols-outlined text-[18px] text-[#1F3D2B] shrink-0"
+                                    style={{ fontSize: '18px' }}
+                                    aria-hidden="true"
+                                >
+                                    upload_file
+                                </span>
+                                <div className="min-w-0 leading-tight">
+                                    <p className="font-title text-[12px] font-semibold text-[#1F3D2B] truncate">
+                                        Belum ada mutasi marketplace
+                                    </p>
+                                    <p className="font-body text-[10.5px] text-[#355240] truncate">
+                                        Unggah CSV penjualan atau muat {ordersAudited} contoh pesanan di kanan atas.
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('ingest')}
+                                className="h-7 px-3 rounded-full bg-[#1F3D2B] hover:bg-[#162E20] text-[#FAF8F3] font-label text-[10.5px] font-semibold transition-colors whitespace-nowrap shrink-0"
+                            >
+                                Unggah CSV
+                            </button>
+                        </div>
+
+                        {/* 4 Core KPI Cards */}
+                        <div className="grid grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_1fr] gap-2.5">
+                            <div className="col-span-2 lg:col-span-1 rounded-[16px] bg-gradient-to-br from-[#13261B] via-[#1F3D2B] to-[#264A34] text-[#FAF8F3] p-3 flex flex-col justify-between shadow-[0_8px_18px_rgba(19,38,27,0.16)] min-h-[104px]">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="w-7 h-7 rounded-[9px] bg-white/12 text-[#C2D275] inline-flex items-center justify-center shrink-0">
+                                        <span
+                                            className="material-symbols-outlined text-[15px]"
+                                            style={{ fontSize: '15px' }}
+                                            aria-hidden="true"
                                         >
-                                            {label}
-                                        </button>
-                                    );
-                                })}
+                                            verified_user
+                                        </span>
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FAF8F3] text-[#1F3D2B] font-label text-[9.5px] font-semibold whitespace-nowrap">
+                                        <span
+                                            className="material-symbols-outlined text-[11px]"
+                                            style={{ fontSize: '11px' }}
+                                            aria-hidden="true"
+                                        >
+                                            verified
+                                        </span>
+                                        Siap diajukan
+                                    </span>
+                                </div>
+                                <div className="mt-2">
+                                    <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#E8DCC4]/80">
+                                        Kas Terpulihkan
+                                    </p>
+                                    <p className="font-display text-[19px] font-bold leading-tight">Rp 0</p>
+                                    <p className="font-body text-[9.5px] text-[#E8DCC4]/85 mt-0.5 truncate">
+                                        Belum ada klaim cair · Potensi Rp 0 dari 0 pesanan
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-3 flex flex-col justify-between min-h-[104px]">
+                                <div className="flex items-center justify-between gap-1.5">
+                                    <span className="w-7 h-7 rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
+                                        <span
+                                            className="material-symbols-outlined text-[14px]"
+                                            style={{ fontSize: '14px' }}
+                                            aria-hidden="true"
+                                        >
+                                            receipt_long
+                                        </span>
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-[#E3EDF7] text-[#1E3A5F] font-label text-[9.5px] font-semibold whitespace-nowrap">
+                                        0 pesanan
+                                    </span>
+                                </div>
+                                <div className="mt-2">
+                                    <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
+                                        Payout Tertahan
+                                    </p>
+                                    <p className="font-display text-[17px] font-bold text-[#1F3D2B] leading-tight">
+                                        Rp 0
+                                    </p>
+                                    <p className="font-body text-[9.5px] text-[#355240] mt-0.5 truncate">
+                                        0 pesanan mendesak sisa waktu di bawah 48 jam
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-3 flex flex-col justify-between min-h-[104px]">
+                                <div className="flex items-center justify-between gap-1.5">
+                                    <span className="w-7 h-7 rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
+                                        <span
+                                            className="material-symbols-outlined text-[14px]"
+                                            style={{ fontSize: '14px' }}
+                                            aria-hidden="true"
+                                        >
+                                            account_balance
+                                        </span>
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-[#D9EEE7] text-[#15473E] font-label text-[9.5px] font-semibold whitespace-nowrap">
+                                        Aman
+                                    </span>
+                                </div>
+                                <div className="mt-2">
+                                    <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
+                                        Kuota PMK 37/2025
+                                    </p>
+                                    <p className="font-display text-[17px] font-bold text-[#1F3D2B] leading-tight">
+                                        0,0%
+                                    </p>
+                                    <p className="font-body text-[9.5px] text-[#355240] mt-0.5 truncate">
+                                        Rp 0 dari batas bebas Rp 500 juta
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="col-span-2 lg:col-span-1 rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-3 flex flex-col justify-between min-h-[104px]">
+                                <div className="flex items-center justify-between gap-1.5">
+                                    <span className="w-7 h-7 rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
+                                        <span
+                                            className="material-symbols-outlined text-[14px]"
+                                            style={{ fontSize: '14px' }}
+                                            aria-hidden="true"
+                                        >
+                                            trending_down
+                                        </span>
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-[#D9EEE7] text-[#15473E] font-label text-[9.5px] font-semibold whitespace-nowrap">
+                                        Sehat
+                                    </span>
+                                </div>
+                                <div className="mt-2">
+                                    <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
+                                        SKU Merugi
+                                    </p>
+                                    <p className="font-display text-[17px] font-bold text-[#1F3D2B] leading-tight">
+                                        0 SKU
+                                    </p>
+                                    <p className="font-body text-[9.5px] text-[#355240] mt-0.5 truncate">
+                                        Potensi penghematan Rp 0/bulan
+                                    </p>
+                                </div>
                             </div>
                         </div>
 
-                        {channelSwitching ? (
-                            <LandingHeroBodySkeleton />
-                        ) : (
-                            <div className="kc-tab-enter flex-1 flex flex-col gap-3 min-h-0">
-                                <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5">
-                                    <div className="col-span-2 sm:col-span-5 rounded-[16px] bg-gradient-to-br from-[#13261B] via-[#1F3D2B] to-[#2B533B] text-[#FAF8F3] p-3.5 flex flex-col justify-between">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-mono text-[9.5px] uppercase tracking-[0.04em] text-[#ACBD5E]">
-                                                {t('preview.recoveredLabel')}
-                                            </span>
-                                            <span className="font-body text-[11px] text-[#E8DCC4]">
-                                                {t('preview.fromYourCsv')}
-                                            </span>
-                                        </div>
-                                        <p className="font-mono text-[18px] font-bold mt-1.5">
-                                            {t('preview.waitingCsv')}
-                                        </p>
-                                        <p className="font-body text-[10.5px] text-[#E8DCC4]/88 mt-0.5">
-                                            {t('preview.recoveredDesc')}
-                                        </p>
-                                    </div>
+                        {/* Priority Tasks Card */}
+                        <div className="rounded-[16px] bg-white border border-[#1F3D2B]/10 px-3.5 py-2.5 flex flex-col gap-2">
+                            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#1F3D2B]/10">
+                                <div className="flex items-center gap-1.5">
+                                    <span
+                                        className="material-symbols-outlined text-[15px] text-[#4A551F]"
+                                        style={{ fontSize: '15px' }}
+                                        aria-hidden="true"
+                                    >
+                                        checklist
+                                    </span>
+                                    <span className="font-title text-[12px] font-semibold text-[#1F3D2B]">
+                                        Tugas Prioritas Hari Ini
+                                    </span>
+                                </div>
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E3EDF7] text-[#1E3A5F] font-label text-[9.5px] font-semibold">
+                                    <span
+                                        className="material-symbols-outlined text-[11px]"
+                                        style={{ fontSize: '11px' }}
+                                        aria-hidden="true"
+                                    >
+                                        flag
+                                    </span>
+                                    0 tugas
+                                </span>
+                            </div>
+                            <div className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/10 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <span
+                                        className="material-symbols-outlined text-[16px] text-[#15473E]"
+                                        style={{ fontSize: '16px' }}
+                                        aria-hidden="true"
+                                    >
+                                        task_alt
+                                    </span>
+                                    <span className="font-title text-[11.5px] font-semibold text-[#15473E]">
+                                        Semua tugas mendesak sudah tertangani
+                                    </span>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveTab('ingest')}
+                                    className="px-2.5 py-1 rounded-full border border-[#1F3D2B]/20 bg-white text-[#1F3D2B] font-label text-[10px] font-semibold hover:bg-[#E8DCC4]/40 transition-colors whitespace-nowrap"
+                                >
+                                    Unggah Data Baru
+                                </button>
+                            </div>
+                        </div>
 
-                                    <div className="col-span-1 sm:col-span-2 rounded-[16px] bg-[#E8DCC4]/65 p-3 flex flex-col justify-between">
-                                        <span className="w-6 h-6 rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center shrink-0">
-                                            <span
-                                                className="material-symbols-outlined text-[14px]"
-                                                style={{ fontSize: '14px' }}
-                                                aria-hidden="true"
-                                            >
-                                                receipt_long
-                                            </span>
+                        {/* Bottom 8/12 Chart + 4/12 Pending Approvals */}
+                        <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-2.5 min-h-0">
+                            <div className="lg:col-span-8 rounded-[16px] bg-white border border-[#1F3D2B]/10 p-3.5 flex flex-col justify-between gap-2 min-h-[150px]">
+                                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#1F3D2B]/10">
+                                    <div className="flex items-center gap-2">
+                                        <span
+                                            className="material-symbols-outlined text-[15px] text-[#4A551F]"
+                                            style={{ fontSize: '15px' }}
+                                            aria-hidden="true"
+                                        >
+                                            show_chart
                                         </span>
-                                        <div className="mt-2">
-                                            <p className="font-mono text-[9px] text-[#355240] uppercase">
-                                                {t('preview.claimThreshold')}
+                                        <div className="leading-tight">
+                                            <p className="font-title text-[12px] font-semibold text-[#1F3D2B]">
+                                                Tren Pencairan Harian
                                             </p>
-                                            <p className="font-mono text-[12px] font-bold text-[#1F3D2B]">
-                                                &gt; Rp 500
+                                            <p className="font-body text-[9.5px] text-[#355240]">
+                                                Mutasi bersih 14 hari terakhir
                                             </p>
                                         </div>
                                     </div>
-
-                                    <div className="col-span-1 sm:col-span-3 rounded-[16px] bg-[#E8DCC4]/65 p-3 flex flex-col justify-between">
-                                        <span className="w-6 h-6 rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center shrink-0">
-                                            <span
-                                                className="material-symbols-outlined text-[14px]"
-                                                style={{ fontSize: '14px' }}
-                                                aria-hidden="true"
-                                            >
-                                                account_balance
-                                            </span>
-                                        </span>
-                                        <div className="mt-2">
-                                            <p className="font-mono text-[9px] text-[#355240] uppercase">
-                                                {t('preview.taxRule')}
-                                            </p>
-                                            <p className="font-mono text-[13.5px] font-bold text-[#1F3D2B]">
-                                                {t('preview.taxCapValue')}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div className="col-span-2 sm:col-span-2 rounded-[16px] bg-[#E8DCC4]/65 p-3 flex flex-col justify-between">
-                                        <span className="w-6 h-6 rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center shrink-0">
-                                            <span
-                                                className="material-symbols-outlined text-[14px]"
-                                                style={{ fontSize: '14px' }}
-                                                aria-hidden="true"
-                                            >
-                                                trending_down
-                                            </span>
-                                        </span>
-                                        <div className="mt-2">
-                                            <p className="font-mono text-[9px] text-[#355240] uppercase">
-                                                {t('preview.lossSku')}
-                                            </p>
-                                            <p className="font-mono text-[12.5px] font-bold text-[#1F3D2B]">
-                                                Margin &lt; 0%
-                                            </p>
-                                        </div>
+                                    <div
+                                        className="flex items-center gap-0.5 p-0.5 rounded-full bg-[#E8DCC4]/65"
+                                        role="group"
+                                        aria-label={t('preview.channelCoverage')}
+                                    >
+                                        {(['all', 'shopee', 'tiktok', 'tokopedia'] as ChannelKey[]).map((ch) => {
+                                            const active = channel === ch;
+                                            const label =
+                                                ch === 'all'
+                                                    ? t('preview.allChannels')
+                                                    : ch === 'tiktok'
+                                                      ? 'TikTok'
+                                                      : ch.charAt(0).toUpperCase() + ch.slice(1);
+                                            return (
+                                                <button
+                                                    key={ch}
+                                                    type="button"
+                                                    aria-pressed={active}
+                                                    onClick={() => handleSelectChannel(ch)}
+                                                    className={
+                                                        active
+                                                            ? 'px-2 py-0.5 rounded-full bg-[#ACBD5E] text-[#1F3D2B] font-label text-[9.5px] font-semibold whitespace-nowrap'
+                                                            : 'px-2 py-0.5 rounded-full font-label text-[9.5px] font-medium text-[#355240] hover:text-[#1F3D2B] whitespace-nowrap'
+                                                    }
+                                                >
+                                                    {label}
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 </div>
 
-                                <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2.5 min-h-0">
-                                    <div className="sm:col-span-8 rounded-[18px] bg-white border border-[#1F3D2B]/10 p-4 flex flex-col justify-between min-h-[175px]">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="font-label text-[12px] font-semibold text-[#1F3D2B]">
-                                                {t('preview.channelCoverage')}: {channelInfo.label}
-                                            </span>
-                                            <span className="font-mono text-[10px] text-[#355240]">
-                                                {t('preview.sandboxExamples', { count: ordersAudited })}
-                                            </span>
-                                        </div>
-                                        <div className="my-2 flex flex-col gap-2">
-                                            <p className="font-display text-[15px] font-medium text-[#1F3D2B]">
-                                                {channelInfo.focus}
-                                            </p>
-                                            <p className="font-body text-[12.5px] text-[#355240]">{channelInfo.rule}</p>
-                                        </div>
-                                        <div className="pt-2.5 border-t border-[#1F3D2B]/10 flex flex-wrap items-center justify-between gap-2 font-body text-[11.5px] text-[#355240]">
-                                            <span>{t('preview.chartNote')}</span>
-                                            <span className="font-semibold text-[#4A551F]">
-                                                {t('preview.alertMarks')}
-                                            </span>
+                                {channelSwitching ? (
+                                    <LandingHeroBodySkeleton />
+                                ) : (
+                                    <div className="kc-tab-enter flex flex-col justify-end flex-1 gap-1.5 pt-2">
+                                        <svg
+                                            viewBox="0 0 600 92"
+                                            className="w-full h-[76px] overflow-visible"
+                                            role="img"
+                                            aria-label={`Grafik tren pencairan harian kanal ${channel}`}
+                                        >
+                                            {[16, 36, 56, 76].map((y) => (
+                                                <line
+                                                    key={y}
+                                                    x1="0"
+                                                    y1={y}
+                                                    x2="600"
+                                                    y2={y}
+                                                    stroke="#1F3D2B"
+                                                    strokeOpacity="0.08"
+                                                    strokeDasharray="3 4"
+                                                />
+                                            ))}
+                                            <line
+                                                x1="0"
+                                                y1="76"
+                                                x2="600"
+                                                y2="76"
+                                                stroke="#6F802C"
+                                                strokeWidth="2"
+                                                strokeLinecap="round"
+                                            />
+                                        </svg>
+                                        <div className="flex items-center justify-between font-mono text-[9px] text-[#355240]">
+                                            <span>H-13</span>
+                                            <span>H-10</span>
+                                            <span>H-7</span>
+                                            <span>H-4</span>
+                                            <span>Hari Ini</span>
                                         </div>
                                     </div>
+                                )}
+                            </div>
 
-                                    <div className="sm:col-span-4 rounded-[18px] bg-[#E8DCC4]/65 p-3 flex flex-col justify-between gap-2">
-                                        <div className="flex items-center justify-between">
-                                            <span className="font-label text-[11.5px] font-semibold text-[#1F3D2B]">
-                                                {t('preview.hitlQueue')}
+                            <div className="lg:col-span-4 rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-3 flex flex-col justify-between gap-2">
+                                <div className="flex flex-col gap-1.5">
+                                    <div className="flex items-center justify-between pb-1 border-b border-[#1F3D2B]/10">
+                                        <span className="flex items-center gap-1.5 font-title text-[12px] font-semibold text-[#1F3D2B]">
+                                            <span
+                                                className="material-symbols-outlined text-[15px] text-[#4A551F]"
+                                                style={{ fontSize: '15px' }}
+                                                aria-hidden="true"
+                                            >
+                                                verified_user
                                             </span>
-                                            <span className="font-mono text-[10px] font-semibold text-[#4A551F]">
-                                                {t('preview.gatesCount', { count: gatesEnforced })}
-                                            </span>
-                                        </div>
-                                        <div className="flex flex-col gap-1.5">
-                                            {gateSpecs.map((gate) => (
-                                                <button
-                                                    key={gate.code}
-                                                    type="button"
-                                                    onClick={() => setActiveTab('approvals')}
-                                                    className="w-full text-start rounded-[10px] bg-white/92 hover:bg-white border border-[#1F3D2B]/10 px-2.5 py-2 transition-colors"
-                                                >
-                                                    <span className="font-mono text-[9.5px] font-bold text-[#4A551F]">
+                                            Antrean Izin
+                                        </span>
+                                        <span className="px-2 py-0.5 rounded-full bg-[#FAF8F3] text-[#1F3D2B] font-label text-[9.5px] font-semibold">
+                                            {gatesEnforced} gerbang
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                        {REAL_GATE_ITEMS.map((gate) => (
+                                            <button
+                                                key={gate.code}
+                                                type="button"
+                                                onClick={() => setActiveTab('approvals')}
+                                                className="w-full text-left rounded-[10px] bg-white hover:bg-[#FAF8F3] border border-[#1F3D2B]/10 px-2.5 py-1.5 transition-colors"
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span className="font-mono text-[8.5px] font-bold text-[#4A551F]">
                                                         {gate.code}
                                                     </span>
-                                                    <p className="font-body text-[10.5px] font-medium text-[#1F3D2B] truncate mt-0.5">
-                                                        {gate.output}
-                                                    </p>
-                                                </button>
-                                            ))}
-                                        </div>
+                                                    <span className="font-mono text-[8.5px] text-[#355240]">
+                                                        {gate.sla}
+                                                    </span>
+                                                </div>
+                                                <p className="font-label text-[10px] font-semibold text-[#1F3D2B] truncate mt-0.5">
+                                                    {gate.title}
+                                                </p>
+                                                <p className="font-body text-[9px] text-[#355240]">{gate.detail}</p>
+                                            </button>
+                                        ))}
                                     </div>
                                 </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveTab('approvals')}
+                                    className="w-full h-8 rounded-full bg-[#1F3D2B] hover:bg-[#162E20] text-[#FAF8F3] font-label text-[10.5px] font-semibold transition-colors"
+                                >
+                                    Buka Kotak Persetujuan
+                                </button>
                             </div>
-                        )}
+                        </div>
                     </div>
                 )}
 
@@ -672,6 +913,73 @@ export function HeroSandboxPreview({
                                         <p className="font-body text-[12.5px] text-[#1F3D2B]">{row.action}</p>
                                     </div>
                                     <span className="font-mono text-[10px] text-[#355240] shrink-0">SHA-256</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === 'billing' && (
+                    <div key="tab-billing" className="kc-tab-enter flex-1 flex flex-col gap-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <div>
+                                <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
+                                    {t('app.billingTab')}
+                                </h3>
+                                <p className="font-body text-[12px] text-[#355240]">
+                                    Pilih paket Free, Plus, atau Pro dengan aktivasi Midtrans.
+                                </p>
+                            </div>
+                            {renderActionLink('/billing', signedIn ? t('common.openPage') : t('common.tryInSandbox'))}
+                        </div>
+                        <div className="flex flex-col gap-2.5">
+                            {PREVIEW_PLAN_ITEMS.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="rounded-[14px] bg-[#E8DCC4]/55 border border-[#1F3D2B]/10 p-3.5 flex items-center justify-between gap-3"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="font-mono text-[10.5px] font-bold text-[#4A551F]">{item.id}</p>
+                                        <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B]">
+                                            {item.name}
+                                        </p>
+                                        <p className="font-body text-[11.5px] text-[#355240]">{item.desc}</p>
+                                    </div>
+                                    <span className="font-mono text-[11.5px] font-bold text-[#1F3D2B] shrink-0">
+                                        {item.price}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === 'security' && (
+                    <div key="tab-security" className="kc-tab-enter flex-1 flex flex-col gap-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <div>
+                                <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
+                                    {t('app.securityTab')}
+                                </h3>
+                                <p className="font-body text-[12px] text-[#355240]">
+                                    Perlindungan akun dengan verifikasi email, 2FA TOTP, dan auto logout 1 jam.
+                                </p>
+                            </div>
+                            {renderActionLink('/security', signedIn ? t('common.openPage') : t('common.tryInSandbox'))}
+                        </div>
+                        <div className="flex flex-col gap-2.5">
+                            {PREVIEW_SECURITY_ITEMS.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex items-center justify-between gap-3"
+                                >
+                                    <div className="min-w-0">
+                                        <p className="font-mono text-[10.5px] font-bold text-[#4A551F]">{item.id}</p>
+                                        <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B]">
+                                            {item.name}
+                                        </p>
+                                    </div>
+                                    <span className="font-body text-[11.5px] text-[#355240] shrink-0">{item.desc}</span>
                                 </div>
                             ))}
                         </div>

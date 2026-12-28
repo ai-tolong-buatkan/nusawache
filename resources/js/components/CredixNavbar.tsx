@@ -37,9 +37,12 @@ export function CredixNavbar({ mode = 'solid', activeRoute = 'home', signedIn = 
             return;
         }
         const onScroll = () => setScrolled(window.scrollY > 36);
-        onScroll();
+        const rafId = window.requestAnimationFrame(onScroll);
         window.addEventListener('scroll', onScroll, { passive: true });
-        return () => window.removeEventListener('scroll', onScroll);
+        return () => {
+            window.cancelAnimationFrame(rafId);
+            window.removeEventListener('scroll', onScroll);
+        };
     }, [mode]);
 
     useEffect(() => {

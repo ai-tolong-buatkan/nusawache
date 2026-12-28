@@ -3,6 +3,12 @@ use laravel::time::ToSpan;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ThrottleState {
+    pub fails: u32,
+    pub locked_until: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct WindowState {
     hits: u32,
     reset_at: i64,

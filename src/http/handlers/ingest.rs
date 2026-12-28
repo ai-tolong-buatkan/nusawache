@@ -273,6 +273,49 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     ))
 }
 
+async fn resolve_or_create_store_locked(owner_id: u64, user: &User, platform: &str) -> laravel::Result<Store> {
+    let locked_owner = User::query()
+        .filter(User::id.eq(owner_id))
+        .lock_for_update()
+        .first()
+        .await?;
+    if let Some(existing) = Store::query()
+        .filter(Store::user_id.eq(owner_id) & Store::platform.eq(platform))
+        .first()
+        .await?
+    {
+        return Ok(existing);
+    }
+
+    let active_stores = Store::query()
+        .filter(Store::user_id.eq(owner_id) & Store::active.eq(true))
+        .count()
+        .await? as usize;
+    let tier_user = locked_owner.as_ref().unwrap_or(user);
+    let ws_tier = crate::models::resolve_workspace_plan_tier(tier_user).await?;
+    let max_stores = crate::models::max_stores_for_tier(ws_tier);
+    if active_stores >= max_stores {
+        return Err(laravel::abort_with(
+            403,
+            format!(
+                "Paket {} dibatasi maksimal {} toko marketplace aktif. Upgrade paket di menu Paket & Tagihan untuk menambah kanal toko baru.",
+                User::plan_tier_label(ws_tier),
+                max_stores
+            ),
+        ));
+    }
+
+    create!(Store {
+        user_id: owner_id,
+        name: format!("{} · {}", user.entity_name, platform.to_uppercase()),
+        platform,
+        shop_code: format!("{}-{}", platform.to_uppercase(), owner_id),
+        contract_fee_bps: 600,
+        active: true,
+    })
+    .await
+}
+
 pub async fn store_csv(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<UploadCsvInput>,
@@ -287,6 +330,7 @@ pub async fn store_csv(
     let owner_id = user.owner_id();
     let bytes = input.file.bytes().await?;
     let batch_hash = sha256_hex(&bytes);
+    let batch_hash_for_tx = batch_hash.clone();
     let raw_text = String::from_utf8_lossy(&bytes);
     let custom_map: Option<HashMap<String, String>> = input
         .column_map_json
@@ -306,118 +350,103 @@ pub async fn store_csv(
         ));
     }
 
-    let store = match Store::query()
-        .filter(Store::user_id.eq(owner_id) & Store::platform.eq(parsed.detected_platform.clone()))
-        .first()
-        .await?
-    {
-        Some(existing) => existing,
-        None => {
-            let active_stores = Store::query()
-                .filter(Store::user_id.eq(owner_id) & Store::active.eq(true))
-                .count()
-                .await? as usize;
-            let ws_tier = crate::models::resolve_workspace_plan_tier(&user).await?;
-            let max_stores = crate::models::max_stores_for_tier(ws_tier);
-            if active_stores >= max_stores {
-                return Err(laravel::abort_with(
-                    403,
-                    format!(
-                        "Paket {} dibatasi maksimal {} toko marketplace aktif. Upgrade paket di menu Paket & Tagihan untuk menambah kanal toko baru.",
-                        User::plan_tier_label(ws_tier),
-                        max_stores
-                    ),
-                ));
-            }
-            create!(Store {
-                user_id: owner_id,
-                name: format!("{} · {}", user.entity_name, parsed.detected_platform.to_uppercase()),
-                platform: &parsed.detected_platform,
-                shop_code: format!("{}-{}", parsed.detected_platform.to_uppercase(), owner_id),
-                contract_fee_bps: 600,
-                active: true,
-            })
-            .await?
-        }
-    };
-
     let now = laravel::now();
-    let mut inserted = 0usize;
-    let mut duplicates = 0usize;
-
-    for row in &parsed.rows {
-        let exists = SettlementRow::query()
-            .filter(SettlementRow::store_id.eq(store.id) & SettlementRow::order_code.eq(row.order_code.clone()))
-            .first()
-            .await?;
-        if exists.is_some() {
-            duplicates += 1;
-            continue;
+    let user_for_tx = user.clone();
+    let platform_for_tx = parsed.detected_platform.clone();
+    let rows_for_tx = parsed.rows.clone();
+    let (inserted, duplicates) = laravel::db::transaction(async move |_tx| {
+        let store = resolve_or_create_store_locked(owner_id, &user_for_tx, &platform_for_tx).await?;
+        let mut existing_orders = HashSet::new();
+        for chunk in rows_for_tx.chunks(500) {
+            let codes: Vec<String> = chunk.iter().map(|r| r.order_code.clone()).collect();
+            let found = SettlementRow::query()
+                .filter(SettlementRow::store_id.eq(store.id) & SettlementRow::order_code.is_in(codes))
+                .get()
+                .await?;
+            for item in found {
+                existing_orders.insert(item.order_code);
+            }
         }
-        create!(SettlementRow {
-            user_id: owner_id,
-            store_id: store.id,
-            platform: &row.platform,
-            order_code: &row.order_code,
-            sku_code: &row.sku_code,
-            quantity: row.quantity,
-            order_status: &row.order_status,
-            payment_method: &row.payment_method,
-            shipping_region: &row.shipping_region,
-            period_month: &row.period_month,
-            gross_amount_idr: row.gross_amount_idr,
-            seller_voucher_idr: row.seller_voucher_idr,
-            platform_voucher_idr: row.platform_voucher_idr,
-            admin_fee_idr: row.admin_fee_idr,
-            service_fee_idr: row.service_fee_idr,
-            affiliate_fee_idr: row.affiliate_fee_idr,
-            ad_cost_idr: row.ad_cost_idr,
-            cod_return_fee_idr: row.cod_return_fee_idr,
-            pph22_withheld_idr: row.pph22_withheld_idr,
-            actual_payout_idr: row.actual_payout_idr,
-            expected_payout_idr: row.actual_payout_idr,
-            discrepancy_idr: 0,
-            discrepancy_reason: None::<String>,
-            sla_deadline_at: Some(now.clone() + 48.hours()),
-            settled_at: now.clone(),
-            import_batch_hash: Some(batch_hash.clone()),
-        })
-        .await?;
-        inserted += 1;
 
-        if row.pph22_withheld_idr > 0 {
-            let is_return_or_cancel = matches!(row.order_status.as_str(), "returned_cod" | "canceled");
-            let valid_dpp = if is_return_or_cancel {
-                0
-            } else {
-                (row.gross_amount_idr - row.seller_voucher_idr).max(0)
-            };
-            let expected_pph = expected_pph22_idr(valid_dpp, &row.order_status, &user);
-            let diff = (row.pph22_withheld_idr - expected_pph).max(0);
-            let note = if is_return_or_cancel {
-                Some("Potongan PPh 22 pesanan retur atau batal belum dikembalikan".to_string())
-            } else if row.seller_voucher_idr > 0 && diff > 0 {
-                Some("Voucher toko ikut dihitung ke dasar pajak PPh 22 0,5%".to_string())
-            } else {
-                Some("Sesuai".to_string())
-            };
-            let _ = create!(TaxBupotRow {
+        let mut inserted = 0usize;
+        let mut duplicates = 0usize;
+
+        for row in &rows_for_tx {
+            if !existing_orders.insert(row.order_code.clone()) {
+                duplicates += 1;
+                continue;
+            }
+            create!(SettlementRow {
                 user_id: owner_id,
                 store_id: store.id,
                 platform: &row.platform,
-                period_month: &row.period_month,
-                bupot_number: format!("BP22-CSV-{}-{}", store.id, inserted),
                 order_code: &row.order_code,
-                reported_dpp_idr: row.gross_amount_idr,
-                valid_dpp_idr: valid_dpp,
-                pph22_reported_idr: row.pph22_withheld_idr,
-                pph22_expected_idr: expected_pph,
-                pph22_diff_idr: diff,
-                issue_note: note,
+                sku_code: &row.sku_code,
+                quantity: row.quantity,
+                order_status: &row.order_status,
+                payment_method: &row.payment_method,
+                shipping_region: &row.shipping_region,
+                period_month: &row.period_month,
+                gross_amount_idr: row.gross_amount_idr,
+                seller_voucher_idr: row.seller_voucher_idr,
+                platform_voucher_idr: row.platform_voucher_idr,
+                admin_fee_idr: row.admin_fee_idr,
+                service_fee_idr: row.service_fee_idr,
+                affiliate_fee_idr: row.affiliate_fee_idr,
+                ad_cost_idr: row.ad_cost_idr,
+                cod_return_fee_idr: row.cod_return_fee_idr,
+                pph22_withheld_idr: row.pph22_withheld_idr,
+                actual_payout_idr: row.actual_payout_idr,
+                expected_payout_idr: row.actual_payout_idr,
+                discrepancy_idr: 0,
+                discrepancy_reason: None::<String>,
+                sla_deadline_at: Some(now.clone() + 48.hours()),
+                settled_at: now.clone(),
+                import_batch_hash: Some(batch_hash_for_tx.clone()),
             })
-            .await;
+            .await?;
+            inserted += 1;
+
+            if row.pph22_withheld_idr > 0 {
+                let is_return_or_cancel = matches!(row.order_status.as_str(), "returned_cod" | "canceled");
+                let valid_dpp = if is_return_or_cancel {
+                    0
+                } else {
+                    (row.gross_amount_idr - row.seller_voucher_idr).max(0)
+                };
+                let expected_pph = expected_pph22_idr(valid_dpp, &row.order_status, &user_for_tx);
+                let diff = (row.pph22_withheld_idr - expected_pph).max(0);
+                let note = if is_return_or_cancel {
+                    Some("Potongan PPh 22 pesanan retur atau batal belum dikembalikan".to_string())
+                } else if row.seller_voucher_idr > 0 && diff > 0 {
+                    Some("Voucher toko ikut dihitung ke dasar pajak PPh 22 0,5%".to_string())
+                } else {
+                    Some("Sesuai".to_string())
+                };
+                let prefix = format!("BP22-{}-{}-", store.id, &batch_hash_for_tx[..8]);
+                let max_ord = 80usize.saturating_sub(prefix.len());
+                let bupot_number = format!("{prefix}{}", row.order_code.chars().take(max_ord).collect::<String>());
+                create!(TaxBupotRow {
+                    user_id: owner_id,
+                    store_id: store.id,
+                    platform: &row.platform,
+                    period_month: &row.period_month,
+                    bupot_number,
+                    order_code: &row.order_code,
+                    reported_dpp_idr: row.gross_amount_idr,
+                    valid_dpp_idr: valid_dpp,
+                    pph22_reported_idr: row.pph22_withheld_idr,
+                    pph22_expected_idr: expected_pph,
+                    pph22_diff_idr: diff,
+                    issue_note: note,
+                })
+                .await?;
+            }
         }
-    }
+
+        Ok((inserted, duplicates))
+    })
+    .await?;
 
     audit::record(
         owner_id,
@@ -479,91 +508,69 @@ pub async fn store_bupot(
         ));
     }
 
-    let store = match Store::query()
-        .filter(Store::user_id.eq(owner_id) & Store::platform.eq(parsed.detected_platform.clone()))
-        .first()
-        .await?
-    {
-        Some(existing) => existing,
-        None => {
-            let active_stores = Store::query()
-                .filter(Store::user_id.eq(owner_id) & Store::active.eq(true))
-                .count()
-                .await? as usize;
-            let ws_tier = crate::models::resolve_workspace_plan_tier(&user).await?;
-            let max_stores = crate::models::max_stores_for_tier(ws_tier);
-            if active_stores >= max_stores {
-                return Err(laravel::abort_with(
-                    403,
-                    format!(
-                        "Paket {} dibatasi maksimal {} toko marketplace aktif. Upgrade paket di menu Paket & Tagihan untuk menambah kanal toko baru.",
-                        User::plan_tier_label(ws_tier),
-                        max_stores
-                    ),
-                ));
+    let user_for_tx = user.clone();
+    let platform_for_tx = parsed.detected_platform.clone();
+    let rows_for_tx = parsed.rows.clone();
+    let (inserted, duplicates) = laravel::db::transaction(async move |_tx| {
+        let store = resolve_or_create_store_locked(owner_id, &user_for_tx, &platform_for_tx).await?;
+        let mut existing_keys = HashSet::new();
+        for chunk in rows_for_tx.chunks(500) {
+            let codes: Vec<String> = chunk.iter().map(|r| r.order_code.clone()).collect();
+            let found = TaxBupotRow::query()
+                .filter(TaxBupotRow::user_id.eq(owner_id) & TaxBupotRow::order_code.is_in(codes))
+                .get()
+                .await?;
+            for item in found {
+                existing_keys.insert((item.bupot_number, item.order_code));
             }
-            create!(Store {
-                user_id: owner_id,
-                name: format!("{} · {}", user.entity_name, parsed.detected_platform.to_uppercase()),
-                platform: &parsed.detected_platform,
-                shop_code: format!("{}-{}", parsed.detected_platform.to_uppercase(), owner_id),
-                contract_fee_bps: 600,
-                active: true,
-            })
-            .await?
-        }
-    };
-
-    let mut inserted = 0usize;
-    let mut duplicates = 0usize;
-
-    for row in &parsed.rows {
-        let exists = TaxBupotRow::query()
-            .filter(
-                TaxBupotRow::user_id.eq(owner_id)
-                    & TaxBupotRow::bupot_number.eq(row.bupot_number.clone())
-                    & TaxBupotRow::order_code.eq(row.order_code.clone()),
-            )
-            .first()
-            .await?;
-        if exists.is_some() {
-            duplicates += 1;
-            continue;
         }
 
-        let expected = if row.valid_dpp_idr == 0 {
-            0
-        } else {
-            expected_pph22_idr(row.valid_dpp_idr, "completed", &user)
-        };
-        let diff = (row.pph22_reported_idr - expected).max(0);
-        let note = row.issue_note.clone().or_else(|| {
-            if row.valid_dpp_idr == 0 && row.pph22_reported_idr > 0 {
-                Some("Potongan PPh 22 pesanan retur atau batal belum dikembalikan".into())
-            } else if diff > 0 {
-                Some("Selisih dasar pajak e-Bupot terhadap aturan PMK 37/2025".into())
+        let mut inserted = 0usize;
+        let mut duplicates = 0usize;
+
+        for row in &rows_for_tx {
+            if !existing_keys.insert((row.bupot_number.clone(), row.order_code.clone())) {
+                duplicates += 1;
+                continue;
+            }
+
+            let expected = if row.valid_dpp_idr == 0 {
+                0
             } else {
-                Some("Sesuai".into())
-            }
-        });
+                expected_pph22_idr(row.valid_dpp_idr, "completed", &user_for_tx)
+            };
+            let diff = (row.pph22_reported_idr - expected).max(0);
+            let note = row.issue_note.clone().or_else(|| {
+                if row.valid_dpp_idr == 0 && row.pph22_reported_idr > 0 {
+                    Some("Potongan PPh 22 pesanan retur atau batal belum dikembalikan".into())
+                } else if diff > 0 {
+                    Some("Selisih dasar pajak e-Bupot terhadap aturan PMK 37/2025".into())
+                } else {
+                    Some("Sesuai".into())
+                }
+            });
 
-        create!(TaxBupotRow {
-            user_id: owner_id,
-            store_id: store.id,
-            platform: &row.platform,
-            period_month: &row.period_month,
-            bupot_number: &row.bupot_number,
-            order_code: &row.order_code,
-            reported_dpp_idr: row.reported_dpp_idr,
-            valid_dpp_idr: row.valid_dpp_idr,
-            pph22_reported_idr: row.pph22_reported_idr,
-            pph22_expected_idr: expected,
-            pph22_diff_idr: diff,
-            issue_note: note,
-        })
-        .await?;
-        inserted += 1;
-    }
+            create!(TaxBupotRow {
+                user_id: owner_id,
+                store_id: store.id,
+                platform: &row.platform,
+                period_month: &row.period_month,
+                bupot_number: &row.bupot_number,
+                order_code: &row.order_code,
+                reported_dpp_idr: row.reported_dpp_idr,
+                valid_dpp_idr: row.valid_dpp_idr,
+                pph22_reported_idr: row.pph22_reported_idr,
+                pph22_expected_idr: expected,
+                pph22_diff_idr: diff,
+                issue_note: note,
+            })
+            .await?;
+            inserted += 1;
+        }
+
+        Ok((inserted, duplicates))
+    })
+    .await?;
 
     audit::record(
         owner_id,
@@ -616,9 +623,24 @@ pub async fn store_sku(
         .filter(|s| !s.is_empty())
         .unwrap_or("Katalog Utama")
         .to_string();
-    let price = input.current_price_idr.max(1_000);
-    let hpp = input.hpp_idr.max(0);
-    let pkg = input.packaging_cost_idr.max(0);
+    if !(1_000..=500_000_000).contains(&input.current_price_idr) {
+        return Err(laravel::abort_with(
+            422,
+            "Harga jual SKU harus antara Rp 1.000 dan Rp 500.000.000.",
+        ));
+    }
+    if !(0..=500_000_000).contains(&input.hpp_idr) {
+        return Err(laravel::abort_with(422, "HPP SKU harus antara Rp 0 dan Rp 500.000.000."));
+    }
+    if !(0..=100_000_000).contains(&input.packaging_cost_idr) {
+        return Err(laravel::abort_with(
+            422,
+            "Biaya kemasan SKU harus antara Rp 0 dan Rp 100.000.000.",
+        ));
+    }
+    let price = input.current_price_idr;
+    let hpp = input.hpp_idr;
+    let pkg = input.packaging_cost_idr;
     let target_bps = ((input.target_margin_pct.clamp(1.0, 60.0)) * 100.0).round() as i32;
 
     if let Some(mut existing) = SkuCost::query()

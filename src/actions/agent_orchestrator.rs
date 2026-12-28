@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use laravel::ai::Agent;
+use laravel::db::{Values, col, table};
 use laravel::model::{create, update};
 use laravel::str;
 use laravel::time::ToSpan;
@@ -93,7 +94,10 @@ pub async fn execute_audit_run_with_scope(
                         used_mode = "gemini_live".into();
                         active_model = Some(candidate_model);
                         tokens_used = Some(resp.usage.total_tokens());
-                        narrative_note = Some(resp.output.executive_summary);
+                        narrative_note = Some(crate::services::sanitize::clean_single_line(
+                            &resp.output.executive_summary,
+                            600,
+                        ));
                         break 'llm_attempts;
                     }
                     Err(err) => {
@@ -412,6 +416,15 @@ pub async fn decide_approval_gate(
     crate::models::ensure_user_permission(user, gate_perm, gate_label).await?;
 
     let max_price_change = extract_max_price_change_pct(&gate, input.edited_json.as_deref());
+    if gate.gate_code == "GATE_B"
+        && let Some(raw_edited) = input.edited_json.as_deref()
+        && !validate_gate_b_edited_json(raw_edited)
+    {
+        return Err(laravel::abort_with(
+            422,
+            "Format atau rentang harga pada usulan Gerbang B tidak valid (Rp 1.000 - Rp 500.000.000).",
+        ));
+    }
     if let Err(msg) = user.can_approve_gate(&gate.gate_code, max_price_change) {
         return Err(laravel::abort_with(403, msg));
     }
@@ -503,6 +516,18 @@ pub async fn decide_approval_gate(
         return Ok((gate, created_packs));
     }
 
+    // Atomically claim the pending -> approved transition to block concurrent double-approvals.
+    let claimed = table("approval_gates")
+        .filter(col("id").eq(gate.id) & col("status").ne("approved"))
+        .update(Values::new().set("status", "approved"))
+        .await?;
+    if claimed == 0 {
+        return Err(laravel::abort_with(
+            409,
+            "Gerbang ini sudah disetujui dan dieksekusi sebelumnya (idempotency lock aktif).",
+        ));
+    }
+
     // Approve path: issue signed backend approval token and verify before executing Tier-2 tools.
     let nonce = str::uuid7().to_string();
     let (raw_token, token_hash) = sign_approval_token(gate.id, user.id, &nonce);
@@ -534,14 +559,36 @@ pub async fn decide_approval_gate(
 
     match gate.gate_code.as_str() {
         "GATE_A" => {
-            let report_items = payload
+            // Always trust authoritative proposed_json for claim amounts; edited_json may only toggle `included`.
+            let proposed: Value = serde_json::from_str(&gate.proposed_json).unwrap_or_else(|_| json!({}));
+            let report_items = proposed
                 .get("items")
                 .and_then(|v| v.as_array())
                 .cloned()
                 .unwrap_or_default();
+            let mut included_overrides = std::collections::HashMap::<String, bool>::new();
+            if let Some(edited_str) = gate.edited_json.as_deref()
+                && let Ok(edited_val) = serde_json::from_str::<Value>(edited_str)
+                && let Some(edited_items) = edited_val.get("items").and_then(|v| v.as_array())
+            {
+                for item in edited_items {
+                    if let (Some(code), Some(inc)) = (
+                        item.get("order_code").and_then(|v| v.as_str()),
+                        item.get("included").and_then(|v| v.as_bool()),
+                    ) {
+                        included_overrides.insert(code.to_string(), inc);
+                    }
+                }
+            }
             let included: Vec<&Value> = report_items
                 .iter()
-                .filter(|item| item.get("included").and_then(|v| v.as_bool()).unwrap_or(true))
+                .filter(|item| {
+                    let code = item.get("order_code").and_then(|v| v.as_str()).unwrap_or("");
+                    included_overrides
+                        .get(code)
+                        .copied()
+                        .unwrap_or_else(|| item.get("included").and_then(|v| v.as_bool()).unwrap_or(true))
+                })
                 .collect();
 
             let mut total_claim = 0i64;
@@ -550,9 +597,9 @@ pub async fn decide_approval_gate(
                 let code = item.get("order_code").and_then(|v| v.as_str()).unwrap_or("-");
                 let plat = item.get("platform").and_then(|v| v.as_str()).unwrap_or("-");
                 let issue = item.get("issue").and_then(|v| v.as_str()).unwrap_or("-");
-                let amt = item.get("claim_amount_idr").and_then(|v| v.as_i64()).unwrap_or(0);
+                let amt = item.get("claim_amount_idr").and_then(|v| v.as_i64()).unwrap_or(0).max(0);
                 let ev = item.get("evidence_hash").and_then(|v| v.as_str()).unwrap_or("mutasi");
-                total_claim += amt;
+                total_claim = total_claim.saturating_add(amt);
                 table_rows.push(vec![
                     code.to_string(),
                     plat.to_uppercase(),
@@ -922,30 +969,93 @@ pub async fn decide_approval_gate(
     Ok((gate, created_packs))
 }
 
+fn validate_gate_b_edited_json(raw: &str) -> bool {
+    let Ok(val) = serde_json::from_str::<Value>(raw) else {
+        return false;
+    };
+    let Some(items) = val.get("items").and_then(|v| v.as_array()) else {
+        return true;
+    };
+    for item in items {
+        if let Some(new_price) = item
+            .get("recommended_price_idr")
+            .or_else(|| item.get("draft_price_idr"))
+            .and_then(|v| v.as_i64())
+            && !(1_000..=500_000_000).contains(&new_price)
+        {
+            return false;
+        }
+    }
+    true
+}
+
 fn extract_max_price_change_pct(gate: &ApprovalGate, edited_json: Option<&str>) -> f64 {
     if gate.gate_code != "GATE_B" {
         return 0.0;
     }
-    let raw = edited_json.unwrap_or(&gate.proposed_json);
-    let Ok(val) = serde_json::from_str::<Value>(raw) else {
-        return 0.0;
+    let Ok(proposed) = serde_json::from_str::<Value>(&gate.proposed_json) else {
+        return f64::INFINITY;
+    };
+    let mut baseline = std::collections::HashMap::<String, i64>::new();
+    if let Some(items) = proposed.get("items").and_then(|v| v.as_array()) {
+        for item in items {
+            if let (Some(sku), Some(old_price)) = (
+                item.get("sku_code").and_then(|v| v.as_str()),
+                item.get("current_price_idr").and_then(|v| v.as_i64()),
+            ) {
+                baseline.insert(sku.to_string(), old_price);
+            }
+        }
+    }
+
+    let Some(edited_raw) = edited_json else {
+        let mut max_pct = 0.0f64;
+        if let Some(items) = proposed.get("items").and_then(|v| v.as_array()) {
+            for item in items {
+                let old = item.get("current_price_idr").and_then(|v| v.as_i64()).unwrap_or(0);
+                let new = item
+                    .get("recommended_price_idr")
+                    .or_else(|| item.get("draft_price_idr"))
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(old);
+                if old > 0 {
+                    let pct = ((new as f64 - old as f64).abs() / old as f64) * 100.0;
+                    if pct > max_pct {
+                        max_pct = pct;
+                    }
+                }
+            }
+        }
+        return max_pct;
+    };
+
+    let Ok(val) = serde_json::from_str::<Value>(edited_raw) else {
+        return f64::INFINITY;
     };
     let Some(items) = val.get("items").and_then(|v| v.as_array()) else {
         return 0.0;
     };
     let mut max_pct = 0.0f64;
     for item in items {
-        let old = item.get("current_price_idr").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let new = item
+        let Some(sku) = item.get("sku_code").and_then(|v| v.as_str()) else {
+            return f64::INFINITY;
+        };
+        let Some(&real_old) = baseline.get(sku) else {
+            return f64::INFINITY;
+        };
+        let Some(new_price) = item
             .get("recommended_price_idr")
             .or_else(|| item.get("draft_price_idr"))
-            .and_then(|v| v.as_f64())
-            .unwrap_or(old);
-        if old > 0.0 {
-            let pct = ((new - old) / old) * 100.0;
-            if pct > max_pct {
-                max_pct = pct;
-            }
+            .and_then(|v| v.as_i64())
+        else {
+            continue;
+        };
+        if !(1_000..=500_000_000).contains(&new_price) {
+            return f64::INFINITY;
+        }
+        let pct = ((new_price as f64 - real_old as f64).abs() / real_old.max(1) as f64) * 100.0;
+        if pct > max_pct {
+            max_pct = pct;
         }
     }
     max_pct

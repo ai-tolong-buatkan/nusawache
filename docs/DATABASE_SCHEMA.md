@@ -54,6 +54,8 @@ Seluruh data bisnis dimiliki oleh pemilik workspace (`owner_id`). Ketika anggota
 
 Migrasi bersifat forward-only: file migrasi yang sudah dijalankan tidak boleh diedit; setiap perubahan skema harus ditambahkan sebagai file migrasi baru.
 
+> **Catatan deploy (`2026_12_26_000001_*`):** Dua file migrasi (`add_google_social_login_to_users_table` dan `add_security_columns_to_users_table`) memakai awalan timestamp kembar. Jangan mengganti nama file tersebut karena bisa merusak riwayat tabel migrasi di database yang sudah aktif. Saat rilis atau menarik perubahan baru, selalu jalankan `cargo run -- migrate` lalu pastikan `cargo run -- migrate:status` tidak menyisakan status `pending` atau `pending, out of order` sebelum menyalakan aplikasi.
+
 | No | Nama file di `database/migrations/` | Operasi skema |
 | ---: | --- | --- |
 | 1 | `0001_01_01_000000_create_users_table.rs` | Membuat tabel `users` dasar (`id`, `name`, `email`, `email_verified_at`, `password`, `remember_token`, `timestamps`). |

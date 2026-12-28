@@ -23,6 +23,7 @@ pub async fn apply_security_headers(request: Request, next: Next) -> Response {
         .with_header("x-frame-options", "SAMEORIGIN")
         .with_header("x-content-type-options", "nosniff")
         .with_header("referrer-policy", "strict-origin-when-cross-origin")
+        .with_header("cross-origin-opener-policy", "same-origin-allow-popups")
         .with_header(
             "permissions-policy",
             "camera=(), microphone=(), geolocation=(), payment=(self \"https://app.sandbox.midtrans.com\" \"https://app.midtrans.com\")",

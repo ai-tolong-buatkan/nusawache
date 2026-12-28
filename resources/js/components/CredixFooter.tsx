@@ -34,8 +34,8 @@ export function CredixFooter({ withOverlapOffset = false, onEnterSandbox }: Cred
                 withOverlapOffset ? 'pt-[240px] lg:pt-[330px]' : 'pt-[72px]'
             }`}
         >
-            <div className="credix-container flex flex-col lg:flex-row justify-between gap-12">
-                <div className="w-full max-w-[350px] flex flex-col gap-3.5">
+            <div className="credix-container grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] gap-10 lg:gap-12 items-start">
+                <div className="w-full max-w-[400px] flex flex-col gap-3.5">
                     <NusawacheLogo variant="adaptive" />
                     <h2 className="mt-1 font-display text-[28px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
                         {t('footer.heading')}
@@ -132,7 +132,7 @@ export function CredixFooter({ withOverlapOffset = false, onEnterSandbox }: Cred
                     </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-x-[64px] gap-y-[32px]">
+                <div className="grid grid-cols-2 gap-x-8 sm:gap-x-12 gap-y-8 lg:contents">
                     <div className="flex flex-col gap-[10px]">
                         <h3 className="font-display text-[20px] font-medium leading-[1.2] mb-1 text-[#1F3D2B]">
                             {t('footer.pagesTitle')}
@@ -202,9 +202,8 @@ export function CredixFooter({ withOverlapOffset = false, onEnterSandbox }: Cred
                 </div>
             </div>
 
-            <div className="credix-container mt-12 pt-6 border-t border-[#1F3D2B]/16 flex flex-col sm:flex-row sm:items-center justify-between gap-2 font-body text-[13px] text-[#1F3D2B]/78">
-                <p>© 2026 Nusawache.web.id — Platform Audit Pencairan Marketplace &amp; Pajak UMKM PMK 37/2025.</p>
-                <p className="font-mono text-[12px] text-[#4A551F]">https://nusawache.web.id</p>
+            <div className="credix-container mt-12 pt-6 border-t border-[#1F3D2B]/16 font-body text-[13px] text-[#1F3D2B]/78">
+                <p>© 2026 Nusawache</p>
             </div>
         </footer>
     );

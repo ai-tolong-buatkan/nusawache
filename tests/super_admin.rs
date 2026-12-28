@@ -1,4 +1,3 @@
-use app::http::handlers::super_admin;
 use app::models::{
     ModelHasRole, Permission, ROLE_ACCOUNTANT, ROLE_FINANCE_ADMIN, ROLE_OWNER, ROLE_SUPER_ADMIN, ROLE_WAREHOUSE_ADMIN,
     Role, RoleHasPermission, User,
@@ -336,14 +335,21 @@ async fn umkm_accounts_cannot_escalate_to_super_admin_or_switch_outside_sandbox(
     app.post("/sandbox/enter")
         .form([("role", ROLE_SUPER_ADMIN)])
         .await
-        .assert_redirect_to_route(super_admin::index, ());
+        .assert_forbidden();
 
-    let seeded_super_admin = User::query()
-        .filter(User::email.eq("superadmin@nusawache.id"))
-        .first_or_fail()
-        .await?;
-    assert_eq!(seeded_super_admin.role, ROLE_SUPER_ADMIN);
-    assert!(seeded_super_admin.is_sandbox);
+    app.patch("/sandbox/role")
+        .acting_as(&sandbox_user)
+        .form([("role", ROLE_SUPER_ADMIN)])
+        .await
+        .assert_forbidden();
+
+    assert!(
+        User::query()
+            .filter(User::email.eq("superadmin@nusawache.id"))
+            .first()
+            .await?
+            .is_none()
+    );
 
     Ok(())
 }
@@ -530,6 +536,84 @@ async fn super_admin_can_create_update_and_delete_user_accounts_with_spatie_sync
         .count()
         .await?;
     assert_eq!(remaining_pivots, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn admin_login_enforces_2fa_inertia_redacts_pii_and_owner_downgrade_syncs_staff(
+    app: Application,
+) -> laravel::Result<()> {
+    app.seed(app::seeders::super_admin).await;
+    let mut admin = User::query()
+        .filter(User::email.eq("root@nusawache.id"))
+        .first_or_fail()
+        .await?;
+
+    // Enable 2FA on the seeded Super Admin account and verify /admin/login redirects to /two-factor-challenge
+    let secret = app::services::totp::generate_secret_base32()?;
+    let encrypted = laravel::crypt::encrypt_string(&secret).expect("encrypt totp secret");
+    laravel::model::update!(admin {
+        two_factor_secret: Some(encrypted),
+        two_factor_confirmed_at: Some(laravel::now()),
+    })
+    .await?;
+
+    app.post("/admin/login")
+        .json(json!({
+            "email": "root@nusawache.id",
+            "password": "SuperAdmin#2026",
+            "remember": false,
+        }))
+        .await
+        .assert_redirect_to("/two-factor-challenge");
+
+    // Warehouse staff Inertia shared auth.user must not leak npwp16 or last_login_ip
+    let mut owner = User::factory().with_role(ROLE_OWNER).create().await?;
+    laravel::model::update!(owner {
+        plan_tier: "pro".to_string(),
+        npwp16: "3273012405910099".to_string(),
+    })
+    .await?;
+
+    let mut warehouse = User::factory().with_role(ROLE_WAREHOUSE_ADMIN).create().await?;
+    laravel::model::update!(warehouse {
+        team_owner_id: Some(owner.id),
+        plan_tier: "pro".to_string(),
+        npwp16: "3273012405910099".to_string(),
+        last_login_ip: Some("203.0.113.42".to_string()),
+    })
+    .await?;
+
+    app.get("/dashboard")
+        .acting_as(&warehouse)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .missing("auth.user.npwp16")
+        .missing("auth.user.last_login_ip")
+        .missing("auth.user.tax_status");
+
+    // When Super Admin downgrades Owner from Pro to Free, invited finance_admin also loses Pro/Plus permissions
+    let mut finance = User::factory().with_role(ROLE_FINANCE_ADMIN).create().await?;
+    laravel::model::update!(finance {
+        team_owner_id: Some(owner.id),
+        plan_tier: "pro".to_string(),
+    })
+    .await?;
+    assert!(app::models::user_has_permission(&finance, "market.price").await?);
+
+    app.patch(format!("/admin/users/{}/plan", owner.id))
+        .header("Referer", "/admin/users")
+        .acting_as(&admin)
+        .json(json!({ "plan_tier": "free" }))
+        .await
+        .assert_redirect_to("/admin/users");
+
+    let refreshed_finance = User::find_or_fail(finance.id).await?;
+    assert_eq!(refreshed_finance.plan_tier, "free");
+    assert!(!app::models::user_has_permission(&refreshed_finance, "market.price").await?);
+    assert!(!app::models::user_has_permission(&refreshed_finance, "gate.approve_b").await?);
 
     Ok(())
 }

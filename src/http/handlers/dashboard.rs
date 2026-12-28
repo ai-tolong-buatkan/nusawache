@@ -6,7 +6,7 @@ use serde_json::json;
 
 use crate::models::{
     ApprovalGate, CodReturnInspection, CodRiskReview, DisputePack, EvidenceItem, OperatingExpense, PromoProposal,
-    SettlementRow, User,
+    SettlementRow, SkuCost, User,
 };
 use crate::services::crypto::format_idr;
 use crate::services::forensics;
@@ -90,9 +90,10 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         ));
     }
 
-    let payout_report = forensics::run_payout_forensics(&user, false).await?;
-    let tax_report = forensics::audit_pmk37_tax(&user).await?;
-    let sku_report = forensics::detect_bleeding_skus(&user).await?;
+    let payout_report = forensics::run_payout_forensics_from_rows(&user, false, None, None, &rows).await?;
+    let tax_report = forensics::audit_pmk37_tax_from_rows(&user, &rows).await?;
+    let sku_costs = SkuCost::query().filter(SkuCost::user_id.eq(owner_id)).get().await?;
+    let sku_report = forensics::detect_bleeding_skus_from_rows(&user, &rows, &sku_costs).await?;
 
     let all_packs = DisputePack::query()
         .filter(DisputePack::user_id.eq(owner_id))
@@ -108,12 +109,15 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
                 p.total_amount_idr
             }
         })
-        .sum();
+        .fold(0i64, i64::saturating_add);
     let in_progress_packs: Vec<_> = all_packs
         .iter()
         .filter(|p| matches!(p.claim_status.as_str(), "draft" | "submitted" | "in_review"))
         .collect();
-    let in_progress_idr: i64 = in_progress_packs.iter().map(|p| p.total_amount_idr).sum();
+    let in_progress_idr: i64 = in_progress_packs
+        .iter()
+        .map(|p| p.total_amount_idr)
+        .fold(0i64, i64::saturating_add);
 
     let chart_paths = json!({
         "all": build_series_path(&rows, None),
@@ -177,7 +181,10 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         }));
     }
     if !pending_owner_returns.is_empty() {
-        let ret_sum: i64 = pending_owner_returns.iter().map(|r| r.claim_amount_idr).sum();
+        let ret_sum: i64 = pending_owner_returns
+            .iter()
+            .map(|r| r.claim_amount_idr)
+            .fold(0i64, i64::saturating_add);
         action_center.push(json!({
             "id": "pending-return-claims",
             "priority": "urgent",

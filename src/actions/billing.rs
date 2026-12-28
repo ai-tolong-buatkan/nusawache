@@ -1,3 +1,4 @@
+use laravel::db::{Values, col, table};
 use laravel::model::update;
 use laravel::time::ToSpan;
 use serde_json::json;
@@ -25,6 +26,13 @@ pub async fn apply_payment(mut sub: SaasSubscription, payment: PaymentUpdate<'_>
     let raw_json = payment.raw_json.or_else(|| sub.raw_response_json.clone());
 
     if next_status != "paid" {
+        let updated_rows = table("saas_subscriptions")
+            .filter(col("id").eq(sub.id) & col("status").ne("paid"))
+            .update(Values::new().set("status", next_status.as_str()))
+            .await?;
+        if updated_rows == 0 {
+            return SaasSubscription::find_or_fail(sub.id).await;
+        }
         update!(sub {
             status: next_status,
             payment_type,
@@ -33,6 +41,14 @@ pub async fn apply_payment(mut sub: SaasSubscription, payment: PaymentUpdate<'_>
         })
         .await?;
         return Ok(sub);
+    }
+
+    let claimed = table("saas_subscriptions")
+        .filter(col("id").eq(sub.id) & col("status").ne("paid"))
+        .update(Values::new().set("status", "paid"))
+        .await?;
+    if claimed == 0 {
+        return SaasSubscription::find_or_fail(sub.id).await;
     }
 
     let days = duration_days_for_cycle(&sub.billing_cycle);

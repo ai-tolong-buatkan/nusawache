@@ -537,7 +537,9 @@ pub fn parse_bupot_csv(raw: &str, hint_platform: Option<&str>) -> ParsedBupotCsv
         let bupot_number = {
             let b = get_str(record, col_bupot);
             if b.is_empty() && !order_code.is_empty() {
-                format!("BP22-CSV-{:03}", line_idx)
+                let prefix = "BP22-CSV-";
+                let suffix: String = order_code.chars().take(80 - prefix.len()).collect();
+                format!("{prefix}{suffix}")
             } else {
                 b
             }

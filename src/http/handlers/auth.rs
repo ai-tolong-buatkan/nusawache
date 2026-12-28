@@ -6,7 +6,6 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 use laravel::validation::{InvalidInput, ValidRequest, invalid};
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::actions::sandbox;
@@ -15,6 +14,7 @@ use crate::http::handlers::{dashboard, security};
 use crate::models::{ModelHasRole, PLAN_FREE, ROLE_OWNER, Store, User, sync_user_role_pivot};
 use crate::services::audit;
 use crate::services::crypto::sha256_hex;
+use crate::services::sanitize::ThrottleState;
 
 const MAX_FAILED_LOGIN_ATTEMPTS: u32 = 5;
 const LOGIN_LOCKOUT_SECS: i64 = 60;
@@ -23,12 +23,6 @@ const MAX_IP_LOGIN_FAILS: u32 = 15;
 const IP_LOGIN_LOCKOUT_SECS: i64 = 120;
 const MAX_IP_REGISTERS: u32 = 5;
 const IP_REGISTER_WINDOW_SECS: i64 = 900;
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct LoginThrottleState {
-    fails: u32,
-    locked_until: i64,
-}
 
 fn login_guard_key(email: &str, ip: &str) -> String {
     let normalized = format!("{}|{}", email.trim().to_ascii_lowercase(), ip.trim());
@@ -114,22 +108,22 @@ pub async fn show_login() -> Page {
 }
 
 async fn record_failed_login(guard_key: &str, ip_guard_key: &str, now_sec: i64) -> String {
-    let mut state = cache::get::<LoginThrottleState>(guard_key)
+    let mut state = cache::get::<ThrottleState>(guard_key)
         .await
         .ok()
         .flatten()
         .unwrap_or_default();
     if state.locked_until > 0 && state.locked_until <= now_sec {
-        state = LoginThrottleState::default();
+        state = ThrottleState::default();
     }
 
-    let mut ip_state = cache::get::<LoginThrottleState>(ip_guard_key)
+    let mut ip_state = cache::get::<ThrottleState>(ip_guard_key)
         .await
         .ok()
         .flatten()
         .unwrap_or_default();
     if ip_state.locked_until > 0 && ip_state.locked_until <= now_sec {
-        ip_state = LoginThrottleState::default();
+        ip_state = ThrottleState::default();
     }
     ip_state.fails = ip_state.fails.saturating_add(1);
     if ip_state.fails >= MAX_IP_LOGIN_FAILS {
@@ -193,7 +187,12 @@ async fn increment_db_failed_attempts(account: &mut User, client_ip: &str) -> la
     Ok(())
 }
 
-async fn finalize_authenticated_login(
+pub enum AuthSecurityOutcome {
+    LoggedIn(Box<User>),
+    TwoFactorRequired,
+}
+
+pub(crate) async fn finalize_authenticated_login(
     auth: &Auth<User>,
     request: &Request,
     user: &mut User,
@@ -220,6 +219,7 @@ async fn finalize_authenticated_login(
     }
 
     auth.login(user).remember(remember).await?;
+    crate::http::middleware::mark_session_activity(request);
 
     let _ = audit::record(
         user.id,
@@ -249,7 +249,7 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel
     let ip_guard_key = login_ip_guard_key(&client_ip);
 
     // Check global per-IP lockout first to slow credential-stuffing across many email addresses.
-    let ip_state = cache::get::<LoginThrottleState>(&ip_guard_key)
+    let ip_state = cache::get::<ThrottleState>(&ip_guard_key)
         .await
         .ok()
         .flatten()
@@ -265,7 +265,7 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel
     }
 
     // Check per-account+IP lockout before bcrypt so repeated attempts do not flood server CPU/logs.
-    let state = cache::get::<LoginThrottleState>(&guard_key)
+    let state = cache::get::<ThrottleState>(&guard_key)
         .await
         .ok()
         .flatten()
@@ -337,9 +337,25 @@ pub async fn authenticate_with_security(
     password: &Password,
     remember: bool,
     super_admin_only: bool,
-) -> laravel::Result<User> {
+) -> laravel::Result<AuthSecurityOutcome> {
     let normalized_email = email.trim().to_lowercase();
     let client_ip = request.ip().to_string();
+    let ip_network = request.ip_network();
+    let now_sec = laravel::now().timestamp().as_second();
+    let guard_key = login_guard_key(&normalized_email, &ip_network);
+    let ip_guard_key = login_ip_guard_key(&ip_network);
+
+    let ip_state = cache::get::<ThrottleState>(&ip_guard_key)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    if ip_state.locked_until > now_sec {
+        let wait_secs = ip_state.locked_until - now_sec;
+        invalid!(
+            email => format!("Terlalu banyak percobaan gagal dari jaringan ini. Silakan tunggu {wait_secs} detik.")
+        );
+    }
 
     let existing = User::query().filter(User::email.eq(&normalized_email)).first().await?;
 
@@ -362,6 +378,7 @@ pub async fn authenticate_with_security(
     }
 
     let Some(mut user) = existing else {
+        let _ = record_failed_login(&guard_key, &ip_guard_key, now_sec).await;
         invalid!(email => "Email atau kata sandi tidak sesuai dengan catatan kami.");
     };
 
@@ -372,6 +389,7 @@ pub async fn authenticate_with_security(
 
     if !valid_password {
         increment_db_failed_attempts(&mut user, &client_ip).await?;
+        let _ = record_failed_login(&guard_key, &ip_guard_key, now_sec).await;
         invalid!(email => "Email atau kata sandi tidak sesuai dengan catatan kami.");
     }
 
@@ -395,9 +413,16 @@ pub async fn authenticate_with_security(
         invalid!(email => reason);
     }
 
+    let _ = cache::forget(&guard_key).await;
+
+    if user.has_two_factor() {
+        security::begin_pending_two_factor_challenge(request, user.id, remember)?;
+        return Ok(AuthSecurityOutcome::TwoFactorRequired);
+    }
+
     finalize_authenticated_login(auth, request, &mut user, remember, super_admin_only).await?;
 
-    Ok(user)
+    Ok(AuthSecurityOutcome::LoggedIn(Box::new(user)))
 }
 
 pub async fn show_register() -> Page {
@@ -416,7 +441,7 @@ pub async fn register(auth: Auth<User>, input: ValidRequest<RegisterInput>) -> l
     let now_sec = laravel::now().timestamp().as_second();
     let reg_key = register_ip_guard_key(&request.ip_network());
 
-    let mut reg_state = cache::get::<LoginThrottleState>(&reg_key)
+    let mut reg_state = cache::get::<ThrottleState>(&reg_key)
         .await
         .ok()
         .flatten()
@@ -431,7 +456,7 @@ pub async fn register(auth: Auth<User>, input: ValidRequest<RegisterInput>) -> l
             .into());
     }
     if reg_state.locked_until > 0 && reg_state.locked_until <= now_sec {
-        reg_state = LoginThrottleState::default();
+        reg_state = ThrottleState::default();
     }
     reg_state.fails = reg_state.fails.saturating_add(1);
     if reg_state.fails > MAX_IP_REGISTERS {
@@ -509,6 +534,7 @@ pub async fn register(auth: Auth<User>, input: ValidRequest<RegisterInput>) -> l
         .unwrap_or_else(|_| "failed".into());
 
     auth.login(&user).await?;
+    crate::http::middleware::mark_session_activity(&request);
     let toast = if delivery == "resend:sent" {
         format!(
             "Akun toko aktif. Cek {} untuk memverifikasi alamat email Anda.",

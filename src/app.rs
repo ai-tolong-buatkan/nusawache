@@ -25,6 +25,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
                 web.append(apply_security_headers)
+                    .append(crate::http::middleware::enforce_idle_session)
                     .append(inertia::middleware(HandleInertiaRequests))
                     .append(crate::http::middleware::account_security_headers)
                     .append(crate::http::middleware::maintenance_mode);

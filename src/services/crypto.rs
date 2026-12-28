@@ -77,9 +77,16 @@ pub fn format_idr(amount: i64) -> String {
 }
 
 pub fn sign_approval_token(gate_id: u64, user_id: u64, nonce: &str) -> (String, String) {
-    let signing_secret = std::env::var("APP_KEY").unwrap_or_else(|_| "nusawache-local-key".into());
-    let material = format!("{signing_secret}|gate:{gate_id}|user:{user_id}|nonce:{nonce}");
-    let raw_token = format!("kc_apr_{}", &sha256_hex(material.as_bytes())[..32]);
+    let mut rand_buf = [0u8; 16];
+    let _ = getrandom::fill(&mut rand_buf);
+    let rand_hex = hex::encode(rand_buf);
+    let signing_secret = std::env::var("APP_KEY")
+        .ok()
+        .filter(|k| !k.trim().is_empty())
+        .unwrap_or_else(|| format!("nw-ephemeral-{rand_hex}"));
+    let material = format!("gate:{gate_id}|user:{user_id}|nonce:{nonce}|rnd:{rand_hex}");
+    let mac = hmac_sha256_hex(signing_secret.as_bytes(), material.as_bytes());
+    let raw_token = format!("kc_apr_{}", &mac[..32]);
     let token_hash = sha256_hex(raw_token.as_bytes());
     (raw_token, token_hash)
 }

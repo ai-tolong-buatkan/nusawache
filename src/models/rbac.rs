@@ -306,15 +306,14 @@ pub async fn resolve_workspace_plan_tier(user: &User) -> laravel::Result<&'stati
         return Ok(PLAN_INTERNAL);
     }
 
-    let raw = if !user.plan_tier.trim().is_empty() {
-        user.plan_tier.clone()
-    } else if let Some(owner_id) = user.team_owner_id {
+    let raw = if let Some(owner_id) = user.team_owner_id {
         User::find(owner_id)
             .await?
             .map(|owner| owner.plan_tier)
-            .unwrap_or_default()
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| user.plan_tier.clone())
     } else {
-        String::new()
+        user.plan_tier.clone()
     };
 
     Ok(match raw.trim() {
@@ -325,7 +324,19 @@ pub async fn resolve_workspace_plan_tier(user: &User) -> laravel::Result<&'stati
     })
 }
 
+const PERMISSION_TIER_CACHE_KEY: &str = "nw:rbac:permission_tiers";
+
+pub async fn invalidate_permission_tier_cache() {
+    let _ = laravel::cache::forget(PERMISSION_TIER_CACHE_KEY).await;
+}
+
 pub async fn permission_tier_map() -> laravel::Result<Map<String, Value>> {
+    use laravel::time::ToSpan;
+
+    if let Ok(Some(cached)) = laravel::cache::get::<Map<String, Value>>(PERMISSION_TIER_CACHE_KEY).await {
+        return Ok(cached);
+    }
+
     let mut map = Map::new();
     for spec in PERMISSION_SPECS {
         map.insert(spec.name.to_string(), Value::String(spec.min_tier.to_string()));
@@ -338,6 +349,7 @@ pub async fn permission_tier_map() -> laravel::Result<Map<String, Value>> {
         }
     }
 
+    let _ = laravel::cache::put(PERMISSION_TIER_CACHE_KEY, &map, 300.seconds()).await;
     Ok(map)
 }
 

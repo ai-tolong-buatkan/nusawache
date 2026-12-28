@@ -8,14 +8,14 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::ToSpan;
 use laravel::validation::{InvalidInput, ValidRequest};
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::config::services::NusawacheIntegrations;
 use crate::http::handlers::{auth as auth_handler, dashboard};
 use crate::models::{EmailVerificationToken, PasswordResetToken, User};
 use crate::services::crypto::sha256_hex;
-use crate::services::{audit, email, totp};
+use crate::services::sanitize::ThrottleState;
+use crate::services::{audit, email, sanitize, totp};
 
 pub const PENDING_2FA_USER_KEY: &str = "pending_2fa_user_id";
 pub const PENDING_2FA_REMEMBER_KEY: &str = "pending_2fa_remember";
@@ -28,15 +28,11 @@ const RESET_EMAIL_COOLDOWN_SECS: i64 = 60;
 const RESET_IP_WINDOW_SECS: i64 = 900;
 const MAX_RESET_IP_REQUESTS: u32 = 10;
 const MAX_2FA_FAILS: u32 = 5;
-const LOCKOUT_2FA_SECS: i64 = 60;
+const LOCKOUT_2FA_SECS: i64 = PENDING_2FA_TTL_SECS;
 const MAX_REAUTH_FAILS: u32 = 5;
 const LOCKOUT_REAUTH_SECS: i64 = 60;
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct ChallengeThrottleState {
-    fails: u32,
-    locked_until: i64,
-}
+const VERIFY_TOKEN_IP_MAX_PER_MIN: u32 = 15;
+const CONFIRM_2FA_MAX_PER_MIN: u32 = 10;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -82,9 +78,12 @@ pub struct ResetPasswordInput {
     pub password_confirmation: Password,
 }
 
-fn challenge_throttle_key(user_id: u64, ip: &str) -> String {
-    let raw = format!("2fa|{user_id}|{}", ip.trim());
-    format!("nw_2fa_guard_{}", sha256_hex(raw.as_bytes()))
+pub async fn revoke_user_sessions(user_id: u64) {
+    let _ = table("sessions").filter(col("user_id").eq(user_id)).delete().await;
+}
+
+fn challenge_throttle_key(user_id: u64) -> String {
+    format!("nw_2fa_user_{user_id}")
 }
 
 fn reauth_throttle_key(user_id: u64, ip: &str) -> String {
@@ -225,7 +224,7 @@ fn decrypt_user_totp_secret(user: &User) -> Option<String> {
 async fn record_reauth_failure(
     user: &User,
     guard_key: &str,
-    mut state: ChallengeThrottleState,
+    mut state: ThrottleState,
     now_sec: i64,
     field: &'static str,
     base_msg: &str,
@@ -261,7 +260,7 @@ async fn record_reauth_failure(
 async fn verify_reauth(user: &mut User, input: &ReauthActionInput, client_ip: &str) -> Result<(), InvalidInput> {
     let now_sec = laravel::now().timestamp().as_second();
     let guard_key = reauth_throttle_key(user.id, client_ip);
-    let mut state = cache::get::<ChallengeThrottleState>(&guard_key)
+    let mut state = cache::get::<ThrottleState>(&guard_key)
         .await
         .ok()
         .flatten()
@@ -278,7 +277,7 @@ async fn verify_reauth(user: &mut User, input: &ReauthActionInput, client_ip: &s
         ));
     }
     if state.locked_until > 0 && state.locked_until <= now_sec {
-        state = ChallengeThrottleState::default();
+        state = ThrottleState::default();
     }
 
     if user.has_password() && !input.password.is_empty() {
@@ -443,6 +442,13 @@ pub async fn confirm_two_factor(
 ) -> laravel::Result<Redirect> {
     if user.has_two_factor() {
         return Err(laravel::abort_with(422, "2FA sudah dikonfirmasi sebelumnya."));
+    }
+    let rl_key = format!("nw_rl_2fa_confirm_{}", user.id);
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, CONFIRM_2FA_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak percobaan konfirmasi 2FA. Tunggu {wait_secs} detik."),
+        ));
     }
     let Some(secret) = decrypt_user_totp_secret(&user) else {
         return Err(InvalidInput::new()
@@ -611,6 +617,14 @@ pub async fn resend_verification(
 }
 
 pub async fn verify_email(Params(token): Params<String>, request: Request) -> laravel::Result<Redirect> {
+    let rl_key = format!("nw_rl_verify_ip_{}", sha256_hex(request.ip_network().as_bytes()));
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, VERIFY_TOKEN_IP_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak percobaan verifikasi email. Tunggu {wait_secs} detik."),
+        ));
+    }
+
     let trimmed = token.trim();
     if trimmed.len() < 32 {
         inertia::flash("toast", "Tautan verifikasi email tidak valid.")?;
@@ -642,6 +656,19 @@ pub async fn verify_email(Params(token): Params<String>, request: Request) -> la
         });
     }
 
+    let consumed = EmailVerificationToken::query()
+        .filter(EmailVerificationToken::id.eq(record.id))
+        .delete()
+        .await?;
+    if consumed == 0 {
+        inertia::flash("toast", "Tautan verifikasi sudah dipakai atau tidak ditemukan.")?;
+        return Ok(if is_signed_in {
+            Redirect::to("/security")
+        } else {
+            redirect!(auth_handler::show_login)
+        });
+    }
+
     if let Some(mut user) = User::first_where(User::id.eq(record.user_id)).await? {
         update!(user {
             email_verified_at: Some(laravel::now()),
@@ -664,11 +691,6 @@ pub async fn verify_email(Params(token): Params<String>, request: Request) -> la
             "Terverifikasi",
         )
         .await;
-    } else {
-        EmailVerificationToken::query()
-            .filter(EmailVerificationToken::id.eq(record.id))
-            .delete()
-            .await?;
     }
 
     inertia::flash("toast", "Alamat email Anda berhasil diverifikasi.")?;
@@ -735,8 +757,8 @@ pub async fn verify_two_factor_challenge(
     }
     let remember = session.get::<bool>(PENDING_2FA_REMEMBER_KEY).unwrap_or(false);
 
-    let guard_key = challenge_throttle_key(user_id, &request.ip_network());
-    let mut state = cache::get::<ChallengeThrottleState>(&guard_key)
+    let guard_key = challenge_throttle_key(user_id);
+    let mut state = cache::get::<ThrottleState>(&guard_key)
         .await
         .ok()
         .flatten()
@@ -752,7 +774,7 @@ pub async fn verify_two_factor_challenge(
             .into());
     }
     if state.locked_until > 0 && state.locked_until <= now_sec {
-        state = ChallengeThrottleState::default();
+        state = ThrottleState::default();
     }
 
     let Some(mut user) = User::first_where(User::id.eq(user_id)).await? else {
@@ -805,11 +827,12 @@ pub async fn verify_two_factor_challenge(
         if state.fails >= MAX_2FA_FAILS {
             state.locked_until = now_sec + LOCKOUT_2FA_SECS;
             let _ = cache::put(&guard_key, &state, (LOCKOUT_2FA_SECS + 60).seconds()).await;
+            clear_pending_two_factor_challenge(&request);
             return Err(InvalidInput::new()
                 .with(
                     "code",
                     format!(
-                        "Kode 2FA salah {MAX_2FA_FAILS}/{MAX_2FA_FAILS}. Tunggu {LOCKOUT_2FA_SECS} detik sebelum mencoba lagi."
+                        "Kode 2FA salah {MAX_2FA_FAILS}/{MAX_2FA_FAILS}. Sesi verifikasi direset; tunggu {LOCKOUT_2FA_SECS} detik lalu masuk ulang."
                     ),
                 )
                 .into());
@@ -826,7 +849,8 @@ pub async fn verify_two_factor_challenge(
 
     let _ = cache::forget(&guard_key).await;
     clear_pending_two_factor_challenge(&request);
-    auth.login(&user).remember(remember).await?;
+    let is_super_admin = user.is_super_admin();
+    auth_handler::finalize_authenticated_login(&auth, &request, &mut user, remember, is_super_admin).await?;
     notify_new_login(
         &user,
         if use_recovery {
@@ -845,6 +869,9 @@ pub async fn verify_two_factor_challenge(
             "Verifikasi 2FA berhasil. Selamat datang kembali di Nusawache."
         },
     )?;
+    if user.is_super_admin() {
+        return Ok(Redirect::intended(crate::http::handlers::super_admin::index, ()));
+    }
     Ok(Redirect::intended(dashboard::show, ()))
 }
 
@@ -863,7 +890,7 @@ pub async fn send_reset_link(input: ValidRequest<ForgotPasswordInput>) -> larave
     let now_sec = laravel::now().timestamp().as_second();
     let ip_key = reset_ip_guard_key(&request.ip_network());
 
-    let mut ip_state = cache::get::<ChallengeThrottleState>(&ip_key)
+    let mut ip_state = cache::get::<ThrottleState>(&ip_key)
         .await
         .ok()
         .flatten()
@@ -878,7 +905,7 @@ pub async fn send_reset_link(input: ValidRequest<ForgotPasswordInput>) -> larave
             .into());
     }
     if ip_state.locked_until > 0 && ip_state.locked_until <= now_sec {
-        ip_state = ChallengeThrottleState::default();
+        ip_state = ThrottleState::default();
     }
     ip_state.fails = ip_state.fails.saturating_add(1);
     if ip_state.fails > MAX_RESET_IP_REQUESTS {
@@ -981,6 +1008,13 @@ pub async fn show_reset_password(Params(token): Params<String>) -> laravel::Resu
 
 pub async fn reset_password(input: ValidRequest<ResetPasswordInput>) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
+    let rl_key = format!("nw_rl_pwreset_ip_{}", sha256_hex(request.ip_network().as_bytes()));
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, VERIFY_TOKEN_IP_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak percobaan atur ulang kata sandi. Tunggu {wait_secs} detik."),
+        ));
+    }
     if form.password.as_str() != form.password_confirmation.as_str() {
         return Err(InvalidInput::new()
             .with("password_confirmation", "Konfirmasi kata sandi tidak cocok.")
@@ -1027,6 +1061,19 @@ pub async fn reset_password(input: ValidRequest<ResetPasswordInput>) -> laravel:
             .into());
     };
 
+    let consumed = PasswordResetToken::query()
+        .filter(PasswordResetToken::id.eq(record.id))
+        .delete()
+        .await?;
+    if consumed == 0 {
+        return Err(InvalidInput::new()
+            .with(
+                "token",
+                "Tautan reset sudah dipakai atau tidak ditemukan. Silakan minta tautan baru.",
+            )
+            .into());
+    }
+
     let new_hash = hash::make(form.password.as_str()).await?;
     let verified_at = user.email_verified_at.unwrap_or_else(|| laravel::now().into());
 
@@ -1043,7 +1090,7 @@ pub async fn reset_password(input: ValidRequest<ResetPasswordInput>) -> laravel:
         .await?;
 
     auth_handler::clear_login_guard(&user.email, &request.ip_network()).await;
-    let _ = table("sessions").filter(col("user_id").eq(user.id)).delete().await;
+    revoke_user_sessions(user.id).await;
 
     let _ = audit::record(
         user.owner_id(),

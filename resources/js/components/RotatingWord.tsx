@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { usePrefersReducedMotion } from '../hooks/useScrollMotion';
 
@@ -91,7 +91,8 @@ export function RotatingWord({
         };
     }, [isControlled, normalizedControlled, reduced, safeWords.length]);
 
-    useLayoutEffect(() => {
+    useEffect(() => {
+        let active = true;
         const updateWidth = () => {
             const node = currentRef.current;
             if (!node) {
@@ -103,9 +104,12 @@ export function RotatingWord({
             }
         };
 
-        updateWidth();
+        const rafId = window.requestAnimationFrame(() => {
+            if (active) {
+                updateWidth();
+            }
+        });
         window.addEventListener('resize', updateWidth, { passive: true });
-        let active = true;
         if (typeof document !== 'undefined' && 'fonts' in document) {
             void document.fonts.ready.then(() => {
                 if (active) {
@@ -115,6 +119,7 @@ export function RotatingWord({
         }
         return () => {
             active = false;
+            window.cancelAnimationFrame(rafId);
             window.removeEventListener('resize', updateWidth);
         };
     }, [activeWord, wordsKey]);

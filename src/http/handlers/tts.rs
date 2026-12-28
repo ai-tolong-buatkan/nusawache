@@ -1,9 +1,10 @@
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
+use laravel::cache;
 use laravel::http::{File, client};
+use laravel::str;
+use laravel::time::ToSpan;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -13,6 +14,9 @@ use crate::services::crypto::sha256_hex;
 use crate::services::sanitize;
 
 const TTS_UNCACHED_MAX_PER_MIN: u32 = 30;
+const MAX_CACHE_FILES: usize = 200;
+const MAX_CACHE_BYTES: u64 = 64 * 1024 * 1024;
+const CACHE_MAX_AGE_SECS: u64 = 7 * 86_400;
 
 const ALLOWED_VOICES: &[&str] = &["Kore", "Aoede", "Charon", "Puck"];
 // Try cheapest/fastest model across primary + backup keys first, then step up to next TTS tier.
@@ -27,41 +31,71 @@ const MIN_COOLDOWN_SECS: u64 = 60;
 const DEFAULT_429_COOLDOWN_SECS: u64 = 900;
 const MAX_COOLDOWN_SECS: u64 = 3600;
 
-type SlotKey = (usize, &'static str);
-
-static SLOT_COOLDOWNS: OnceLock<Mutex<HashMap<SlotKey, Instant>>> = OnceLock::new();
-
-fn cooldown_map() -> &'static Mutex<HashMap<SlotKey, Instant>> {
-    SLOT_COOLDOWNS.get_or_init(|| Mutex::new(HashMap::new()))
+fn cooldown_cache_key(key_idx: usize, model: &'static str) -> String {
+    format!("nw_tts_cd_{key_idx}_{model}")
 }
 
-fn is_slot_in_cooldown(key_idx: usize, model: &'static str) -> bool {
-    let Ok(mut map) = cooldown_map().lock() else {
-        return false;
-    };
-    if let Some(until) = map.get(&(key_idx, model)).copied() {
-        if Instant::now() < until {
-            return true;
-        }
-        map.remove(&(key_idx, model));
-    }
-    false
+async fn is_slot_in_cooldown(key_idx: usize, model: &'static str) -> bool {
+    cache::get::<bool>(&cooldown_cache_key(key_idx, model))
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(false)
 }
 
-fn set_slot_cooldown(key_idx: usize, model: &'static str, secs: u64) {
-    let Ok(mut map) = cooldown_map().lock() else {
-        return;
-    };
-    map.insert((key_idx, model), Instant::now() + Duration::from_secs(secs));
+async fn set_slot_cooldown(key_idx: usize, model: &'static str, secs: u64) {
+    let _ = cache::put(&cooldown_cache_key(key_idx, model), &true, (secs as i64).seconds()).await;
 }
 
-fn set_key_cooldown_all_models(key_idx: usize, secs: u64) {
-    let Ok(mut map) = cooldown_map().lock() else {
-        return;
-    };
-    let until = Instant::now() + Duration::from_secs(secs);
+async fn set_key_cooldown_all_models(key_idx: usize, secs: u64) {
     for model in TTS_MODELS {
-        map.insert((key_idx, model), until);
+        set_slot_cooldown(key_idx, model, secs).await;
+    }
+}
+
+async fn prune_tts_cache(cache_dir: &Path) {
+    let Ok(mut rd) = tokio::fs::read_dir(cache_dir).await else {
+        return;
+    };
+    let now = SystemTime::now();
+    let max_age = Duration::from_secs(CACHE_MAX_AGE_SECS);
+    let mut entries: Vec<(PathBuf, u64, SystemTime)> = Vec::new();
+    let mut total_bytes: u64 = 0;
+
+    while let Ok(Some(entry)) = rd.next_entry().await {
+        let path = entry.path();
+        let Ok(meta) = entry.metadata().await else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let expired = now.duration_since(modified).is_ok_and(|age| age > max_age);
+        let is_tmp = path.extension().and_then(|s| s.to_str()) == Some("tmp");
+        if (is_tmp && now.duration_since(modified).is_ok_and(|age| age > Duration::from_secs(300))) || expired {
+            let _ = tokio::fs::remove_file(&path).await;
+            continue;
+        }
+        if !is_tmp {
+            total_bytes = total_bytes.saturating_add(meta.len());
+            entries.push((path, meta.len(), modified));
+        }
+    }
+
+    if entries.len() <= MAX_CACHE_FILES && total_bytes <= MAX_CACHE_BYTES {
+        return;
+    }
+    entries.sort_by_key(|(_, _, modified)| *modified);
+    let mut remaining = entries.len();
+    for (path, size, _) in entries {
+        if remaining <= MAX_CACHE_FILES && total_bytes <= MAX_CACHE_BYTES {
+            break;
+        }
+        if tokio::fs::remove_file(&path).await.is_ok() {
+            remaining = remaining.saturating_sub(1);
+            total_bytes = total_bytes.saturating_sub(size);
+        }
     }
 }
 
@@ -238,7 +272,6 @@ pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> 
 
     let lang = normalize_lang(payload.lang.as_deref());
     let voice = normalize_voice(payload.voice.as_deref());
-
     let cache_dir = PathBuf::from("storage/app/nusawache/tts");
     let hash = cache_key(lang, voice, text);
     let cache_path = cache_dir.join(format!("{hash}.wav"));
@@ -258,6 +291,35 @@ pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> 
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
     let key_pool = cfg.gemini_key_pool();
+    let path = synthesize_to_cache(text, payload.lang.as_deref(), payload.voice.as_deref(), &key_pool).await?;
+    Ok(File::new(path).content_type("audio/wav"))
+}
+
+pub async fn synthesize_to_cache(
+    raw_text: &str,
+    lang: Option<&str>,
+    voice: Option<&str>,
+    key_pool: &[String],
+) -> laravel::Result<PathBuf> {
+    let text = raw_text.trim();
+    let char_count = text.chars().count();
+    if char_count == 0 || char_count > MAX_TEXT_CHARS {
+        return Err(laravel::abort_with(
+            422,
+            "Teks pembaca suara harus 1 sampai 600 karakter.",
+        ));
+    }
+
+    let lang = normalize_lang(lang);
+    let voice = normalize_voice(voice);
+    let cache_dir = PathBuf::from("storage/app/nusawache/tts");
+    let hash = cache_key(lang, voice, text);
+    let cache_path = cache_dir.join(format!("{hash}.wav"));
+
+    if tokio::fs::metadata(&cache_path).await.is_ok_and(|meta| meta.len() > 44) {
+        return Ok(cache_path);
+    }
+
     if key_pool.is_empty() {
         return Err(laravel::abort_with(503, "Layanan suara belum tersedia."));
     }
@@ -279,14 +341,19 @@ pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> 
 
     for model in TTS_MODELS {
         for (key_idx, api_key) in key_pool.iter().enumerate() {
-            if is_slot_in_cooldown(key_idx, model) {
+            if is_slot_in_cooldown(key_idx, model).await {
                 continue;
             }
 
             let url = format!(
                 "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
             );
-            let resp = match client::post(&url).redact_url().json(body.clone()).await {
+            let resp = match client::post(&url)
+                .redact_url()
+                .timeout(20.seconds())
+                .json(body.clone())
+                .await
+            {
                 Ok(r) if r.successful() => r,
                 Ok(r) => {
                     let status = r.status().as_u16();
@@ -294,7 +361,7 @@ pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> 
                     if status == 429 {
                         let body_text = r.text();
                         let wait_secs = parse_retry_delay_secs(&body_text);
-                        set_slot_cooldown(key_idx, model, wait_secs);
+                        set_slot_cooldown(key_idx, model, wait_secs).await;
                         tracing::warn!(
                             model,
                             key_slot,
@@ -303,7 +370,7 @@ pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> 
                             "Gemini TTS quota hit; rotating to next key/model"
                         );
                     } else if status == 401 || status == 403 {
-                        set_key_cooldown_all_models(key_idx, MAX_COOLDOWN_SECS);
+                        set_key_cooldown_all_models(key_idx, MAX_COOLDOWN_SECS).await;
                         tracing::warn!(
                             model,
                             key_slot,
@@ -311,10 +378,10 @@ pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> 
                             "Gemini TTS key rejected; cooling down key across all models"
                         );
                     } else if status == 404 {
-                        set_slot_cooldown(key_idx, model, MAX_COOLDOWN_SECS);
+                        set_slot_cooldown(key_idx, model, MAX_COOLDOWN_SECS).await;
                         tracing::warn!(model, key_slot, status, "Gemini TTS model unavailable on key");
                     } else if status >= 500 {
-                        set_slot_cooldown(key_idx, model, 30);
+                        set_slot_cooldown(key_idx, model, 30).await;
                         tracing::warn!(model, key_slot, status, "Gemini TTS upstream 5xx");
                     } else {
                         tracing::warn!(model, key_slot, status, "Gemini TTS upstream HTTP error");
@@ -349,14 +416,18 @@ pub async fn synthesize(input: ValidRequest<TtsInput>) -> laravel::Result<File> 
             if let Err(err) = tokio::fs::create_dir_all(&cache_dir).await {
                 tracing::warn!(error = %err, "Could not create TTS cache directory");
             } else {
-                let tmp_path = cache_dir.join(format!("{hash}.tmp"));
+                let tmp_path = cache_dir.join(format!("{hash}.{}.tmp", str::uuid7()));
                 if tokio::fs::write(&tmp_path, &wav_bytes).await.is_ok() {
-                    let _ = tokio::fs::rename(&tmp_path, &cache_path).await;
+                    if tokio::fs::rename(&tmp_path, &cache_path).await.is_err() {
+                        let _ = tokio::fs::remove_file(&tmp_path).await;
+                    } else {
+                        prune_tts_cache(&cache_dir).await;
+                    }
                 }
             }
 
             if tokio::fs::metadata(&cache_path).await.is_ok_and(|meta| meta.len() > 44) {
-                return Ok(File::new(cache_path).content_type("audio/wav"));
+                return Ok(cache_path);
             }
         }
     }

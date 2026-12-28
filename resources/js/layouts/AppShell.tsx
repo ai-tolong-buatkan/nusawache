@@ -210,13 +210,87 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [mobileMenuOpen, notifOpen]);
 
-    const handleRoleChange = (nextRole: string) => {
-        if (isSandbox) {
-            router.patch('/sandbox/role', { role: nextRole }, { preserveScroll: true });
+    const userId = user?.id ?? null;
+
+    useEffect(() => {
+        if (userId === null) {
             return;
         }
-        if (isSuperAdmin) {
-            router.post('/sandbox/enter', { role: nextRole });
+
+        const IDLE_LIMIT_MS = 60 * 60 * 1000 + 3_000;
+        const THROTTLE_MS = 15_000;
+        const STORAGE_KEY = 'nw_last_active_at';
+        let timerId: number | null = null;
+        let lastWritten = 0;
+
+        const readLastActive = () => {
+            try {
+                const parsed = Number(window.localStorage.getItem(STORAGE_KEY));
+                return Number.isFinite(parsed) && parsed > 0 ? parsed : Date.now();
+            } catch {
+                return lastWritten || Date.now();
+            }
+        };
+
+        const writeLastActive = (now: number) => {
+            lastWritten = now;
+            try {
+                window.localStorage.setItem(STORAGE_KEY, String(now));
+            } catch {
+                // ignore storage restrictions in private browsing
+            }
+        };
+
+        const scheduleCheck = () => {
+            if (timerId !== null) {
+                window.clearTimeout(timerId);
+            }
+            const remaining = IDLE_LIMIT_MS - (Date.now() - readLastActive());
+            if (remaining <= 0) {
+                window.location.reload();
+                return;
+            }
+            timerId = window.setTimeout(scheduleCheck, remaining);
+        };
+
+        const recordActivity = () => {
+            const now = Date.now();
+            if (now - lastWritten < THROTTLE_MS) {
+                return;
+            }
+            writeLastActive(now);
+            scheduleCheck();
+        };
+
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                scheduleCheck();
+            }
+        };
+
+        writeLastActive(Date.now());
+        scheduleCheck();
+
+        const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'scroll', 'mousemove', 'touchstart'];
+        for (const eventName of events) {
+            window.addEventListener(eventName, recordActivity, { passive: true });
+        }
+        document.addEventListener('visibilitychange', handleVisibility);
+
+        return () => {
+            if (timerId !== null) {
+                window.clearTimeout(timerId);
+            }
+            for (const eventName of events) {
+                window.removeEventListener(eventName, recordActivity);
+            }
+            document.removeEventListener('visibilitychange', handleVisibility);
+        };
+    }, [userId]);
+
+    const handleRoleChange = (nextRole: string) => {
+        if (isSandbox && !isSuperAdmin) {
+            router.patch('/sandbox/role', { role: nextRole }, { preserveScroll: true });
         }
     };
 

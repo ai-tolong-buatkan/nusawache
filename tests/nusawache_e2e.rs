@@ -1263,6 +1263,7 @@ async fn security_headers_are_applied_to_web_and_api_without_hsts_on_http(app: A
         resp.assert_header("x-frame-options", "SAMEORIGIN");
         resp.assert_header("x-content-type-options", "nosniff");
         resp.assert_header("referrer-policy", "strict-origin-when-cross-origin");
+        resp.assert_header("cross-origin-opener-policy", "same-origin-allow-popups");
         resp.assert_header_contains("permissions-policy", "camera=()");
         resp.assert_header_contains("content-security-policy", "default-src 'self'");
         resp.assert_header_contains("content-security-policy", "form-action 'self'");
@@ -1544,8 +1545,8 @@ async fn two_factor_totp_encrypts_secret_guards_login_prevents_replay_and_suppor
         .await
         .assert_status(422);
 
-    // 5-fail lockout on /two-factor-challenge
-    for _ in 0..4 {
+    // 5-fail lockout on /two-factor-challenge (1 failed recovery above + 3 below = 4; 5th locks and clears session)
+    for _ in 0..3 {
         app.post("/two-factor-challenge")
             .with_cookies_from(&login_step_rec2)
             .json(json!({ "code": "999999", "mode": "totp" }))
@@ -1559,6 +1560,13 @@ async fn two_factor_totp_encrypts_secret_guards_login_prevents_replay_and_suppor
         .await;
     locked_resp.assert_status(422);
     assert!(locked_resp.text().contains("5/5"));
+
+    // 6th attempt must redirect back to /login because the pending 2FA challenge was invalidated
+    app.post("/two-factor-challenge")
+        .with_cookies_from(&login_step_rec2)
+        .json(json!({ "code": "999999", "mode": "totp" }))
+        .await
+        .assert_redirect_to("/login");
 
     // Disable 2FA rejects wrong password and succeeds with valid password
     app.post("/security/2fa/disable")
@@ -2109,6 +2117,287 @@ async fn market_price_check_parses_serpapi_caches_24h_and_enforces_rbac(app: App
         }))
         .await
         .assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn idle_timeout_logs_out_after_one_hour_and_blocks_remember_auto_relogin(app: Application) -> laravel::Result<()> {
+    use app::http::middleware::LAST_ACTIVITY_SESSION_KEY;
+    use app::models::ROLE_SUPER_ADMIN;
+
+    let owner = User::factory().with_role(ROLE_OWNER).create().await?;
+
+    let login = app
+        .post("/login")
+        .json(json!({
+            "email": owner.email,
+            "password": "password",
+            "remember": true,
+        }))
+        .await;
+    login.assert_redirect();
+
+    let remember_cookie = login
+        .cookie("remember_web")
+        .expect("remember login should issue remember_web cookie");
+    let token_before = User::find_or_fail(owner.id)
+        .await?
+        .remember_token
+        .map(|t| t.as_str().to_owned());
+    assert!(token_before.is_some());
+
+    // Active within 1 hour stays logged in
+    let now_sec = laravel::now().timestamp().as_second();
+    app.get("/dashboard")
+        .with_cookies_from(&login)
+        .with_session(json!({ LAST_ACTIVITY_SESSION_KEY: now_sec - 3599 }))
+        .await
+        .assert_ok();
+
+    // Idle >= 1 hour on HTML request logs out and redirects to /login
+    app.get("/dashboard")
+        .with_cookies_from(&login)
+        .with_session(json!({ LAST_ACTIVITY_SESSION_KEY: now_sec - 3600 }))
+        .await
+        .assert_redirect_to("/login");
+
+    // Idle >= 1 hour on JSON request returns 401
+    let login_json = app
+        .post("/login")
+        .json(json!({
+            "email": owner.email,
+            "password": "password",
+            "remember": false,
+        }))
+        .await;
+    app.get("/dashboard")
+        .with_cookies_from(&login_json)
+        .with_session(json!({ LAST_ACTIVITY_SESSION_KEY: now_sec - 3601 }))
+        .header("accept", "application/json")
+        .await
+        .assert_status(401);
+
+    // Dropping session cookie while keeping remember_web (simulating expired DB session) logs out on /dashboard
+    let login_rem = app
+        .post("/login")
+        .json(json!({
+            "email": owner.email,
+            "password": "password",
+            "remember": true,
+        }))
+        .await;
+    let rem_cookie_2 = login_rem.cookie("remember_web").expect("remember_web cookie");
+    let token_before_2 = User::find_or_fail(owner.id)
+        .await?
+        .remember_token
+        .map(|t| t.as_str().to_owned());
+    let expired_rem_resp = app.get("/dashboard").cookie("remember_web", &rem_cookie_2).await;
+    expired_rem_resp.assert_redirect_to("/login");
+    let token_after_2 = User::find_or_fail(owner.id)
+        .await?
+        .remember_token
+        .map(|t| t.as_str().to_owned());
+    assert_ne!(token_before_2, token_after_2);
+
+    // Public route (/) with expired session + remember_web must not resurrect a session
+    let login_rem_home = app
+        .post("/login")
+        .json(json!({
+            "email": owner.email,
+            "password": "password",
+            "remember": true,
+        }))
+        .await;
+    let rem_cookie_3 = login_rem_home.cookie("remember_web").expect("remember_web cookie");
+    let home_resp = app.get("/").cookie("remember_web", &rem_cookie_3).await;
+    home_resp.assert_ok();
+    app.get("/dashboard")
+        .with_cookies_from(&home_resp)
+        .await
+        .assert_redirect_to("/login");
+
+    // Idle >= 1 hour on /admin redirects Super Admin to /admin/login
+    let admin = User::factory().with_role(ROLE_SUPER_ADMIN).create().await?;
+    let admin_login = app
+        .post("/admin/login")
+        .json(json!({
+            "email": admin.email,
+            "password": "password",
+            "remember": false,
+        }))
+        .await;
+    admin_login.assert_redirect();
+    app.get("/admin")
+        .with_cookies_from(&admin_login)
+        .with_session(json!({ LAST_ACTIVITY_SESSION_KEY: now_sec - 3600 }))
+        .await
+        .assert_redirect_to("/admin/login");
+
+    assert!(!remember_cookie.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn tts_validates_rotates_on_429_caches_wav_and_shares_cooldown_cache(app: Application) -> laravel::Result<()> {
+    use app::http::handlers::tts::synthesize_to_cache;
+    use app::services::ocr::encode_base64;
+    use laravel::cache;
+    use laravel::http::client;
+
+    // HTTP validation rejects empty or >600-char payloads.
+    app.post("/api/tts")
+        .json(json!({ "text": "", "lang": "id", "voice": "Kore" }))
+        .await
+        .assert_status(422);
+    app.post("/api/tts")
+        .json(json!({ "text": "a".repeat(601), "lang": "id", "voice": "Kore" }))
+        .await
+        .assert_status(422);
+
+    let pcm_b64 = encode_base64(&[0u8; 96]);
+    let http = client::fake()
+        .with(
+            "*tts-test-primary*",
+            client::response()
+                .status(429)
+                .json(json!({ "error": { "details": [{ "retryDelay": "120s" }] } })),
+        )
+        .with(
+            "*tts-test-backup*",
+            client::response().status(200).json(json!({
+                "candidates": [{
+                    "content": {
+                        "parts": [{
+                            "inlineData": {
+                                "mimeType": "audio/L16;rate=24000",
+                                "data": pcm_b64,
+                            }
+                        }]
+                    }
+                }]
+            })),
+        )
+        .prevent_stray_requests();
+
+    let keys = vec!["tts-test-primary".to_string(), "tts-test-backup".to_string()];
+    let sample_text = format!("Uji TTS rotasi dan cache {}", laravel::str::uuid7());
+    let wav_path = synthesize_to_cache(&sample_text, Some("id"), Some("Kore"), &keys).await?;
+    assert!(tokio::fs::metadata(&wav_path).await?.len() > 44);
+    assert_eq!(http.sent().len(), 2);
+
+    let cooled: Option<bool> = cache::get("nw_tts_cd_0_gemini-3.8-flash-lite-tts").await?;
+    assert_eq!(cooled, Some(true));
+
+    // Second call with identical text serves directly from disk cache without hitting upstream.
+    let cached_path = synthesize_to_cache(&sample_text, Some("id"), Some("Kore"), &keys).await?;
+    assert_eq!(cached_path, wav_path);
+    assert_eq!(http.sent().len(), 2);
+
+    let _ = tokio::fs::remove_file(&wav_path).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn tracking_failover_falls_back_from_biteship_to_binderbyte_and_caches(_app: Application) -> laravel::Result<()> {
+    use app::config::services::NusawacheIntegrations;
+    use app::services::connectors::check_tracking_with_failover;
+    use laravel::http::client;
+
+    let cfg = NusawacheIntegrations {
+        gemini_api_key: None,
+        gemini_api_keys: None,
+        gemini_model: None,
+        gemini_cheapest_model: None,
+        gemini_smartest_model: None,
+        telegram_bot_token: None,
+        telegram_chat_id: None,
+        resend_api_key: None,
+        alert_email: None,
+        mail_from_address: None,
+        webhook_url: None,
+        google_client_id: None,
+        google_client_secret: None,
+        google_redirect_uri: None,
+        rajaongkir_api_key: None,
+        biteship_api_key: Some("biteship_test.dummy".into()),
+        binderbyte_api_key: Some("bb-test-key".into()),
+        shopee_partner_id: None,
+        shopee_partner_key: None,
+        shopee_api_base_url: None,
+        tiktok_shop_app_key: None,
+        tiktok_shop_app_secret: None,
+        tiktok_shop_api_base_url: None,
+        serpapi_api_key: None,
+    };
+
+    let http = client::fake()
+        .with(
+            "api.biteship.com/*",
+            client::response()
+                .status(500)
+                .json(json!({ "error": "upstream error" })),
+        )
+        .with(
+            "api.binderbyte.com/*",
+            client::response().status(200).json(json!({
+                "status": 200,
+                "message": "Successfully tracked package",
+                "data": { "summary": { "status": "DELIVERED" } }
+            })),
+        )
+        .prevent_stray_requests();
+
+    let awb = format!("JNE-{}", &laravel::str::uuid7().to_string()[..12]);
+    let first = check_tracking_with_failover(&cfg, &awb, "jne").await;
+    assert_eq!(first["provider"], "binderbyte");
+    assert_eq!(first["cache_hit"], false);
+    assert_eq!(first["attempts"].as_array().unwrap().len(), 2);
+    assert_eq!(http.sent().len(), 2);
+
+    let second = check_tracking_with_failover(&cfg, &awb, "jne").await;
+    assert_eq!(second["provider"], "binderbyte");
+    assert_eq!(second["cache_hit"], true);
+    assert_eq!(http.sent().len(), 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn csv_imports_do_not_collide_bupot_numbers_across_uploads(app: Application) -> laravel::Result<()> {
+    use app::models::TaxBupotRow;
+
+    let owner = User::factory().with_role(ROLE_OWNER).create().await?;
+
+    let csv_one = "order_id,sku,status,payment_method,region,month,gross,seller_voucher,platform_voucher,admin_fee,service_fee,affiliate_fee,ad_cost,cod_return_fee,pph22,actual_payout\n\
+ORD-BUPOT-A1,SKU-1,completed,non_cod,Jawa Barat,2026-12,200000,10000,0,10000,0,0,0,0,1000,179000\n";
+    let csv_two = "order_id,sku,status,payment_method,region,month,gross,seller_voucher,platform_voucher,admin_fee,service_fee,affiliate_fee,ad_cost,cod_return_fee,pph22,actual_payout\n\
+ORD-BUPOT-B1,SKU-1,completed,non_cod,Jawa Barat,2026-12,300000,15000,0,15000,0,0,0,0,1500,268500\n";
+
+    for (filename, content) in [("batch1.csv", csv_one), ("batch2.csv", csv_two)] {
+        let boundary = "----nwcsvboundary";
+        let body = format!(
+            "--{b}\r\nContent-Disposition: form-data; name=\"platform\"\r\n\r\nshopee\r\n\
+             --{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: text/csv\r\n\r\n{content}\r\n\
+             --{b}--\r\n",
+            b = boundary
+        );
+        app.post("/ingest/csv")
+            .acting_as(&owner)
+            .from("/ingest")
+            .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+            .body(body)
+            .await
+            .assert_redirect_back();
+    }
+
+    let bupots = TaxBupotRow::query()
+        .filter(TaxBupotRow::user_id.eq(owner.id))
+        .get()
+        .await?;
+    assert_eq!(bupots.len(), 2);
+    assert_ne!(bupots[0].bupot_number, bupots[1].bupot_number);
 
     Ok(())
 }
