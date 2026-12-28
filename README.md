@@ -92,35 +92,54 @@ Memberi agen AI wewenang penuh untuk langsung mengirim komplain massal ke market
 
 ---
 
-## Arsitektur sistem dan alur 3 gerbang HITL
+## Arsitektur sistem dan flowchart alur lengkap
+
+### Legenda simbol flowchart (standar ANSI/ISO di Mermaid)
+
+Seluruh diagram di bawah membedakan jenis langkah mengikuti simbol flowchart standar agar alur input, pemrosesan, sub-program, keputusan, tindakan manual manusia, pembacaan/penyimpanan database, cache/disk, dokumen keluaran, dan titik sambung langsung terlihat jelas.
+
+| Simbol flowchart | Bentuk di Mermaid | Arti & contoh penggunaan di Nusawache |
+| --- | --- | --- |
+| Terminal (kapsul) | `(["..."])` | Awal (`Mulai`) dan akhir (`Selesai`) suatu alur proses |
+| Input / Output (jajar genjang) | `[/"..."/]` | Unggah CSV/foto, input form pengguna, payload webhook, respons JSON/SSE |
+| Manual Operation (trapesium terbalik) | `[\... /]` | Pekerjaan manual manusia (foto timbangan, cek fisik paket, tinjau proposal di `/approvals`) |
+| Process (persegi panjang) | `["..."]` | Tindakan otomatis komputer (parsing, validasi, format respons) |
+| Predefined Process (garis ganda) | `[["..."]]` | Pemanggilan modul/sub-program (`apply_security_headers`, `forensics.rs`, `NusawacheAgent`, `pdf_generator.rs`) |
+| Decision (belah ketupat) | `{"..."}` | Percabangan kondisi Ya / Tidak (`maintenance_mode`, 2FA, RBAC, replay `409`, Setujui/Tolak) |
+| Preparation (heksagon) | `{{"..."}}` | Persiapan data, aturan, atau konfigurasi awal (seed Sandbox 450 pesanan, setup QR TOTP, `StoreRule`) |
+| Magnetic Disk / Database (silinder) | `[("...")]` | Operasi `SELECT`, `INSERT`, `UPDATE` MySQL serta cache/penyimpanan disk `storage/app/nusawache/` |
+| Document (pita/bendera) | `>"..."]` | Keluaran dokumen cetak/unduhan (PDF banding `%PDF-1.4`, PDF Surat PMK 37/2025, CSV Coretax) |
+| Connector (lingkaran) | `(("..."))` | Titik sambung antarbagian flowchart pada halaman yang sama (`A`, `B`, `C`) |
+
+### 1. Ringkasan arsitektur sistem (4 tahap)
 
 ```mermaid
 flowchart LR
     subgraph Input["1. Sumber Data Toko"]
-        CSV["CSV mutasi & e-Bupot (<= 10 MB)"]
-        IMG["Foto resi, timbangan & nota (<= 5 MB)"]
-        CON["API ongkir failover & kontrak HMAC"]
+        CSV[/"CSV mutasi & e-Bupot (maks. 10 MB)"/]
+        IMG[\Foto resi, timbangan dan nota maks 5 MB/]
+        CON[/"API ongkir failover & kontrak HMAC"/]
     end
 
     subgraph Core["2. Mesin Deterministik Rust"]
-        PAR["Parser CSV RFC 4180 idempoten"]
-        OCR["OCR 3 tahap (SVG -> Gemini Vision -> Tesseract.js)"]
-        DB["MySQL 8.x (22 migrasi, 18 struct model)"]
-        FOR["Forensik payout, PMK 37/2025, SKU, COD, tariff drift"]
-        AGT["NusawacheAgent (6 core tools + SSE trace)"]
+        PAR[["Parser CSV RFC 4180 idempoten"]]
+        OCR[["OCR 3 tahap (SVG → Gemini Vision → Tesseract.js)"]]
+        DB[("MySQL 8.x (31 migrasi, tabel transaksi & audit)")]
+        FOR[["forensics.rs (payout, PMK 37/2025, SKU, COD, tariff drift)"]]
+        AGT[["NusawacheAgent (6 tools + SSE trace)"]]
     end
 
     subgraph Gates["3. Tiga Gerbang Persetujuan (RBAC)"]
-        GA["Gate A: Banding Payout & Retur COD"]
-        GB["Gate B: Harga SKU & Pembatasan COD"]
-        GC["Gate C: Kunci Pajak PMK 37/2025"]
+        GA[\Gate A Banding payout dan retur COD/]
+        GB[\Gate B Harga SKU dan pembatasan COD/]
+        GC[\Gate C Kunci pajak PMK 37-2025/]
     end
 
     subgraph Exec["4. Eksekusi & Arsip Audit"]
-        PDF["PDF Banding & Surat PMK 37 (%PDF-1.4)"]
-        CTX["CSV Coretax 13 kolom (UTF-8 BOM)"]
-        NTF["Resend, Telegram & Incoming Webhook"]
-        AUD["Audit Log SHA-256 append-only"]
+        PDF>"PDF Banding & Surat PMK 37 (%PDF-1.4)"]
+        CTX>"CSV Coretax 13 kolom (UTF-8 BOM)"]
+        NTF[/"Resend, Telegram & Incoming Webhook"/]
+        AUD[("INSERT audit_logs (SHA-256 append-only)")]
     end
 
     CSV --> PAR --> DB
@@ -131,99 +150,166 @@ flowchart LR
     GA & GB & GC --> PDF & CTX & NTF & AUD
 ```
 
-### Flowchart alur lengkap aplikasi (end-to-end)
+### 2. Flowchart end-to-end: halaman publik, autentikasi, DB, billing & Super Admin
 
-Diagram berikut memetakan perjalanan permintaan dari halaman publik, middleware keamanan dan mode pemeliharaan, autentikasi berlapis, ruang kerja seller UMKM, konsol Super Admin, penagihan SaaS Midtrans, hingga pemulihan error dan mode offline sesuai kode pada `src/app.rs`, `src/routes/web.rs`, dan `src/routes/api.rs`.
+Diagram berikut memetakan seluruh jalur masuk, lapisan keamanan, operasi `INSERT`/`UPDATE`/`SELECT` pada tabel autentikasi dan langganan, konsol Super Admin, serta pemulihan error dan mode offline sesuai `src/app.rs`, `src/routes/web.rs`, dan `src/routes/api.rs`.
 
 ```mermaid
 flowchart TD
-    START["Pengunjung membuka Nusawache"] --> PUB["Halaman publik: /, /features, /pricing, /about, /blog, /blog/{slug}, /contact, /sitemap.xml"]
-    PUB --> MW["Middleware global: apply_security_headers (CSP, HSTS), HandleInertiaRequests, account_security_headers"]
+    START(["Mulai: Pengguna membuka Nusawache"]) --> PUB["Halaman publik: /, /features, /pricing, /about, /blog, /blog/{slug}, /contact, /sitemap.xml"]
+    PUB --> MW[["Middleware: apply_security_headers (CSP, HSTS), HandleInertiaRequests, account_security_headers"]]
     MW --> MAINT{"Mode maintenance 503 aktif?"}
-    MAINT -->|"Ya (bukan Super Admin / bypass)"| M503["Halaman Maintenance.tsx (HTTP 503)"]
+    MAINT -->|"Ya (bukan Super Admin / bypass)"| M503["Tampilkan Maintenance.tsx (HTTP 503)"]
     MAINT -->|"Tidak atau Super Admin"| ENTRY{"Pilih jalur masuk"}
 
-    ENTRY -->|"Daftar akun baru (/register)"| REG["Buat entitas UMKM, NPWP 16, toko pertama & kirim email verifikasi (Resend)"]
-    ENTRY -->|"Login email (/login)"| LOG["Cek throttle login (5/60s per email+IP, 15/120s per IP)"]
-    ENTRY -->|"Google OAuth (/auth/{provider}/redirect)"| OAUTH["Callback OAuth, tautkan atau buat akun, validasi avatar https"]
-    ENTRY -->|"Demo 1-klik (POST /sandbox/enter)"| SBX["Seed Judge Sandbox sintetis (3 toko, 6 SKU, 450 pesanan)"]
-    ENTRY -->|"Lupa kata sandi (/forgot-password)"| RST["Kirim token SHA-256 sekali pakai (60 menit), reset cabut seluruh sesi lama"]
-    ENTRY -->|"Login pemilik platform (/admin/login)"| SADMIN_AUTH["Verifikasi kredensial & peran super_admin"]
+    ENTRY -->|"Daftar (/register)"| REG_IN[/"Input form entitas UMKM, NPWP 16 & toko pertama"/]
+    REG_IN --> REG_DB[("INSERT users, stores & email_verification_tokens (hash SHA-256)")]
+    REG_DB --> REG_MAIL[/"Kirim email verifikasi via Resend (24 jam)"/]
+    REG_MAIL --> VER[/"Klik tautan /email/verify/{token}"/]
+    VER --> VER_DB[("UPDATE users.email_verified_at & hapus token")]
 
-    REG --> VER["Klik /email/verify/{token} (SHA-256 sekali pakai, 24 jam)"]
-    VER --> LOG
-    LOG --> TFA{"2FA TOTP aktif?"}
-    OAUTH --> TFA
-    TFA -->|"Ya"| TFC["/two-factor-challenge (6 digit RFC 6238 atau 8 recovery code)"]
-    TFA -->|"Tidak"| ALERT["Kirim alert email login baru & buka sesi terenkripsi MySQL"]
-    TFC --> ALERT
-    SBX --> DASH
+    ENTRY -->|"Login (/login)"| LOG_IN[/"Input email & kata sandi"/]
+    LOG_IN --> THR{"Throttle login lolos? (5/60s email+IP, 15/120s IP)"}
+    THR -->|"Gagal > batas"| E429[/"Respons HTTP 429 / tunggu cooldown"/]
+    THR -->|"Lolos"| AUTH_Q[("SELECT users & verifikasi bcrypt")]
 
-    ALERT --> GUARD{"Cek Authenticate, akun aktif & RBAC/min_tier paket"}
-    GUARD -->|"Belum login / nonaktif"| LOG
-    GUARD -->|"Tidak berwenang / tier kurang"| ERR403["HTTP 403 / upgrade paket (/pricing)"]
-    GUARD -->|"Lolos"| DASH["/dashboard: KPI kas tertahan, radar Rp 500 jt, tugas prioritas"]
+    ENTRY -->|"Google OAuth"| OAUTH[["social.rs: OAuth 2.0 callback & validasi avatar https"]]
+    OAUTH --> OAUTH_DB[("SELECT / INSERT / UPDATE users")]
 
-    subgraph WS["Ruang kerja seller UMKM (7 modul utama)"]
-        DASH --> ING["/ingest: CSV mutasi & e-Bupot (maks. 10 MB), HPP SKU, bukti foto SHA-256 (maks. 5 MB)"]
-        ING --> OCR["OCR 3 tahap (SVG → Gemini Vision → Tesseract.js) & inspeksi retur fisik COD"]
-        ING --> CONN["Failover ongkir 24 jam (RajaOngkir → BinderByte → Biteship), lacak resi 15 menit & kontrak HMAC"]
-        OCR --> AGT["/agent: Jalankan NusawacheAgent (6 tools, Gemini pool → deterministic_fallback)"]
-        CONN --> AGT
-        AGT --> SSE["Live SSE stream (/agent/runs/{id}/stream) & susun proposal gerbang"]
-        SSE --> APP["/approvals: Kotak masuk Gate A, Gate B, Gate C, retur, biaya, promo & StoreRule"]
-        APP --> AUD["/audit: Unduh PDF banding & Surat PMK 37, CSV Coretax 13 kolom, status klaim, alert, tim"]
-        DASH --> ANA["/analytics: Margin SKU, heatmap COD, tariff drift, biaya, promo, screening COD & cek harga pasar SerpApi (cache 24 jam)"]
-        DASH --> SEC["/security: Verifikasi email, setup QR 2FA TOTP lokal, regenerate 8 recovery code"]
-        DASH --> BILL["/billing: Checkout paket Free/Plus/Pro via Midtrans Snap"]
-    end
+    ENTRY -->|"Demo 1-klik (POST /sandbox/enter)"| SBX_PREP{{"Persiapan Judge Sandbox: 3 toko, 6 SKU, 450 pesanan sintetis"}}
+    SBX_PREP --> SBX_DB[("INSERT / RESET tabel transaksi sandbox di MySQL")]
 
-    BILL --> WH["Webhook POST /api/midtrans/notification (update status langganan & tier)"]
-    WH --> GUARD
-    SADMIN_AUTH --> ADM["/admin: Ringkasan platform & toggle maintenance 503"]
-    ADM --> ADM_MOD["/admin/users (akun, role, plan, unlock), /admin/rbac (permission & tier), /admin/audits, seed sandbox"]
+    ENTRY -->|"Lupa sandi (/forgot-password)"| RST_IN[/"Input email akun"/]
+    RST_IN --> RST_DB[("INSERT password_reset_tokens (SHA-256, 60 menit)")]
+    RST_DB --> RST_MAIL[/"Kirim tautan reset via Resend"/]
+    RST_MAIL --> RST_UPD[("UPDATE users.password & DELETE sessions lama")]
+    RST_UPD --> END_AUTH(["Selesai: Kembali ke /login"])
 
-    subgraph SYS["Ketahanan error, offline & suara aksesibilitas"]
-        TTS["POST /api/tts (4 model Gemini TTS + cache WAV) → fallback Web Speech API"]
-        HEALTH["GET /up & GET /api/system-status (SELECT 1 MySQL, no-store)"]
+    ENTRY -->|"Portal /admin/login"| SADM_CHK{"Kredensial valid & role super_admin?"}
+    SADM_CHK -->|"Tidak"| E403A[/"Tolak akses HTTP 403 / 401"/]
+    SADM_CHK -->|"Ya"| ADM["/admin: Ringkasan platform & toggle maintenance 503"]
+    ADM --> ADM_DB[("UPDATE cache platform:maintenance, users, roles, permissions, role_has_permissions & INSERT audit_logs")]
+    ADM_DB --> END_ADM(["Selesai: Operasi Super Admin tercatat"])
+
+    VER_DB --> LOG_IN
+    AUTH_Q --> TFA{"2FA TOTP aktif?"}
+    OAUTH_DB --> TFA
+    TFA -->|"Ya"| TFC_IN[\Masukkan 6 digit TOTP atau 1 recovery code/]
+    TFC_IN --> TFC_CHK{"Valid & belum replay (two_factor_last_step)?"}
+    TFC_CHK -->|"Tidak"| TFC_IN
+    TFC_CHK -->|"Ya"| TFC_DB[("UPDATE users (last_step / tandai recovery code terpakai)")]
+    TFC_DB --> SESS_DB
+    TFA -->|"Tidak"| SESS_DB[("INSERT sessions terenkripsi MySQL")]
+    SESS_DB --> LOGIN_MAIL[/"Kirim alert email login baru (Resend)"/]
+
+    SBX_DB --> DASH
+    LOGIN_MAIL --> GUARD{"Cek Authenticate, akun aktif & izin RBAC / min_tier paket"}
+    GUARD -->|"Tidak aktif / belum login"| LOG_IN
+    GUARD -->|"Izin atau tier kurang"| E403B[/"HTTP 403 / arahkan ke /pricing"/]
+    GUARD -->|"Lolos"| DASH["/dashboard: KPI kas tertahan, radar Rp 500 jt & tugas prioritas"]
+
+    DASH --> CONN_A(("A"))
+    DASH --> CONN_B(("B"))
+    DASH --> CONN_C(("C"))
+
+    CONN_B --> ANA["/analytics: Margin SKU, heatmap COD, tariff drift, biaya, promo & screening COD"]
+    ANA --> MKT[/"Cek harga pasar SerpApi (POST /analytics/market-price)"/]
+    MKT --> MKT_CACHE[("SELECT / SET cache 24 jam")]
+    ANA --> ANA_DB[("INSERT / UPDATE operating_expenses, promo_proposals & cod_risk_reviews")]
+
+    CONN_C --> SEC["/security: Setup 2FA TOTP & kelola keamanan akun"]
+    SEC --> SEC_PREP{{"Generate secret Base32 & QR lokal (qrcode)"}}
+    SEC_PREP --> SEC_DB[("UPDATE users (secret terenkripsi) & 8 recovery code SHA-256")]
+    CONN_C --> BILL[/"/billing: Checkout paket Free / Plus / Pro (Midtrans Snap)"/]
+    BILL --> BILL_DB[("INSERT saas_subscriptions (status: pending)")]
+    BILL_DB --> WH[/"Webhook POST /api/midtrans/notification"/]
+    WH --> WH_VER[["midtrans.rs: verifikasi signature SHA-512"]]
+    WH_VER --> WH_DB[("UPDATE saas_subscriptions & users.plan_tier")]
+    WH_DB --> END_BILL(["Selesai: Tier paket aktif diperbarui"])
+
+    subgraph SYS["Ketahanan error, offline & aksesibilitas"]
+        HEALTH[("GET /api/system-status: SELECT 1 MySQL (no-store)")]
         ERR["Error.tsx (18 kondisi), 4xx.html, 5xx.html & offline.html (SW nw-offline-fallback-v5)"]
+        TTS[["POST /api/tts: 4 model Gemini TTS → fallback Web Speech"]]
+        TTS_DISK[("Cache audio WAV di storage/app/nusawache/tts/")]
         HEALTH --> ERR
+        TTS --> TTS_DISK
     end
 
-    MW -.->|"Jaringan putus / server 4xx-5xx"| ERR
+    MW -.->|"Jaringan putus / error 4xx-5xx"| ERR
     PUB -.->|"Widget aksesibilitas 14 opsi"| TTS
-    WS -.->|"Widget aksesibilitas 14 opsi"| TTS
+    DASH -.->|"Widget aksesibilitas 14 opsi"| TTS
 ```
 
-### Flowchart keputusan 3 gerbang HITL dan Adaptive Re-Plan
+### 3. Flowchart detail ruang kerja, database, 3 gerbang HITL & Adaptive Re-Plan
 
-Setiap tindakan yang mengubah dana klaim, harga jual, kebijakan COD, atau penguncian pajak berhenti di `/approvals` dan melewati validasi `agent_orchestrator.rs`.
+Sambungan dari titik `(("A"))` pada diagram 2: memperlihatkan seluruh langkah dari unggah data, OCR 3 tahap, operasi `INSERT`/`UPDATE` di MySQL dan penyimpanan file di disk, pemindaian `NusawacheAgent`, hingga keputusan manusia di 3 gerbang HITL, pembuatan dokumen PDF/CSV, notifikasi, dan `audit_logs`.
 
 ```mermaid
 flowchart TD
-    PROP["Proposal masuk ke /approvals dari NusawacheAgent"] --> RBAC{"Cek peran & izin RBAC"}
-    RBAC -->|"warehouse_admin"| B403["Ditolak HTTP 403 (nominal Rupiah diredaksi)"]
-    RBAC -->|"accountant"| RO["Hanya baca & unduh kertas kerja pajak"]
-    RBAC -->|"finance_admin pada Gate C atau naik harga di atas 10%"| B403F["Ditolak HTTP 403 (khusus owner)"]
+    FROM_A(("A")) --> MODE{"Pilih aksi di /ingest"}
+
+    MODE -->|"Unggah CSV mutasi / e-Bupot"| CSV_IN[/"File CSV (maks. 10 MB) + pemetaan kolom manual opsional"/]
+    CSV_IN --> CSV_PAR[["csv_parser.rs: RFC 4180, deteksi koma/titik koma & anti-formula"]]
+    CSV_PAR --> CSV_DB[("INSERT / UPSERT settlement_rows, tax_bupot_rows & sku_costs")]
+
+    MODE -->|"Unggah foto bukti & retur COD"| IMG_IN[\Foto timbangan, resi dan cek fisik retur maks 5 MB/]
+    IMG_IN --> IMG_CHK[["sanitize.rs: validasi magic bytes gambar"]]
+    IMG_CHK --> IMG_DISK[("Simpan file ke storage/app/nusawache/evidence/")]
+    IMG_DISK --> IMG_DB[("INSERT evidence_vault (SHA-256) & cod_return_inspections")]
+    IMG_DB --> OCR[["ocr.rs: SVG langsung → Gemini Vision → fallback Tesseract.js"]]
+    OCR --> OCR_CHK[("SELECT settlement_rows: cocokkan nomor pesanan & sensor Gudang")]
+
+    MODE -->|"Cek ongkir / lacak resi / kontrak"| API_CACHE[("SELECT cache (24 jam ongkir / 15 menit resi)")]
+    API_CACHE --> API_CHK{"Ada di cache?"}
+    API_CHK -->|"Tidak"| API_CALL[["connectors.rs: RajaOngkir → BinderByte → Biteship / HMAC-SHA256"]]
+    API_CALL --> API_SET[("SET cache hasil API")]
+    API_CHK -->|"Ya"| FOR_PREP
+    API_SET --> FOR_PREP
+
+    CSV_DB --> FOR_PREP{{"Persiapan audit: muat data toko, kontrak fee & StoreRule"}}
+    OCR_CHK --> FOR_PREP
+
+    FOR_PREP --> FOR[["forensics.rs: expected payout, PPh 22 PMK 37/2025, SKU, COD & tariff drift"]]
+    FOR --> AGT_RUN[("INSERT agent_runs & agent_steps (status: running)")]
+    AGT_RUN --> AGT[["NusawacheAgent: 4 tool Tier 0 + 2 tool Tier 2 (Gemini pool → fallback deterministik)"]]
+    AGT --> SSE[/"Stream progres via SSE GET /agent/runs/{id}/stream"/]
+    SSE --> AGT_DB[("INSERT agent_conversation_messages & approval_gates (Gate A/B/C)")]
+    AGT_DB --> PROP["Tampilkan antrean proposal di /approvals"]
+
+    PROP --> RBAC{"Cek peran & izin RBAC"}
+    RBAC -->|"warehouse_admin"| B403["Tolak HTTP 403 (nominal Rupiah diredaksi)"]
+    RBAC -->|"accountant"| RO[/"Hanya baca & unduh kertas kerja pajak"/]
+    RBAC -->|"finance_admin pada Gate C atau naik harga di atas 10%"| B403F["Tolak HTTP 403 (khusus owner)"]
     RBAC -->|"owner atau finance_admin sesuai batas"| IDEM{"Cek idempotency_key & approval_token"}
 
-    IDEM -->|"Sudah pernah dipakai (replay)"| E409["Ditolak HTTP 409 Conflict"]
-    IDEM -->|"Valid & unik"| DEC{"Keputusan manusia"}
+    IDEM -->|"Sudah pernah dipakai (replay)"| E409["Tolak HTTP 409 Conflict"]
+    IDEM -->|"Valid & unik"| MAN_REV[\Tinjau manual dan tentukan keputusan di halaman approvals/]
 
-    DEC -->|"Tolak + catatan revisi"| REPLAN["Tandai gate replanned, simpan owner_replan_note ke StoreRule"]
-    REPLAN --> RECALC["Adaptive Re-Plan: hitung ulang proposal deterministik"]
-    RECALC --> PROP
+    MAN_REV --> DEC{"Keputusan manusia?"}
+    DEC -->|"Tolak + catatan revisi"| MAN_NOTE[\Isi catatan revisi penolakan/]
+    MAN_NOTE --> RP_DB[("UPDATE approval_gates (status: replanned) & INSERT/UPDATE store_rules")]
+    RP_DB --> RP_PROC[["Adaptive Re-Plan: hitung ulang proposal sesuai batas StoreRule"]]
+    RP_PROC --> AGT_DB
 
-    DEC -->|"Setujui"| TYPE{"Jenis gerbang"}
-    TYPE -->|"Gate A (Banding payout & retur COD)"| GA_OUT["Buat PDF banding (%PDF-1.4) + tautkan bukti SHA-256"]
-    GA_OUT --> CLAIM["Lacak tiket: draft → submitted → in_review → recovered atau rejected"]
-    TYPE -->|"Gate B (Harga SKU & pembatasan COD)"| GB_OUT["Perbarui SkuCost sesuai batas StoreRule & aturan COD provinsi"]
-    TYPE -->|"Gate C (Kunci pajak PMK 37/2025)"| GC_OUT["Kunci periode, buat CSV Coretax 13 kolom (UTF-8 BOM) & PDF Surat PMK 37"]
+    DEC -->|"Setujui"| TYPE{"Jenis gerbang?"}
+    TYPE -->|"Gate A: Banding payout & retur COD"| GA_GEN[["pdf_generator.rs: susun bukti SHA-256 & rincian selisih"]]
+    GA_GEN --> GA_DOC>"Dokumen PDF Banding (%PDF-1.4)"]
+    GA_DOC --> PACK_DISK[("Simpan berkas ke storage/app/nusawache/packs/")]
+    PACK_DISK --> GA_DB[("INSERT dispute_packs & UPDATE status tiket (draft → submitted → recovered)")]
 
-    CLAIM --> NOTIF["Dispatch notifikasi (Resend, Telegram Bot, Incoming Webhook)"]
-    GB_OUT --> NOTIF
-    GC_OUT --> NOTIF
-    NOTIF --> LOG_AUD["Catat ke AuditLog append-only ber-hash SHA-256"]
+    TYPE -->|"Gate B: Harga SKU & pembatasan COD"| GB_DB[("UPDATE sku_costs, cod_risk_reviews & store_rules")]
+
+    TYPE -->|"Gate C: Kunci pajak PMK 37/2025"| GC_GEN[["csv_parser.rs & pdf_generator.rs: rekap PPh 22 & batas Rp 500 jt"]]
+    GC_GEN --> GC_DOC>"CSV Coretax 13 kolom (UTF-8 BOM) & PDF Surat PMK 37"]
+    GC_DOC --> PACK_DISK_C[("Simpan berkas ke storage/app/nusawache/packs/")]
+    PACK_DISK_C --> GC_DB[("INSERT dispute_packs & kunci arsip periode pajak")]
+
+    GA_DB --> NOTIF[/"Dispatch notifikasi: Resend, Telegram Bot & Webhook JSON"/]
+    GB_DB --> NOTIF
+    GC_DB --> NOTIF
+    NOTIF --> AUD_DB[("INSERT audit_logs (append-only hash SHA-256)")]
+    AUD_DB --> DONE(["Selesai: Arsip tersedia di /audit & siap diunduh"])
 ```
 
 Alur data dan aturan kendali yang diterapkan langsung pada kode:
