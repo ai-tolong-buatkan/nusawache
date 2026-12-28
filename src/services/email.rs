@@ -255,7 +255,6 @@ fn warning_step_row(step_num: &str, text: &str, is_last: bool) -> String {
 }
 
 fn email_shell(
-    badge_label: &str,
     hero_icon_url: &str,
     heading: &str,
     body_html: &str,
@@ -282,7 +281,7 @@ fn email_shell(
         <table role="presentation" align="center" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff;border:1px solid #d9d1bf;border-radius:18px;overflow:hidden;border-collapse:separate;">
           <!-- Header Banner -->
           <tr>
-            <td align="center" bgcolor="#1f3d2b" style="background-color:#1f3d2b;padding:24px 24px 20px;border-bottom:3px solid #acbd5e;text-align:center;">
+            <td align="center" bgcolor="#1f3d2b" style="background-color:#1f3d2b;padding:24px 24px 22px;border-bottom:3px solid #acbd5e;text-align:center;">
               <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto;">
                 <tr>
                   <td valign="middle" style="padding-right:11px;" width="42">
@@ -292,11 +291,6 @@ fn email_shell(
                     <p style="margin:0;font-size:19px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;line-height:1.15;color:#faf8f3;">NUSA<span style="color:#acbd5e;">WACHE</span></p>
                     <p style="margin:2px 0 0;font-size:11.5px;letter-spacing:0.02em;color:#e8dcc4;">Kawal Dana, Oleh Nusantara</p>
                   </td>
-                </tr>
-              </table>
-              <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:14px auto 0;">
-                <tr>
-                  <td align="center" bgcolor="#13261b" style="padding:5px 13px;border-radius:999px;background-color:#13261b;border:1px solid #acbd5e;font-size:10.5px;font-weight:700;letter-spacing:0.07em;text-transform:uppercase;color:#edf1dc;">{badge_label}</td>
                 </tr>
               </table>
             </td>
@@ -418,7 +412,6 @@ pub async fn send_verification_email(to_email: &str, recipient_name: &str, verif
       {fallback}"#
     );
     let html = email_shell(
-        "Verifikasi Email",
         ICON_MAIL_URL,
         "Verifikasi alamat email Anda",
         &body,
@@ -455,7 +448,6 @@ pub async fn send_password_reset_email(to_email: &str, recipient_name: &str, res
       {fallback}"#
     );
     let html = email_shell(
-        "Reset Kata Sandi",
         ICON_LOCK_URL,
         "Permintaan atur ulang kata sandi",
         &body,
@@ -558,7 +550,6 @@ pub async fn send_new_login_alert_email(
       {fallback}"#
     );
     let html = email_shell(
-        "Keamanan Akun",
         ICON_SHIELD_URL,
         "Login baru terdeteksi pada akun Anda",
         &body,
@@ -607,7 +598,6 @@ mod tests {
     #[test]
     fn email_shell_escapes_and_includes_brand_icons_and_copyright() {
         let html = email_shell(
-            "Keamanan Akun",
             ICON_SHIELD_URL,
             "Judul Uji",
             "<p>Isi</p>",
@@ -621,6 +611,8 @@ mod tests {
         assert!(html.contains("Kawal Dana, Oleh Nusantara"));
         assert!(html.contains("https://nusawache.web.id/security"));
         assert!(html.contains("noreply@nusawache.web.id"));
+        assert!(!html.contains("KEAMANAN AKUN"));
+        assert!(!html.contains("Keamanan Akun"));
         assert!(html.contains("margin:0 auto;background-color:#ffffff"));
         assert!(html.contains("text-align:center"));
         assert!(cta_button("Uji Tombol", "https://nusawache.web.id/security").contains("align=\"center\""));
