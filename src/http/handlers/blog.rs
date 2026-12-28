@@ -1,10 +1,12 @@
 use laravel::auth::Auth;
-use laravel::head::schema::{BlogPosting, Breadcrumbs, Organization, Person};
-use laravel::head::{self, Head, OgImage, OgType, TwitterCard};
+use laravel::head::schema::{BlogPosting, Breadcrumbs};
+use laravel::head::{self, Head, ImageType, OgImage, OgType, TwitterCard};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde::Serialize;
+use serde_json::json;
 
+use crate::http::handlers::discovery;
 use crate::models::User;
 
 #[derive(Debug, Clone, Serialize)]
@@ -20,6 +22,10 @@ pub struct BlogArticle {
     pub excerpt: &'static str,
     pub image: &'static str,
     pub webp: &'static str,
+    #[serde(skip)]
+    pub image_width: u32,
+    #[serde(skip)]
+    pub image_height: u32,
     pub image_alt: &'static str,
     pub paragraphs: &'static [&'static str],
     pub takeaways: &'static [&'static str],
@@ -38,6 +44,8 @@ const ARTICLES: &[BlogArticle] = &[
         excerpt: "Pemungutan PPh Pasal 22 sebesar 0,5% oleh marketplace menuntut penjual menghitung omzet gabungan lintas toko, memisahkan voucher toko dari subsidi platform, dan mencocokkan bukti potong Coretax DJP di Nusawache.web.id.",
         image: "/images/credix/team-reconcile.jpg",
         webp: "/images/credix/team-reconcile.webp",
+        image_width: 1280,
+        image_height: 854,
         image_alt: "Dua pelaku usaha mencocokkan laporan pencairan dan catatan pajak PMK 37/2025 di Nusawache.web.id",
         paragraphs: &[
             "Banyak pelaku UMKM mengira batas peredaran bruto bebas PPh 22 sebesar Rp 500 juta per tahun dihitung terpisah untuk tiap akun toko di Shopee, TikTok Shop, dan Tokopedia. Padahal ambang tersebut berlaku secara gabungan pada satu NIK atau NPWP 16 digit dalam satu tahun pajak.",
@@ -62,6 +70,8 @@ const ARTICLES: &[BlogArticle] = &[
         excerpt: "Mulai dari biaya layanan program promo yang bertumpuk sampai ongkir retur COD ganda, kenali pola selisih pencairan yang sering menggerus kas toko UMKM bersama Nusawache.web.id.",
         image: "/images/credix/umkm-packing.jpg",
         webp: "/images/credix/umkm-packing.webp",
+        image_width: 1280,
+        image_height: 853,
         image_alt: "Staf toko daring memeriksa daftar kirim dan resi pada paket kardus untuk audit Nusawache.web.id",
         paragraphs: &[
             "Saat puluhan atau ratusan pesanan cair bersamaan, ringkasan saldo di halaman utama seller center jarang memperlihatkan alasan mengapa dana bersih yang masuk lebih kecil dari hitungan awal.",
@@ -86,6 +96,8 @@ const ARTICLES: &[BlogArticle] = &[
         excerpt: "Jumlah pesanan ramai belum tentu menghasilkan kas sehat. Hitung margin bersih sesungguhnya sesudah HPP, komisi kreator afiliasi, iklan, dan retur COD di Nusawache.web.id.",
         image: "/images/credix/calc-desk.jpg",
         webp: "/images/credix/calc-desk.webp",
+        image_width: 1280,
+        image_height: 853,
         image_alt: "Tangan menggunakan kalkulator di meja kerja untuk menghitung margin bersih per produk di Nusawache.web.id",
         paragraphs: &[
             "Biaya berjualan di marketplace kini mencakup banyak lapisan di luar biaya admin dasar: ada biaya program gratis ongkir, voucher kampanye tanggal kembar, komisi afiliasi kreator, biaya iklan, dan kerugian kemasan saat paket COD ditolak pembeli.",
@@ -110,6 +122,8 @@ const ARTICLES: &[BlogArticle] = &[
         excerpt: "Tingkat gagal kirim COD berbeda cukup jauh di tiap daerah. Pemetaan retur per wilayah di Nusawache.web.id membantu toko membatasi area berisiko tanpa menutup COD seluruhnya.",
         image: "/images/credix/courier-van-cod.jpg",
         webp: "/images/credix/courier-van-cod.webp",
+        image_width: 1280,
+        image_height: 853,
         image_alt: "Petugas ekspedisi memuat paket kardus ke mobil kurir sambil mengecek daftar pengiriman COD",
         paragraphs: &[
             "Menutup pembayaran Bayar di Tempat (COD) secara menyeluruh sering memangkas jumlah pesanan pada kategori fesyen dan kebutuhan harian. Sebaliknya, membuka COD tanpa batas di wilayah dengan rasio penolakan tinggi membuat biaya ongkir balik dan kemasan rusak cepat membengkak.",
@@ -134,6 +148,8 @@ const ARTICLES: &[BlogArticle] = &[
         excerpt: "Tugas agen AI di Nusawache.web.id adalah mempercepat pengecekan data dan merapikan bukti, sementara keputusan uang dan pajak tetap dipegang pemilik usaha.",
         image: "/images/credix/umkm-ledger.jpg",
         webp: "/images/credix/umkm-ledger.webp",
+        image_width: 1280,
+        image_height: 854,
         image_alt: "Pemilik usaha memeriksa dokumen persetujuan tiga gerbang HITL Nusawache.web.id",
         paragraphs: &[
             "Pada operasional UMKM, salah menaikkan harga jual atau salah mengunci rekonsiliasi pajak bisa langsung mengganggu penjualan maupun pelaporan SPT. Karena itu, aksi yang berdampak permanen selalu membutuhkan pemeriksaan manusia.",
@@ -158,6 +174,8 @@ const ARTICLES: &[BlogArticle] = &[
         excerpt: "Cara Nusawache.web.id memadukan perencana bahasa alami Google Gemini dengan alur cadangan deterministik di backend Laravel Rust.",
         image: "/images/credix/warehouse-aisle.jpg",
         webp: "/images/credix/warehouse-aisle.webp",
+        image_width: 1280,
+        image_height: 853,
         image_alt: "Rak gudang penyimpanan stok paket e-commerce berskala besar yang diaudit dengan Nusawache.web.id",
         paragraphs: &[
             "Mengandalkan model bahasa eksternal untuk semua hal menyimpan dua risiko: gangguan jaringan atau habisnya kuota API, serta risiko salah hitung bila penjumlahan rupiah diserahkan ke teks prediksi model.",
@@ -182,6 +200,8 @@ const ARTICLES: &[BlogArticle] = &[
         excerpt: "Pengajuan klaim selisih berat dan paket hilang lebih mudah diverifikasi tim marketplace ketika foto resi, waktu unggah, dan rincian selisih tersusun rapi di Nusawache.web.id.",
         image: "/images/credix/seller-tablet-shelf.jpg",
         webp: "/images/credix/seller-tablet-shelf.webp",
+        image_width: 1280,
+        image_height: 853,
         image_alt: "Staf gudang mencatat dan memverifikasi paket di rak pengiriman menggunakan tablet di Nusawache.web.id",
         paragraphs: &[
             "Banyak pengajuan klaim penjual kandas di tengah jalan karena foto timbangan, nomor resi, dan hitungan selisih tercecer di galeri ponsel staf gudang hingga melewati batas waktu pengajuan.",
@@ -201,14 +221,24 @@ pub fn all_articles() -> &'static [BlogArticle] {
     ARTICLES
 }
 
-fn public_base_url() -> String {
-    let app_cfg = laravel::config();
-    let configured = app_cfg.app.url.trim_end_matches('/');
-    if configured.is_empty() || configured.contains("localhost") || configured.contains("127.0.0.1") {
-        "https://nusawache.web.id".to_owned()
-    } else {
-        configured.to_owned()
+fn article_word_count(article: &BlogArticle) -> usize {
+    let mut words = article.excerpt.split_whitespace().count();
+    for p in article.paragraphs {
+        words += p.split_whitespace().count();
     }
+    for point in article.takeaways {
+        words += point.split_whitespace().count();
+    }
+    words
+}
+
+fn article_references_pmk(article: &BlogArticle) -> bool {
+    let matches_tax_term =
+        |text: &str| text.contains("PMK 37/2025") || text.contains("PPh 22") || text.contains("Coretax");
+    matches_tax_term(article.title)
+        || matches_tax_term(article.excerpt)
+        || matches_tax_term(article.category)
+        || article.paragraphs.iter().any(|p| matches_tax_term(p))
 }
 
 pub async fn index(auth: Auth<User>) -> laravel::Result<Page> {
@@ -233,16 +263,68 @@ pub async fn show(Params(slug): Params<String>, auth: Auth<User>) -> laravel::Re
     };
 
     let signed_in = auth.check().await?;
-    let base_url = public_base_url();
+    let base_url = discovery::public_base_url();
     let article_url = format!("{base_url}/blog/{}", article.slug);
     let image_url = format!("{base_url}{}", article.image);
     let full_title = format!("{} · Nusawache.web.id", article.title);
+    let date_modified = if article.published_at.starts_with(article.lastmod) {
+        article.published_at.to_owned()
+    } else {
+        format!("{}T08:00:00+07:00", article.lastmod)
+    };
+    let word_count = article_word_count(article);
 
     let related: Vec<&BlogArticle> = ARTICLES
         .iter()
         .filter(|item| item.slug != article.slug)
         .take(3)
         .collect();
+
+    let mut post_schema = BlogPosting::new()
+        .headline(article.title)
+        .description(article.excerpt)
+        .image(&image_url)
+        .url(&article_url)
+        .set("@id", format!("{article_url}#article"))
+        .set(
+            "mainEntityOfPage",
+            json!({
+                "@type": "WebPage",
+                "@id": article_url,
+            }),
+        )
+        .set(
+            "author",
+            json!({
+                "@type": "Organization",
+                "@id": format!("{base_url}/#editorial-team"),
+                "name": "Tim Forensik & Pajak Nusawache.web.id",
+                "url": format!("{base_url}/about"),
+                "parentOrganization": discovery::organization_ref(&base_url),
+            }),
+        )
+        .set("publisher", discovery::organization_schema(&base_url))
+        .set("isPartOf", discovery::website_ref(&base_url))
+        .set("datePublished", article.published_at)
+        .set("dateModified", date_modified)
+        .set("inLanguage", "id-ID")
+        .set("articleSection", article.category)
+        .set("keywords", article.category)
+        .set("wordCount", word_count);
+
+    if article_references_pmk(article) {
+        let citations: Vec<serde_json::Value> = discovery::OFFICIAL_REFERENCES
+            .iter()
+            .map(|(name, url)| {
+                json!({
+                    "@type": "WebSite",
+                    "name": name,
+                    "url": url,
+                })
+            })
+            .collect();
+        post_schema = post_schema.set("citation", citations);
+    }
 
     head::merge(
         Head::new()
@@ -251,33 +333,18 @@ pub async fn show(Params(slug): Params<String>, auth: Auth<User>) -> laravel::Re
             .canonical()
             .alternate("id-ID", &article_url)
             .alternate("x-default", &article_url)
+            .link(discovery::llms_link(&base_url))
             .og_type(OgType::Article)
             .og_title(&full_title)
             .og_description(article.excerpt)
-            .og_image(OgImage::new(article.image).size(1200, 800).alt(article.image_alt))
-            .twitter_card(TwitterCard::SummaryLargeImage)
-            .schema(
-                BlogPosting::new()
-                    .headline(article.title)
-                    .description(article.excerpt)
-                    .image(&image_url)
-                    .url(&article_url)
-                    .author(
-                        Person::new()
-                            .name("Tim Forensik & Pajak Nusawache.web.id")
-                            .url(&base_url),
-                    )
-                    .publisher(
-                        Organization::new()
-                            .name("Nusawache.web.id")
-                            .url(&base_url)
-                            .logo(format!("{base_url}/images/brand/nusawache-icon-512.png")),
-                    )
-                    .set("datePublished", article.published_at)
-                    .set("dateModified", article.published_at)
-                    .set("inLanguage", "id-ID")
-                    .set("articleSection", article.category),
+            .og_image(
+                OgImage::new(article.image)
+                    .size(article.image_width, article.image_height)
+                    .mime(ImageType::Jpeg)
+                    .alt(article.image_alt),
             )
+            .twitter_card(TwitterCard::SummaryLargeImage)
+            .schema(post_schema)
             .schema(
                 Breadcrumbs::new()
                     .item("Nusawache.web.id", &base_url)

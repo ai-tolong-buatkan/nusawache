@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use crate::config::services::NusawacheIntegrations;
 use crate::http::handlers::billing::midtrans_client_props;
+use crate::http::handlers::discovery;
 use crate::models::{User, user_permissions};
 use crate::services::crypto::sha256_hex;
 use crate::services::midtrans::SAAS_PLAN_CATALOG;
@@ -135,7 +136,7 @@ pub async fn about(auth: Auth<User>) -> laravel::Result<Page> {
     ))
 }
 
-const CONTACT_FAQS_SCHEMA: &[(&str, &str)] = &[
+pub(crate) const CONTACT_FAQS_SCHEMA: &[(&str, &str)] = &[
     (
         "Apakah saya bisa mencoba Nusawache.web.id tanpa mengunggah data toko sendiri?",
         "Bisa. Di Nusawache.web.id, tekan tombol Buka Sandbox untuk langsung menjelajahi 450 contoh pesanan dari Shopee, TikTok Shop, dan Tokopedia beserta alur 3 gerbang persetujuan tanpa perlu mendaftar akun atau menyiapkan file terlebih dahulu.",
@@ -271,11 +272,11 @@ pub async fn contact(auth: Auth<User>, Query(query): Query<ContactQuery>) -> lar
 
     let mut page_meta = if current_page > 1 {
         let paged_title = format!("Hubungi Kami & 30 FAQ Seller (Halaman {current_page}) · Nusawache.web.id");
-        let paged_url = format!("https://nusawache.web.id/contact?page={current_page}");
+        let paged_url = format!("{}/contact?page={current_page}", discovery::public_base_url());
         Head::new()
             .exact_title(&paged_title)
             .og_title(&paged_title)
-            .canonical_with_query(["page"])
+            .canonical_url(format!("/contact?page={current_page}"))
             .alternate("id-ID", &paged_url)
             .alternate("x-default", &paged_url)
             .prev_page(if current_page == 2 {

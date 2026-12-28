@@ -9,7 +9,8 @@ use crate::services::audit;
 
 pub const IDLE_TIMEOUT_SECS: i64 = 60 * 60;
 pub const LAST_ACTIVITY_SESSION_KEY: &str = "nw_last_active_at";
-const IDLE_TIMEOUT_MESSAGE: &str = "Sesi Anda berakhir otomatis karena tidak aktif selama 1 jam. Silakan masuk kembali.";
+const IDLE_TIMEOUT_MESSAGE: &str =
+    "Sesi Anda berakhir otomatis karena tidak aktif selama 1 jam. Silakan masuk kembali.";
 
 pub fn mark_session_activity(request: &Request) {
     if let Ok(session) = request.session() {
@@ -216,12 +217,18 @@ pub async fn require_permission(
 
 #[middleware]
 pub async fn account_security_headers(request: Request, next: Next) -> Response {
-    let is_sensitive = request.path().starts_with("/admin")
-        || request.path().starts_with("/dashboard")
-        || request.path().starts_with("/approvals")
-        || request.path().starts_with("/audit")
-        || request.path().starts_with("/security")
-        || request.authenticated().await.unwrap_or(false);
+    let path = request.path();
+    let is_public_discovery = matches!(
+        path,
+        "/sitemap.xml" | "/llms.txt" | "/llms-full.txt" | "/.well-known/agent.json"
+    );
+    let is_sensitive = !is_public_discovery
+        && (path.starts_with("/admin")
+            || path.starts_with("/dashboard")
+            || path.starts_with("/approvals")
+            || path.starts_with("/audit")
+            || path.starts_with("/security")
+            || request.authenticated().await.unwrap_or(false));
 
     let response = next.run(request).await;
 
