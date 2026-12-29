@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+
 use laravel::auth::{Auth, Authenticated};
+use laravel::db::{FromRow, col, table};
 use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -16,7 +19,8 @@ use crate::actions::platform_settings::{
 };
 use crate::actions::sandbox as sandbox_actions;
 use crate::config::services::{MidtransConfig, NusawacheIntegrations, SuperAdminConfig};
-use crate::http::handlers::auth::{LoginInput, authenticate_with_security};
+use crate::http::handlers::auth::{AuthSecurityOutcome, LoginInput, authenticate_with_security};
+use crate::http::handlers::security::revoke_user_sessions;
 use crate::http::middleware::{get_maintenance_state, set_maintenance_state};
 use crate::models::{
     ApprovalGate, AuditLog, EmailVerificationToken, ModelHasPermission, ModelHasRole, PLAN_FREE, PLAN_INTERNAL,
@@ -250,8 +254,12 @@ pub async fn login(auth: Auth<User>, form: ValidRequest<LoginInput>) -> laravel:
     );
     rate_limit::attempt(&key, Limit::per_minute(5)).await??;
 
-    let _admin =
-        authenticate_with_security(&auth, form.request(), &form.email, &form.password, form.remember, true).await?;
+    match authenticate_with_security(&auth, form.request(), &form.email, &form.password, form.remember, true).await? {
+        AuthSecurityOutcome::TwoFactorRequired => {
+            return Ok(Redirect::to("/two-factor-challenge"));
+        }
+        AuthSecurityOutcome::LoggedIn(_) => {}
+    }
 
     inertia::flash(
         "toast",
@@ -341,6 +349,43 @@ pub async fn users(Authenticated(user): Authenticated<User>) -> laravel::Result<
     ensure_super_admin(&user)?;
 
     let all_users = User::query().order_by(User::id.asc()).limit(150).get().await?;
+    let owner_ids: Vec<u64> = {
+        let mut set = std::collections::HashSet::new();
+        for u in &all_users {
+            set.insert(u.owner_id());
+        }
+        set.into_iter().collect()
+    };
+    let (store_counts, order_counts) = if owner_ids.is_empty() {
+        (HashMap::new(), HashMap::new())
+    } else {
+        #[derive(FromRow)]
+        struct UserCountRow {
+            user_id: u64,
+            cnt: i64,
+        }
+        let store_rows: Vec<UserCountRow> = table("stores")
+            .select([col("user_id").into(), col("*").count().alias("cnt")])
+            .filter(col("user_id").is_in(owner_ids.clone()))
+            .group_by([col("user_id")])
+            .get()
+            .await?;
+        let order_rows: Vec<UserCountRow> = table("settlement_rows")
+            .select([col("user_id").into(), col("*").count().alias("cnt")])
+            .filter(col("user_id").is_in(owner_ids))
+            .group_by([col("user_id")])
+            .get()
+            .await?;
+        let s_map = store_rows
+            .into_iter()
+            .map(|r| (r.user_id, r.cnt.max(0) as u64))
+            .collect();
+        let o_map = order_rows
+            .into_iter()
+            .map(|r| (r.user_id, r.cnt.max(0) as u64))
+            .collect();
+        (s_map, o_map)
+    };
     let roles = Role::query().order_by(Role::id.asc()).get().await?;
     let permissions_catalog = Permission::query()
         .filter(Permission::guard_name.eq("web"))
@@ -391,14 +436,8 @@ pub async fn users(Authenticated(user): Authenticated<User>) -> laravel::Result<
             production_count += 1;
         }
 
-        let store_count = Store::query()
-            .filter(Store::user_id.eq(account.owner_id()))
-            .count()
-            .await?;
-        let order_count = SettlementRow::query()
-            .filter(SettlementRow::user_id.eq(account.owner_id()))
-            .count()
-            .await?;
+        let store_count = store_counts.get(&account.owner_id()).copied().unwrap_or(0);
+        let order_count = order_counts.get(&account.owner_id()).copied().unwrap_or(0);
         let assigned_rbac_roles: Vec<&str> = model_roles
             .iter()
             .filter(|pivot| pivot.model_id == account.id)
@@ -777,6 +816,10 @@ pub async fn update_user_plan(
     };
     billing_actions::activate_plan_for_workspace(workspace_owner_id, &next_plan).await?;
 
+    if target.team_owner_id.is_none() && !target.is_super_admin() {
+        crate::actions::billing::activate_plan_for_workspace(target.id, &next_plan).await?;
+    }
+
     let plan_label = User::plan_tier_label(&next_plan);
     audit::record(
         user.id,
@@ -976,17 +1019,35 @@ pub async fn update_user(
         )
     };
 
+    let mut password_changed = false;
     if let Some(raw_pw) = input.password.as_deref().map(str::trim).filter(|pw| !pw.is_empty()) {
         if raw_pw.len() < 8 {
             return Err(InvalidInput::new()
                 .with("password", "Kata sandi baru minimal 8 karakter.")
                 .into());
         }
+        password_changed = true;
         let new_hash = hash::make(raw_pw).await?;
         update!(target {
             name: input.name.trim().to_string(),
             email: next_email,
             password: Some(new_hash),
+            remember_token: None::<laravel::auth::RememberToken>,
+            role: next_role,
+            plan_tier: next_plan,
+            entity_name: next_entity,
+            npwp16: next_npwp,
+            tax_status: next_tax_status.clone(),
+            has_exemption_letter: next_tax_status == "under_500m",
+            is_active: next_active,
+            suspended_reason: next_suspended_reason,
+        })
+        .await?;
+    } else if !next_active {
+        update!(target {
+            name: input.name.trim().to_string(),
+            email: next_email,
+            remember_token: None::<laravel::auth::RememberToken>,
             role: next_role,
             plan_tier: next_plan,
             entity_name: next_entity,
@@ -1011,6 +1072,14 @@ pub async fn update_user(
             suspended_reason: next_suspended_reason,
         })
         .await?;
+    }
+
+    if password_changed || !next_active {
+        revoke_user_sessions(target.id).await;
+    }
+
+    if target.team_owner_id.is_none() && !target.is_super_admin() {
+        crate::actions::billing::activate_plan_for_workspace(target.id, &target.plan_tier).await?;
     }
 
     sync_user_role_pivot(target.id, &target.role).await?;
@@ -1061,31 +1130,48 @@ pub async fn destroy_user(
     let deleted_email = target.email.clone();
     let deleted_role = target.role.clone();
 
-    let team_members = User::query().filter(User::team_owner_id.eq(target.id)).get().await?;
-    for member in &team_members {
+    let target_id_for_tx = target.id;
+    let deleted_member_ids = laravel::db::transaction(async move |_tx| {
+        let team_members = User::query()
+            .filter(User::team_owner_id.eq(target_id_for_tx))
+            .get()
+            .await?;
+        let member_ids: Vec<u64> = team_members.iter().map(|m| m.id).collect();
+        for member_id in &member_ids {
+            ModelHasRole::query()
+                .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(*member_id))
+                .delete()
+                .await?;
+            ModelHasPermission::query()
+                .filter(ModelHasPermission::model_type.eq("User") & ModelHasPermission::model_id.eq(*member_id))
+                .delete()
+                .await?;
+        }
+        if !member_ids.is_empty() {
+            User::query()
+                .filter(User::team_owner_id.eq(target_id_for_tx))
+                .delete()
+                .await?;
+        }
+
         ModelHasRole::query()
-            .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(member.id))
+            .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(target_id_for_tx))
             .delete()
             .await?;
         ModelHasPermission::query()
-            .filter(ModelHasPermission::model_type.eq("User") & ModelHasPermission::model_id.eq(member.id))
+            .filter(ModelHasPermission::model_type.eq("User") & ModelHasPermission::model_id.eq(target_id_for_tx))
             .delete()
             .await?;
-    }
-    if !team_members.is_empty() {
-        User::query().filter(User::team_owner_id.eq(target.id)).delete().await?;
-    }
 
-    ModelHasRole::query()
-        .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(target.id))
-        .delete()
-        .await?;
-    ModelHasPermission::query()
-        .filter(ModelHasPermission::model_type.eq("User") & ModelHasPermission::model_id.eq(target.id))
-        .delete()
-        .await?;
+        User::query().filter(User::id.eq(target_id_for_tx)).delete().await?;
+        Ok(member_ids)
+    })
+    .await?;
 
-    User::query().filter(User::id.eq(target.id)).delete().await?;
+    for member_id in &deleted_member_ids {
+        revoke_user_sessions(*member_id).await;
+    }
+    revoke_user_sessions(target.id).await;
 
     audit::record(
         user.id,
@@ -1131,6 +1217,7 @@ pub async fn reset_user_password(
     if unlock {
         update!(target {
             password: Some(new_hash),
+            remember_token: None::<laravel::auth::RememberToken>,
             failed_login_attempts: 0,
             locked_until: None::<Timestamp>,
         })
@@ -1138,10 +1225,12 @@ pub async fn reset_user_password(
     } else {
         update!(target {
             password: Some(new_hash),
+            remember_token: None::<laravel::auth::RememberToken>,
         })
         .await?;
     }
 
+    revoke_user_sessions(target.id).await;
     PasswordResetToken::query()
         .filter(PasswordResetToken::user_id.eq(target.id))
         .delete()
@@ -1209,8 +1298,10 @@ pub async fn toggle_user_status(
         update!(target {
             is_active: false,
             suspended_reason: Some(final_reason),
+            remember_token: None::<laravel::auth::RememberToken>,
         })
         .await?;
+        revoke_user_sessions(target.id).await;
     }
 
     let entity_ref = format!("USER-{}", target.id);
@@ -1370,6 +1461,7 @@ pub async fn update_permission_tier(
         min_tier: next_tier.clone(),
     })
     .await?;
+    crate::models::invalidate_permission_tier_cache().await;
 
     audit::record(
         user.id,
@@ -1660,6 +1752,7 @@ pub async fn seed_rbac(Authenticated(user): Authenticated<User>) -> laravel::Res
     ensure_super_admin(&user)?;
 
     crate::seeders::rbac().await?;
+    crate::models::invalidate_permission_tier_cache().await;
     sync_user_role_pivot(user.id, &user.role).await?;
 
     inertia::flash(

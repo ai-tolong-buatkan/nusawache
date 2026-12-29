@@ -64,11 +64,11 @@ Saat `cargo build` atau `cargo run` dijalankan, `build.rs` memberi tahu Cargo ag
 | `.editorconfig` | `13` | Menyamakan aturan editor lintas OS: `charset = utf-8`, `end_of_line = lf`, `indent_size = 4`, `indent_style = space`, `insert_final_newline = true`, dan menjaga trailing whitespace pada `*.md` untuk line break Markdown. |
 | `.npmrc` | `2` | Menetapkan `ignore-scripts=true` (mencegah eksekusi skrip `postinstall` berbahaya dari paket pihak ketiga) dan `audit=true`. |
 | `.gitattributes` | `9` | Memaksa normalisasi baris `eol=lf` di Git serta menetapkan driver diff untuk `*.css`, `*.html`, `*.md`, dan `*.rs`. |
-| `.gitignore` | `21` | Mengabaikan `.env`, `.env.*`, `.cargo/config.local.toml`, direktori IDE, `/bootstrap/ssr`, `/node_modules`, `/public/build`, `/public/hot`, `/storage/framework/sessions/`, `/target`, dan file log. |
-| `.env.example` | `120` | Template variabel konfigurasi aplikasi tanpa kredensial rahasia. |
+| `.gitignore` | `21` | Mengabaikan `.env`, `.env.*`, `/.agents`, `.cargo/config.local.toml`, direktori IDE, `/bootstrap/ssr`, `/node_modules`, `/public/build`, `/public/hot`, `/storage/framework/sessions/`, `/target`, dan file log. |
+| `.env.example` | `134` | Template variabel konfigurasi aplikasi tanpa kredensial rahasia (termasuk `SERPAPI_API_KEY`, `MIDTRANS_*`, dan `SUPER_ADMIN_*`). |
 | `.github/dependabot.yml` | `13` | Jadwal pemeriksaan mingguan pembaruan GitHub Actions dengan masa tunggu keamanan (`cooldown`) `5` hari. |
-| `AGENTS.md` & `CLAUDE.md` | `78` & `1` | Panduan konvensi proyek `laravel-rust` bagi asisten coding beserta rujukan ke `9` skill framework di dalam `.agents/skills/`. |
-| `LICENSE.md` | `21` | Lisensi kode sumber repositori. |
+| `AGENTS.md` & `CLAUDE.md` | `49` & `1` | Panduan konvensi proyek `laravel-rust` bagi asisten coding beserta rujukan lokal ke `.agents/skills/` (folder `.agents/` di-ignore Git). |
+| `LICENSE.md` | `51` | MIT License (`SPDX: MIT`) milik Tim Universitas Siliwangi beserta atribusi starter `laravel-rust`, ringkasan Indonesia, dan disclaimer pajak. |
 
 ---
 
@@ -93,7 +93,8 @@ Saat `cargo build` atau `cargo run` dijalankan, `build.rs` memberi tahu Cargo ag
 
 | File | Baris | Item publik utama | Tanggung jawab |
 | --- | ---: | --- | --- |
-| `src/actions/mod.rs` | `2` | ekspor modul | Menyambungkan `agent_orchestrator` dan `sandbox`. |
+| `src/actions/mod.rs` | `3` | ekspor modul | Menyambungkan `agent_orchestrator`, `billing`, dan `sandbox`. |
+| `src/actions/billing.rs` | `101` | `PaymentUpdate`, settle/sync langganan | Memperbarui status `saas_subscriptions` dan `users.plan_tier` secara idempoten saat checkout atau webhook Midtrans diterima. |
 | `src/actions/agent_orchestrator.rs` | `1037` | `GateDecisionInput`, `execute_audit_run`, `execute_audit_run_with_scope`, `decide_approval_gate` | Mengorkestrasi siklus hidup audit: rotasi key pool dan model Gemini (`max_tokens = 450`, timeout `25s`), fallback deterministik bila seluruh key gagal, penulisan 4 `AgentStep`, penandaan gate lama menjadi `replanned`, pembuatan `GATE_A` / `GATE_B` / `GATE_C`, Adaptive Re-Plan saat gate ditolak dengan catatan, verifikasi RBAC dan `idempotency_key` (HTTP `409` anti-replay), serta penerbitan PDF banding, CSV Coretax, PDF Surat PMK 37/2025, perubahan harga `SkuCost`, dispatch webhook/email/Telegram, dan pencatatan `AuditLog`. |
 | `src/actions/sandbox.rs` | `544` | `seed_sandbox_for_user` | Mengisi atau mereset dataset sintetis Judge Sandbox: 3 toko (`SHP-FN-01`, `TTS-FN-02`, `TKP-FN-03`), 6 SKU, 450 baris `SettlementRow` (60 Nov 2026 + 390 Des 2026), baris `TaxBupotRow`, 3 bukti SVG lokal, 1 inspeksi retur fisik `pending_owner`, 2 biaya operasional, 1 `StoreRule`, 1 `CodRiskReview`, dan 1 run audit awal tanpa menghabiskan kuota LLM. |
 | `src/ai/mod.rs` & `src/ai/agents/mod.rs` | `1` & `3` | ekspor modul | Menyambungkan `NusawacheAgent`. |
@@ -103,7 +104,9 @@ Saat `cargo build` atau `cargo run` dijalankan, `build.rs` memberi tahu Cargo ag
 
 | File | Baris | Item publik utama | Tanggung jawab |
 | --- | ---: | --- | --- |
-| `src/http/mod.rs` & `src/http/middleware/mod.rs` | `2` & `5` | ekspor modul | Menyambungkan `handlers` dan `middleware`. |
+| `src/http/mod.rs` & `src/http/middleware/mod.rs` | `2` & `11` | ekspor modul | Menyambungkan `handlers` dan 4 modul `middleware`. |
+| `src/http/middleware/account_security.rs` | `180` | `ensure_active_account`, `require_permission`, `require_super_admin`, `account_security_headers` | Memblokir akun nonaktif/terkunci, menegakkan izin RBAC Spatie & `min_tier` paket SaaS, serta membatasi konsol `/admin`. |
+| `src/http/middleware/maintenance.rs` | `137` | `get_maintenance_state`, `set_maintenance_state`, `maintenance_mode` | Menampilkan halaman `Maintenance.tsx` (HTTP `503`) saat `platform:maintenance` aktif sambil meloloskan Super Admin dan path bypass. |
 | `src/http/middleware/handle_inertia_requests.rs` | `73` | `HandleInertiaRequests` | Membagikan props global Inertia ke setiap halaman (`name`, `auth.user`, `pendingGatesCount`, `pendingGatesPreview` dengan redaksi nominal untuk peran Gudang, `storeCount`, `aiEngineMode`, `aiModelName`, `status`) serta menetapkan komponen error Inertia ke `"Error"`. |
 | `src/http/middleware/security_headers.rs` | `32` | `apply_security_headers` | Menyuntikkan `x-frame-options`, `x-content-type-options`, `referrer-policy`, `permissions-policy`, `content-security-policy` (termasuk dukungan WASM/worker Tesseract.js), dan `strict-transport-security` kondisional saat `APP_URL` diawali `https://`. |
 | `src/routes/mod.rs` | `3` | ekspor modul | Menyambungkan `api`, `channels`, dan `web`. |
@@ -111,11 +114,17 @@ Saat `cargo build` atau `cargo run` dijalankan, `build.rs` memberi tahu Cargo ag
 | `src/routes/api.rs` | `34` | `routes(route: &mut Router)` | Mendaftarkan `/api/system-status`, `/api/version`, `/api/tts`, dan 3 endpoint sandbox marketplace bertanda tangan HMAC-SHA256. |
 | `src/routes/channels.rs` | `5` | `routes(channel: &mut Channels)` | Definisi channel broadcast privat bawaan framework. |
 
-### D. HTTP Handlers (`src/http/handlers/`, 15 modul + `mod.rs`)
+### D. HTTP Handlers (`src/http/handlers/`, 21 modul + `mod.rs`)
 
 | File | Baris | Struct input & fungsi handler | Tanggung jawab |
 | --- | ---: | --- | --- |
-| `mod.rs` | `15` | `pub mod ...` | Mengekspor ke-15 modul handler di bawah ini. |
+| `mod.rs` | `21` | `pub mod ...` | Mengekspor ke-21 modul handler (15 inti + `billing`, `blog`, `market`, `midtrans_notifications`, `sitemap`, `super_admin`). |
+| `billing.rs` | `286` | `CheckoutInput`; `index`, `store`, `update` | Halaman `/billing`, checkout Midtrans Snap untuk paket `Free`/`Plus`/`Pro`, dan sinkronisasi status langganan. |
+| `blog.rs` | `297` | `index`, `show` | Daftar artikel `/blog` dan halaman detail `/blog/{slug}` lengkap dengan metadata SEO. |
+| `market.rs` | `57` | `CheckMarketPriceInput`; `check` | Endpoint `POST /analytics/market-price` (blokir `warehouse_admin`, throttle `15`/menit) memanggil SerpApi. |
+| `midtrans_notifications.rs` | `87` | `store` | Webhook `POST /api/midtrans/notification` dengan verifikasi signature SHA-512 dan nominal idempoten. |
+| `sitemap.rs` | `75` | `show` | Menghasilkan `GET /sitemap.xml` dinamis untuk halaman publik dan artikel blog. |
+| `super_admin.rs` | `1332` | `ToggleMaintenanceInput`, `UpdateUserRoleInput`, `ToggleUserStatusInput`, `UpdateRolePermissionInput`, dll. | Portal login `/admin/login`, ringkasan `/admin`, maintenance `503`, CRUD/role/plan/status/reset/unlock user, matriks RBAC/tier, log audit, dan seed sandbox. |
 | `landing.rs` | `120` | `ContactInput`; `show`, `features`, `about`, `blog`, `contact`, `submit_contact` | Merender 5 halaman publik beserta statistik produk terukur dan memvalidasi pengiriman form kontak (`POST /contact`). |
 | `auth.rs` | `342` | `LoginInput`, `RegisterInput`; `show_login`, `login`, `show_register`, `register`, `logout`, `clear_login_guard` | Menangani login email/password dengan throttle ganda (`5` gagal/`60s` per `email\|ip` dan `15` gagal/`120s` per IP), pengalihan ke tantangan 2FA bila aktif, registrasi entitas UMKM (`5` akun/`900s` per IP) yang otomatis membuat toko pertama + mengirim email verifikasi, serta logout sesi. |
 | `social.rs` | `178` | `redirect`, `callback` | Menangani alur Google OAuth 2.0, pemilihan redirect URI otomatis untuk `localhost:8000` / `127.0.0.1:8000`, penautan akun eksisting atau pembuatan akun baru, pemeriksaan 2FA bila aktif, dan pengiriman alert email login baru. |
@@ -132,10 +141,13 @@ Saat `cargo build` atau `cargo run` dijalankan, `build.rs` memberi tahu Cargo ag
 | `tts.rs` | `355` | `TtsInput`; `synthesize` | Mengubah teks (`1..=600` karakter) menjadi audio WAV melalui rantai 4 model Gemini TTS dan key pool dengan cache disk `storage/app/nusawache/tts/` serta cooldown per slot `(key, model)` saat kena HTTP `429`. |
 | `system.rs` | `40` | `status` | Menjalankan query `SELECT 1` ke MySQL dengan timeout `3` detik dan mengembalikan JSON status kesehatan live (`200` atau `503`) tanpa cache untuk panel diagnostik halaman error dan `/offline.html`. |
 
-### E. Domain Services (`src/services/`, 10 modul + `mod.rs`)
+### E. Domain Services (`src/services/`, 13 modul + `mod.rs`)
 
 | File | Baris | Fungsi publik utama | Tanggung jawab |
 | --- | ---: | --- | --- |
+| `market_price.rs` | `376` | `check_competitor_prices` (+ `1` unit test) | Pembanding harga pasar Google Shopping via SerpApi (cache `24` jam, validasi tautan `https://`, redaksi URL API). |
+| `midtrans.rs` | `361` | `create_snap_transaction`, `fetch_transaction_status`, `verify_midtrans_signature`, `map_midtrans_status` (+ `2` unit test) | Integrasi Midtrans Snap, verifikasi SHA-512, dan katalog harga paket SaaS `Free`/`Plus`/`Pro`. |
+| `sanitize.rs` | `140` | `check_rate_limit`, `clean_single_line`, `digits_only`, `is_safe_https_url`, `detect_safe_image_upload`, `detect_safe_receipt_upload` (+ `2` unit test) | Validasi magic bytes unggahan anti-XSS, pembatasan laju generik, sanitasi CRLF, path traversal, dan URL aman. |
 | `audit.rs` | `35` | `record` | Menulis entri append-only ke tabel `audit_logs` lengkap dengan digest SHA-256 atas metadata aktor, waktu, aksi, dan payload JSON. |
 | `connectors.rs` | `1064` | `connector_statuses`, `sign_shopee_v2`, `verify_shopee_v2_sign`, `sign_tiktok_v2`, `verify_tiktok_v2_sign`, `check_ongkir_with_failover`, `check_tracking_with_failover`, builder payload mock | Mengimplementasikan penandatanganan HMAC-SHA256 Shopee v2 dan TikTok Shop/Tokopedia, rantai failover ongkir 24 jam (`RajaOngkir -> BinderByte -> Biteship`), serta failover tracking resi 15 menit (`Biteship -> BinderByte`). |
 | `crypto.rs` | `100` | `sha256_hex`, `hmac_sha256_hex`, `verify_hmac_sha256_hex`, `short_hash`, `format_idr`, `sign_approval_token`, `verify_approval_token` | Menyediakan primitif SHA-256, HMAC-SHA256 RFC 2104 murni Rust, pembandingan constant-time, pemformat Rupiah, dan penandatanganan token persetujuan gerbang HITL. |
@@ -147,7 +159,7 @@ Saat `cargo build` atau `cargo run` dijalankan, `build.rs` memberi tahu Cargo ag
 | `totp.rs` | `275` | `generate_secret_base32`, `otpauth_uri`, `verify_totp_with_replay_guard`, `generate_recovery_codes`, `consume_recovery_code`, `random_hex_32` (+ `3` unit test) | Implementasi TOTP RFC 6238 & HOTP RFC 4226 berbasis HMAC-SHA1 murni Rust, Base32 RFC 4648, CSPRNG `getrandom`, penjaga anti-replay, dan 8 kode pemulihan hash SHA-256 sekali pakai. |
 | `webhook.rs` | `79` | `dispatch_notification` | Mengirim notifikasi eksekusi gerbang dan peringatan dini ke Telegram Bot API (URL diredaksi dari log), incoming webhook JSON, dan email alert Resend. |
 
-### F. Database Models (`src/models/`, 17 file + `mod.rs`, 18 struct model)
+### F. Database Models (`src/models/`, 19 file + `mod.rs`, 23 struct model)
 
 Rincian tipe kolom SQL, indeks, dan relasi setiap tabel tersedia di [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
 
@@ -165,6 +177,8 @@ Rincian tipe kolom SQL, indeks, dan relasi setiap tabel tersedia di [DATABASE_SC
 | `operating_expense.rs` | `24` | `OperatingExpense` | `operating_expenses` |
 | `password_reset_token.rs` | `12` | `PasswordResetToken` | `password_reset_tokens` |
 | `promo_proposal.rs` | `32` | `PromoProposal` | `promo_proposals` |
+| `rbac.rs` | `576` | `Role`, `Permission`, `RoleHasPermission`, `ModelHasRole` | `roles`, `permissions`, `role_has_permissions`, `model_has_roles` |
+| `saas_subscription.rs` | `25` | `SaasSubscription` | `saas_subscriptions` |
 | `settlement_row.rs` | `46` | `SettlementRow` | `settlement_rows` |
 | `sku_cost.rs` | `20` | `SkuCost` | `sku_costs` |
 | `store.rs` | `17` | `Store` | `stores` |
@@ -176,12 +190,14 @@ Rincian tipe kolom SQL, indeks, dan relasi setiap tabel tersedia di [DATABASE_SC
 
 ## 4. Referensi file database (`database/`) dan pengujian (`tests/`)
 
-- `database/migrations/*.rs` (`22` file): migrasi skema MySQL forward-only dari `0001_01_01_000000_create_users_table.rs` hingga `2026_12_27_000004_create_password_reset_tokens_table.rs`. Lihat bedah lengkap per file dan per kolom di [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
+- `database/migrations/*.rs` (`31` file): migrasi skema MySQL forward-only dari `0001_01_01_000000_create_users_table.rs` hingga `2026_12_28_000002_add_min_tier_to_permissions_table.rs`. Lihat bedah lengkap per file dan per kolom di [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md).
 - `database/schema/.gitkeep`: direktori penampung snapshot skema untuk makro `laravel::db::schema!("database/schema")`.
-- `database/seeders/mod.rs` (`29` baris): membuat akun demo `keuangan@fesyen-nusantara.id` (`role = owner`, `entity_name = "Toko Fesyen Nusantara"`, `npwp16 = "3273012405910004"`, `tax_status = "under_500m"`, `has_exemption_letter = true`, `is_sandbox = true`) lalu memanggil `sandbox::seed_sandbox_for_user(&user, false)`.
-- `tests/api.rs` (`9` baris, `1` tes): memverifikasi endpoint `GET /api/version`.
-- `tests/welcome.rs` (`67` baris, `4` tes): memverifikasi render komponen Inertia pada 7 halaman publik/guest, pengiriman form `/contact`, redirect guest dari 6 halaman workspace, dan akses user login ke seluruh halaman workspace.
-- `tests/nusawache_e2e.rs` (`1869` baris, `24` tes): rangkaian pengujian end-to-end mencakup parser CSV, generator PDF `%PDF-1.4`, Judge Sandbox 450 pesanan, RBAC 4 peran, Adaptive Re-Plan & anti-replay HITL, tool calling AI dengan faked Gemini provider, auth & lockout login, Google OAuth, SSE stream & dispatch alert, HMAC-SHA256 RFC 4231, pelacakan status klaim, failover ongkir + cache 24 jam, OCR 3 tahap + redaksi Gudang, inspeksi retur fisik + tim workspace, biaya operasional + promo bundling + `StoreRule` + screening COD, security headers, verifikasi email, 2FA TOTP + recovery codes, throttle global IP, reset kata sandi, dan lockout re-auth 2FA.
+- `database/seeders/` (`mod.rs` `41` baris, `rbac.rs` `70` baris, `super_admin.rs` `62` baris): mengisi peran/permission Spatie beserta `min_tier`, membuat akun pemilik platform (`SUPER_ADMIN_*`), dan membuat akun demo `keuangan@fesyen-nusantara.id` dengan 450 pesanan Sandbox.
+- `tests/api.rs` (`1` tes): memverifikasi endpoint `GET /api/version`.
+- `tests/billing.rs` (`558` baris, `5` tes): pricing publik, checkout Midtrans Snap & RBAC staf, sinkronisasi & upgrade tier, webhook SHA-512 idempoten, serta batas tier Spatie.
+- `tests/super_admin.rs` (`535` baris, `7` tes): akses konsol `/admin`, login portal & seeder Spatie, blokir akun nonaktif/terkunci, mode maintenance `503`, anti-eskalasi sandbox, pemisahan wewenang HITL, dan CRUD user.
+- `tests/welcome.rs` (`153` baris, `5` tes): render komponen Inertia publik/guest, metadata SEO/schema/sitemap/`noindex`, form `/contact`, redirect guest, dan akses workspace login.
+- `tests/nusawache_e2e.rs` (`2114` baris, `28` tes): rangkaian end-to-end inti ditambah proteksi sandbox non-sandbox, anti-injeksi formula CSV/throttle kontak, penolakan payload skrip pada bukti unggahan, dan cek harga pasar SerpApi.
 
 ---
 
@@ -206,10 +222,13 @@ Rincian tipe kolom SQL, indeks, dan relasi setiap tabel tersedia di [DATABASE_SC
 | `lib/formExaggerate.ts` | `169` | `pulseElement`, `exaggerateFields`, `installGlobalFormExaggeration` | Memberikan umpan balik guncangan terukur dan fokus otomatis saat input HTML tidak valid atau server mengembalikan error validasi form. |
 | `lib/ocrClient.ts` | `107` | `scanDocumentWithFallback` | Mengunggah gambar ke `POST /ingest/ocr/scan`; jika server mengembalikan `fallback_local_ocr: true`, otomatis memuat `tesseract.js` (`ind+eng`) secara dinamis di browser lalu mengirim teks hasil baca ke `POST /ingest/ocr/verify-text`. |
 | `lib/speechReader.ts` | `299` | `STUDIO_VOICES`, `fetchTtsAudioBlob`, `collectMainReadableQueue`, `pickVoiceForLang`, highlight baca | Mengelola antrean pembacaan elemen halaman utama, pemotongan kalimat, pemanggilan audio WAV `/api/tts` untuk 4 profil suara (`Kore`, `Aoede`, `Charon`, `Puck`), pemilihan suara Web Speech API sesuai bahasa, dan sorotan elemen yang sedang dibacakan. |
+| `lib/midtransSnap.ts` | `244` | loader & helper Snap | Memuat script Midtrans Snap dan membuka dialog pembayaran dari `/billing`. |
 | `lib/systemHealth.ts` | `118` | `probeSystemStatus`, `parseRetryAfterSeconds` | Menjalankan probe `fetch('/api/system-status')` dengan `AbortController` timeout untuk mendeteksi status perangkat offline, server mati, MySQL terputus, atau layanan pulih. |
 | `data/nusawacheSample.ts` & `nusawacheStatic.ts` | `236` & `375` | Konstanta pratinjau interaktif | Menyediakan data contoh sintetis yang dipakai oleh pratinjau interaktif di halaman publik (`HeroSandboxPreview`, `Features`, `Login`) tanpa memanggil database pengguna lain. |
 
-### C. Komponen UI (`resources/js/components/`, 17 file)
+### C. Komponen UI (`resources/js/components/`, 28 file)
+
+Selain 17 komponen inti di bawah, PR #2/#3 menambahkan 11 komponen UI dan SaaS/Super Admin: `ActionMenu.tsx`, `DataTable.tsx`, `FeatureGate.tsx`, `IconTabs.tsx`, `Modal.tsx`, `PageHeader.tsx`, `Pagination.tsx`, `SaasPricingSection.tsx`, `StatCard.tsx`, `StatusBadge.tsx`, dan `SuperAdminSubnav.tsx`.
 
 | File | Baris | Peran komponen |
 | --- | ---: | --- |
@@ -238,10 +257,16 @@ Rincian tipe kolom SQL, indeks, dan relasi setiap tabel tersedia di [DATABASE_SC
 - `contactFaqs.ts` (`34` baris) dan `faqs/{id,en,zh,hi,es,fr,ar,pt}.ts` (masing-masing `124` baris): lazy-loader dan isi `30` pertanyaan jawab spesifik produk dalam 8 bahasa.
 - `errorCopy.ts` (`1072` baris): kamus 8 bahasa untuk `18` jenis error (`400` sampai `504`, `offline`, `server_down`, `timeout`, `client_crash`) serta label kartu diagnostik live.
 
-### E. Halaman Inertia React (`resources/js/pages/`, 18 file)
+### E. Halaman Inertia React (`resources/js/pages/`, 27 file)
 
 | File halaman | Baris | Route utama |
 | --- | ---: | --- |
+| `Pricing.tsx` | - | `GET /pricing` |
+| `Blog/Show.tsx` | - | `GET /blog/{slug}` |
+| `Auth/AdminLogin.tsx` | - | `GET /admin/login` |
+| `Billing/Index.tsx` | - | `GET /billing` |
+| `SuperAdmin/{Index,Users,Rbac,Audits}.tsx` | - | `GET /admin`, `/admin/{users,rbac,audits}` |
+| `Maintenance.tsx` | - | Halaman pemeliharaan HTTP `503` |
 | `Landing.tsx` | `1688` | `GET /` |
 | `Features.tsx` | `1258` | `GET /features` |
 | `About.tsx` | `759` | `GET /about` |
@@ -265,9 +290,10 @@ Rincian tipe kolom SQL, indeks, dan relasi setiap tabel tersedia di [DATABASE_SC
 
 - `public/sw.js` (`71` baris): Service Worker dengan cache `nw-offline-fallback-v5` yang mem-precache `/offline.html` dan `/images/brand/nusawache-icon-256.png`, menghapus cache versi lama saat `activate`, dan menyajikan halaman offline ketika navigasi HTML gagal karena jaringan/server mati.
 - `public/offline.html` (`1205` baris): halaman pemulihan mandiri 8 bahasa dengan navbar identik landing page, polling `/api/system-status`, opsi muat ulang otomatis saat pulih, dan emblem yang berubah hijau ketika server kembali merespons HTTP `200`.
-- `public/robots.txt` (`2` baris), `public/favicon.ico`, `public/favicon.png`.
+- `public/robots.txt`, `public/apple-touch-icon.png`, `public/site.webmanifest`, `public/favicon.ico`, `public/favicon.png`.
 - `public/images/brand/` (`4` file PNG): `nusawache-emblem-512.png`, `nusawache-icon-192.png`, `nusawache-icon-256.png`, `nusawache-icon-512.png` (file master `1518x1518` disimpan di `docs/brand/nusawache-logo.png`).
-- `public/images/credix/` (`13` file JPG): fotografi dokumentasi operasional gudang, timbangan, pengemasan, kurir COD, dan rekonsiliasi UMKM.
+- `public/images/credix/` (`13` file JPG + `13` file WebP): fotografi dokumentasi operasional gudang, timbangan, pengemasan, kurir COD, dan rekonsiliasi UMKM.
+- Arsip dokumen tambahan di `docs/`: `KawalCair-Spesifikasi-Formal-Lengkap.pdf` dan `prototypes/index.html` (tidak dipakai runtime).
 - `public/images/evidence/` (`3` file SVG): `shp-8841.svg`, `tik-3092.svg`, `tkp-1174.svg` untuk dataset Judge Sandbox dan uji cepat `svg_direct_ocr`.
 - `public/images/og/` (`14` file PNG `1200x630`): `home.png`, `features.png`, `about.png`, `blog.png`, `contact.png`, `login.png`, `register.png`, `dashboard.png`, `ingest.png`, `agent.png`, `approvals.png`, `analytics.png`, `audit.png`, dan `default.png`.
 - `storage/app/nusawache/`: direktori penyimpanan runtime lokal yang terbagi menjadi `evidence/` (bukti foto unggahan pengguna), `packs/` (berkas PDF banding, PDF Surat PMK 37/2025, dan CSV Coretax), `samples/` (`Contoh_Mutasi_Settlement_Nusawache.csv` serta contoh e-Bupot saat diunduh), dan `tts/` (cache file audio `.wav` hasil sintesis Gemini TTS).

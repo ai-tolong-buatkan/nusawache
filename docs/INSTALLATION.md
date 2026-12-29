@@ -53,7 +53,7 @@ Untuk penjelasan fungsi setiap file konfigurasi build (`Cargo.toml`, `build.rs`,
 | `cargo run -- serve --port 8000` | Menjalankan server web HTTP pada port `8000` |
 | `cargo run -- queue:work` | Menjalankan worker antrean pekerjaan background |
 | `cargo clippy --all-targets -- -D warnings` | Pemeriksaan statis Rust dengan nol toleransi terhadap warning |
-| `cargo test` | Menjalankan 32 pengujian otomatis (menggunakan konfigurasi terisolasi di `src/testing.rs`) |
+| `cargo test` | Menjalankan 56 pengujian otomatis (menggunakan konfigurasi terisolasi di `src/testing.rs`) |
 
 ---
 

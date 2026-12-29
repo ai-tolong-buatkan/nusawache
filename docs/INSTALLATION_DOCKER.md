@@ -154,7 +154,7 @@ CMD ["nusawache", "serve", "--host", "0.0.0.0", "--port", "8000"]
 Penjelasan tiap stage pada `Dockerfile`:
 
 - Stage `frontend` menyalin `.npmrc` (`ignore-scripts=true`) dan menjalankan `npm ci` serta `npm run build` untuk menghasilkan `public/build/`.
-- Stage `backend` menyalin `build.rs`, `database/`, dan `src/` agar makro `laravel::db::migrations!` menyematkan ke-22 migrasi ke dalam binary `/app/target/release/ai_tolong_buatkan` yang memakai allocator `mimalloc`.
+- Stage `backend` menyalin `build.rs`, `database/`, dan `src/` agar makro `laravel::db::migrations!` menyematkan ke-31 migrasi ke dalam binary `/app/target/release/ai_tolong_buatkan` yang memakai allocator `mimalloc`.
 - Stage `runtime` hanya berisi binary `nusawache`, sertifikat TLS sistem (`ca-certificates`, `libssl3`) untuk memanggil API eksternal (Gemini, Resend, Google OAuth, RajaOngkir, BinderByte, Biteship, Telegram), folder `public/` (termasuk `public/build/`, `offline.html`, `sw.js`, dan `images/`), template HTML `resources/views/` (`app.html`, `errors/4xx.html`, `errors/5xx.html`), serta direktori `storage/app/nusawache/*`. Toolchain Rust dan Node.js tidak ikut terbawa ke image akhir.
 
 ### Langkah 3: buat `compose.full.yaml`

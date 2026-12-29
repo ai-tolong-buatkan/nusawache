@@ -2,6 +2,7 @@ import { router, useForm } from '@inertiajs/react';
 import { KeyIcon } from '@phosphor-icons/react/dist/csr/Key';
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { CredixFooter } from '../../components/CredixFooter';
 import { CredixNavbar } from '../../components/CredixNavbar';
@@ -13,6 +14,7 @@ interface TwoFactorChallengeProps {
 }
 
 export default function TwoFactorChallenge({ emailHint, expiresInSeconds }: TwoFactorChallengeProps) {
+    const { t } = useTranslation();
     const [mode, setMode] = useState<'totp' | 'recovery'>('totp');
     const form = useForm({ code: '', mode: 'totp' });
 
@@ -54,11 +56,10 @@ export default function TwoFactorChallenge({ emailHint, expiresInSeconds }: TwoF
                             )}
                         </span>
                         <h1 className="font-display text-[28px] sm:text-[32px] font-bold tracking-[-0.02em] text-[#1F3D2B]">
-                            {mode === 'totp' ? 'Verifikasi 2FA' : 'Gunakan Kode Pemulihan'}
+                            {mode === 'totp' ? t('authPages.twoFaTitle') : t('authPages.twoFaRecoveryTitle')}
                         </h1>
                         <p className="text-[14.5px] leading-[1.6] text-[#355240]">
-                            Akun <span className="font-semibold text-[#1F3D2B]">{emailHint}</span> dilindungi dua
-                            faktor. Sesi verifikasi berlaku sekitar {minsLeft} menit.
+                            {t('authPages.twoFaSubtitle', { email: emailHint, mins: minsLeft })}
                         </p>
                     </div>
 
@@ -68,9 +69,7 @@ export default function TwoFactorChallenge({ emailHint, expiresInSeconds }: TwoF
                     >
                         <div className="flex flex-col gap-1.5">
                             <label htmlFor="twofa-code" className="font-label text-[13px] font-semibold text-[#E8DCC4]">
-                                {mode === 'totp'
-                                    ? 'Kode 6 Digit Authenticator'
-                                    : 'Kode Pemulihan Sekali Pakai (XXXX-XXXX)'}
+                                {mode === 'totp' ? t('authPages.twoFaTotpLabel') : t('authPages.twoFaRecoveryLabel')}
                             </label>
                             <input
                                 id="twofa-code"
@@ -90,7 +89,7 @@ export default function TwoFactorChallenge({ emailHint, expiresInSeconds }: TwoF
                             disabled={form.processing}
                             className="min-h-[46px] w-full rounded-full bg-[#E8DCC4] text-[#1F3D2B] font-label text-[14.5px] font-semibold hover:bg-[#DFD1B4] transition-colors disabled:opacity-60"
                         >
-                            {form.processing ? 'Memverifikasi...' : 'Verifikasi & Masuk'}
+                            {form.processing ? t('security.verifying') : t('authPages.twoFaSubmit')}
                         </button>
 
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/12 text-[13px]">
@@ -99,14 +98,16 @@ export default function TwoFactorChallenge({ emailHint, expiresInSeconds }: TwoF
                                 onClick={toggleMode}
                                 className="text-[#ACBD5E] font-semibold underline underline-offset-4 hover:text-[#FAF8F3]"
                             >
-                                {mode === 'totp' ? 'Pakai kode pemulihan' : 'Pakai kode authenticator'}
+                                {mode === 'totp'
+                                    ? t('authPages.twoFaUseRecovery')
+                                    : t('authPages.twoFaUseAuthenticator')}
                             </button>
                             <button
                                 type="button"
                                 onClick={handleCancel}
                                 className="text-[#E8DCC4]/85 hover:text-[#FAF8F3]"
                             >
-                                Kembali ke Login
+                                {t('authPages.backToLoginShort')}
                             </button>
                         </div>
                     </form>

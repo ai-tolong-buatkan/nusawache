@@ -1079,3 +1079,99 @@ async fn vouchers_prorate_trial_receipt_pdf_h3_reminder_and_store_management_wor
 
     Ok(())
 }
+
+#[laravel::test]
+async fn security_bounds_reject_missing_midtrans_gross_amount_tampered_gates_and_bad_money(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut owner = User::factory().with_role(ROLE_OWNER).create().await?;
+    update!(owner {
+        plan_tier: PLAN_PRO.to_string(),
+    })
+    .await?;
+    sandbox::seed_sandbox_for_user(&owner, false).await?;
+
+    let mut finance = User::factory().with_role(ROLE_FINANCE_ADMIN).create().await?;
+    update!(finance {
+        team_owner_id: Some(owner.id),
+        plan_tier: PLAN_PRO.to_string(),
+    })
+    .await?;
+
+    // 1. Midtrans pull-sync must fail closed (422) when gross_amount is omitted on settlement
+    let order_code = format!("NW-PRO-NOGROSS-{}", owner.id);
+    let sub = create!(SaasSubscription {
+        user_id: owner.id,
+        order_code: &order_code,
+        plan_tier: PLAN_PRO,
+        billing_cycle: "monthly",
+        gross_amount_idr: 349_000,
+        status: "pending",
+    })
+    .await?;
+    let _http = client::fake().with(
+        "api.sandbox.midtrans.com/v2/*/status",
+        json!({
+            "transaction_status": "settlement",
+            "fraud_status": "accept",
+            "payment_type": "qris",
+            "transaction_id": "mid-tx-nogross",
+            "status_code": "200",
+        }),
+    );
+    app.patch(format!("/billing/subscriptions/{order_code}"))
+        .acting_as(&owner)
+        .await
+        .assert_status(422);
+    assert_eq!(SaasSubscription::find_or_fail(sub.id).await?.status, "pending");
+
+    // 2. Finance Admin cannot bypass 10% Gate B cap by spoofing current_price_idr in edited_json
+    let gate_b = ApprovalGate::query()
+        .filter(ApprovalGate::user_id.eq(owner.id) & ApprovalGate::gate_code.eq("GATE_B"))
+        .first_or_fail()
+        .await?;
+    let proposed_b: Value = serde_json::from_str(&gate_b.proposed_json).expect("gate b json");
+    let first_sku = proposed_b["items"][0]["sku_code"].as_str().expect("sku_code");
+    let real_price = proposed_b["items"][0]["current_price_idr"].as_i64().expect("price");
+    let spoofed_edited = json!({
+        "items": [{
+            "sku_code": first_sku,
+            "current_price_idr": 10_000_000,
+            "recommended_price_idr": real_price * 2,
+        }]
+    })
+    .to_string();
+    app.post(format!("/approvals/{}/decide", gate_b.id))
+        .acting_as(&finance)
+        .json(json!({
+            "action": "approve",
+            "edited_json": spoofed_edited,
+        }))
+        .await
+        .assert_forbidden();
+
+    // 3. Negative or absurdly large money inputs are rejected with 422
+    app.post("/analytics/expenses")
+        .acting_as(&owner)
+        .json(json!({
+            "period_month": "2026-12",
+            "category": "packaging",
+            "title": "Test negatif",
+            "amount_idr": -5000,
+        }))
+        .await
+        .assert_status(422);
+
+    app.post("/analytics/expenses")
+        .acting_as(&owner)
+        .json(json!({
+            "period_month": "2026-12",
+            "category": "packaging",
+            "title": "Test overflow",
+            "amount_idr": 99_000_000_000i64,
+        }))
+        .await
+        .assert_status(422);
+
+    Ok(())
+}

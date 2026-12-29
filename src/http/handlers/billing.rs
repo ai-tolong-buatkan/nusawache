@@ -628,8 +628,11 @@ pub async fn update(
     };
 
     if remote.mapped_status == "paid"
-        && let Some(ref gross) = remote.gross_amount
-        && midtrans::parse_midtrans_gross_amount_idr(gross) != Some(sub.gross_amount_idr)
+        && remote
+            .gross_amount
+            .as_deref()
+            .and_then(midtrans::parse_midtrans_gross_amount_idr)
+            != Some(sub.gross_amount_idr)
     {
         return Err(laravel::abort_with(
             422,

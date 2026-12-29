@@ -72,7 +72,7 @@ pub async fn callback(
     }
 
     if user.has_two_factor() {
-        security::begin_pending_two_factor_challenge(&request, user.id, true)?;
+        security::begin_pending_two_factor_challenge(&request, user.id, false)?;
         return Ok(Redirect::to("/two-factor-challenge"));
     }
 
@@ -87,7 +87,8 @@ pub async fn callback(
     .await?;
     sync_user_role_pivot(user.id, &user.role).await?;
 
-    auth.login(&user).remember(true).await?;
+    auth.login(&user).remember(false).await?;
+    crate::http::middleware::mark_session_activity(&request);
     let _ = audit::record(
         user.id,
         "AUTH",
@@ -179,9 +180,11 @@ async fn find_or_create_user(profile: &social::User) -> laravel::Result<Option<U
         if user.email_verified_at.is_none() {
             update!(user {
                 password: None::<laravel::hash::PasswordHash>,
+                remember_token: None::<laravel::auth::RememberToken>,
                 email_verified_at: laravel::now(),
             })
             .await?;
+            security::revoke_user_sessions(user.id).await;
         }
 
         if user.provider.is_none() {

@@ -1,16 +1,15 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::head::schema::{Breadcrumbs, Faq, Organization, Thing, WebPage, WebSite};
+use laravel::head::schema::{Breadcrumbs, Faq, Thing, WebPage, WebSite};
 use laravel::head::{Head, ImageType, OgImage, OgType, Robots, TwitterCard};
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::http::handlers::discovery::{self, PUBLIC_ORIGIN};
 use crate::http::handlers::{
     agent, analytics, approvals, audit, auth, billing, blog, dashboard, ingest, landing, maintenance, market,
     operations, sandbox, sandbox_api, security, sitemap, social, stores, super_admin,
 };
 use crate::http::middleware::{ensure_active_account, require_permission, require_super_admin};
-
-const PUBLIC_ORIGIN: &str = "https://nusawache.web.id";
 
 fn page_head(title: &str, description: &str, og_slug: &str, og_alt: &str, og_type: OgType) -> Head {
     Head::new()
@@ -39,6 +38,7 @@ fn public_page_head(path: &str, title: &str, description: &str, og_slug: &str, o
     page_head(title, description, og_slug, og_alt, og_type)
         .alternate("id-ID", &full_url)
         .alternate("x-default", &full_url)
+        .link(discovery::llms_link(PUBLIC_ORIGIN))
 }
 
 fn workspace_head(title: &str, description: &str, og_slug: &str, og_alt: &str) -> Head {
@@ -57,41 +57,17 @@ fn home_head() -> Head {
         "Nusawache.web.id: Setiap Rupiah Diaudit, Setiap Keputusan Dikunci Anda",
         OgType::Website,
     )
-    .schema(
-        Organization::new()
-            .name("Nusawache")
-            .url(PUBLIC_ORIGIN)
-            .logo(format!("{PUBLIC_ORIGIN}/images/brand/nusawache-icon-512.png"))
-            .set("alternateName", "Nusawache.web.id")
-            .set(
-                "description",
-                "Nusawache.web.id adalah platform AI forensik pencairan marketplace dan kepatuhan pajak PPh 22 PMK 37/2025 untuk UMKM Indonesia.",
-            ),
-    )
+    .schema(discovery::organization_schema(PUBLIC_ORIGIN))
     .schema(
         WebSite::new()
             .name("Nusawache.web.id")
             .url(PUBLIC_ORIGIN)
+            .set("@id", format!("{PUBLIC_ORIGIN}/#website"))
             .set("alternateName", ["Nusawache", "Nusawache Audit Pencairan & Pajak UMKM"])
-            .set("inLanguage", "id-ID"),
-    )
-    .schema(
-        Thing::new("SoftwareApplication")
-            .set("name", "Nusawache.web.id")
-            .set("applicationCategory", "BusinessApplication")
-            .set("operatingSystem", "Web")
-            .set("url", PUBLIC_ORIGIN)
             .set("inLanguage", "id-ID")
-            .set("description", desc)
-            .set(
-                "offers",
-                json!({
-                    "@type": "Offer",
-                    "price": "0",
-                    "priceCurrency": "IDR"
-                }),
-            ),
+            .set("publisher", discovery::organization_ref(PUBLIC_ORIGIN)),
     )
+    .schema(discovery::software_application_schema(PUBLIC_ORIGIN, desc))
     .schema(
         Faq::new()
             .question(
@@ -119,6 +95,9 @@ fn home_head() -> Head {
 
 pub fn routes(route: &mut Router) {
     route.get("/sitemap.xml", sitemap::show);
+    route.get("/llms.txt", discovery::llms_txt);
+    route.get("/llms-full.txt", discovery::llms_full_txt);
+    route.get("/.well-known/agent.json", discovery::agent_card);
 
     route.get("/", landing::show).with_head(home_head());
     route.get("/features", landing::features).with_head(
@@ -134,7 +113,36 @@ pub fn routes(route: &mut Router) {
             WebPage::new()
                 .name("Fitur Audit & Pajak UMKM · Nusawache.web.id")
                 .description("Jelajahi fitur lengkap Nusawache.web.id: rekonsiliasi CSV pencairan, pantau kuota PMK 37/2025 lintas toko, brankas bukti SHA-256, dan OCR resi ganda.")
-                .url(format!("{PUBLIC_ORIGIN}/features")),
+                .url(format!("{PUBLIC_ORIGIN}/features"))
+                .set("isPartOf", discovery::website_ref(PUBLIC_ORIGIN))
+                .set(
+                    "about",
+                    json!({
+                        "@type": "SoftwareApplication",
+                        "@id": format!("{PUBLIC_ORIGIN}/#software"),
+                        "name": "Nusawache.web.id",
+                        "url": PUBLIC_ORIGIN,
+                    }),
+                )
+                .set("inLanguage", "id-ID"),
+        )
+        .schema(
+            Thing::new("ItemList")
+                .set("name", "Daftar Kapabilitas Utama Nusawache.web.id")
+                .set(
+                    "itemListElement",
+                    discovery::SOFTWARE_FEATURE_LIST
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, feature)| {
+                            json!({
+                                "@type": "ListItem",
+                                "position": idx + 1,
+                                "name": feature,
+                            })
+                        })
+                        .collect::<Vec<_>>(),
+                ),
         )
         .schema(
             Breadcrumbs::new()
@@ -155,8 +163,14 @@ pub fn routes(route: &mut Router) {
             WebPage::new()
                 .name("Paket & Harga SaaS · Nusawache.web.id")
                 .description("Pilih paket Free, Plus, atau Pro untuk audit pencairan, kontrol margin SKU, dan kepatuhan PPh 22 PMK 37/2025. Aktivasi instan via Midtrans.")
-                .url(format!("{PUBLIC_ORIGIN}/pricing")),
+                .url(format!("{PUBLIC_ORIGIN}/pricing"))
+                .set("isPartOf", discovery::website_ref(PUBLIC_ORIGIN))
+                .set("inLanguage", "id-ID"),
         )
+        .schema(discovery::software_application_schema(
+            PUBLIC_ORIGIN,
+            "Paket langganan SaaS Nusawache.web.id (Free, Plus, dan Pro) untuk audit pencairan marketplace dan kepatuhan pajak PPh 22 PMK 37/2025.",
+        ))
         .schema(
             Breadcrumbs::new()
                 .item("Nusawache.web.id", PUBLIC_ORIGIN)
@@ -173,11 +187,25 @@ pub fn routes(route: &mut Router) {
             OgType::Website,
         )
         .schema(
-            WebPage::new()
-                .name("Tentang Platform & Arsitektur HITL · Nusawache.web.id")
-                .description("Kenali arsitektur Human-in-the-Loop Nusawache.web.id yang menjaga setiap klaim pencairan, penyesuaian harga SKU, dan pajak UMKM tetap di tangan pemilik.")
-                .url(format!("{PUBLIC_ORIGIN}/about")),
+            Thing::new("AboutPage")
+                .set("name", "Tentang Platform & Arsitektur HITL · Nusawache.web.id")
+                .set(
+                    "description",
+                    "Kenali arsitektur Human-in-the-Loop Nusawache.web.id yang menjaga setiap klaim pencairan, penyesuaian harga SKU, dan pajak UMKM tetap di tangan pemilik.",
+                )
+                .set("url", format!("{PUBLIC_ORIGIN}/about"))
+                .set("inLanguage", "id-ID")
+                .set("isPartOf", discovery::website_ref(PUBLIC_ORIGIN))
+                .set("mainEntity", discovery::organization_ref(PUBLIC_ORIGIN))
+                .set(
+                    "citation",
+                    discovery::OFFICIAL_REFERENCES
+                        .iter()
+                        .map(|(name, url)| json!({ "@type": "WebSite", "name": name, "url": url }))
+                        .collect::<Vec<_>>(),
+                ),
         )
+        .schema(discovery::organization_schema(PUBLIC_ORIGIN))
         .schema(
             Breadcrumbs::new()
                 .item("Nusawache.web.id", PUBLIC_ORIGIN)
@@ -201,6 +229,8 @@ pub fn routes(route: &mut Router) {
                     "Panduan praktis Nusawache.web.id seputar selisih ongkir retur COD, bukti timbangan SHA-256, margin SKU marketplace, dan kepatuhan PPh 22 PMK 37/2025.",
                 )
                 .set("url", format!("{PUBLIC_ORIGIN}/blog"))
+                .set("isPartOf", discovery::website_ref(PUBLIC_ORIGIN))
+                .set("publisher", discovery::organization_ref(PUBLIC_ORIGIN))
                 .set("inLanguage", "id-ID"),
         )
         .schema(
@@ -218,6 +248,18 @@ pub fn routes(route: &mut Router) {
             "contact",
             "Kontak dan 30 FAQ Seller Nusawache.web.id",
             OgType::Website,
+        )
+        .schema(
+            Thing::new("ContactPage")
+                .set("name", "Hubungi Kami & 30 FAQ Seller · Nusawache.web.id")
+                .set(
+                    "description",
+                    "Hubungi tim resmi Nusawache.web.id atau pelajari 30 FAQ seputar impor CSV marketplace, Sandbox 450 pesanan, keamanan 2FA, dan rekonsiliasi Coretax.",
+                )
+                .set("url", format!("{PUBLIC_ORIGIN}/contact"))
+                .set("inLanguage", "id-ID")
+                .set("isPartOf", discovery::website_ref(PUBLIC_ORIGIN))
+                .set("mainEntity", discovery::organization_ref(PUBLIC_ORIGIN)),
         )
         .schema(
             Breadcrumbs::new()
@@ -442,12 +484,20 @@ pub fn routes(route: &mut Router) {
             .middleware(require_permission("team.manage"));
 
         route.get("/security", security::show).with_head(workspace_head(
-            "Keamanan Akun & 2FA · Nusawache",
-            "Kelola verifikasi email, autentikasi dua faktor TOTP, kode pemulihan, dan status keamanan sesi.",
+            "Pengaturan Akun & Keamanan · Nusawache",
+            "Kelola profil akun, pindah email dengan OTP, ganti kata sandi dengan OTP, 2FA TOTP, dan sesi perangkat.",
             "login",
-            "Keamanan Akun dan 2FA Nusawache",
+            "Pengaturan Akun dan Keamanan Nusawache",
         ));
+        route.patch("/security/profile", security::update_profile);
         route.post("/security/email/resend", security::resend_verification);
+        route.post("/security/email/request-otp", security::request_email_change_otp);
+        route.post("/security/email/confirm-otp", security::confirm_email_change_otp);
+        route.post("/security/email/cancel-otp", security::cancel_email_change_otp);
+        route.post("/security/password/request-otp", security::request_password_otp);
+        route.post("/security/password/confirm-otp", security::confirm_password_otp);
+        route.post("/security/password/cancel-otp", security::cancel_password_otp);
+        route.post("/security/sessions/revoke-all", security::revoke_all_sessions);
         route.post("/security/2fa/enable", security::begin_two_factor);
         route.post("/security/2fa/cancel", security::cancel_two_factor_setup);
         route.post("/security/2fa/confirm", security::confirm_two_factor);

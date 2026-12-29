@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CountUpNumber } from '../components/CountUpNumber';
@@ -7,6 +7,13 @@ import { CredixCtaBanner } from '../components/CredixCtaBanner';
 import { CredixFooter } from '../components/CredixFooter';
 import { CredixNavbar } from '../components/CredixNavbar';
 import { useInViewReveal } from '../hooks/useScrollMotion';
+import { normalizeLocale } from '../i18n';
+import {
+    getCachedFeaturesContent,
+    loadFeaturesContent,
+    type FeaturesContent,
+    type PillarTabKey,
+} from '../i18n/featuresContent';
 
 interface FeaturesProps {
     signedIn: boolean;
@@ -19,8 +26,6 @@ interface FeaturesProps {
         addonFeatures: number;
     };
 }
-
-type PillarTabKey = 'tools' | 'hitl' | 'replan' | 'audit';
 
 interface RevealProps {
     variant?: 'up' | 'left' | 'right';
@@ -50,320 +55,48 @@ const MARQUEE_ITEMS = [
     { icon: 'storefront', name: 'Shopee Seller' },
     { icon: 'shopping_bag', name: 'TikTok Shop' },
     { icon: 'local_mall', name: 'Tokopedia' },
+    { icon: 'local_shipping', name: 'Biteship' },
+    { icon: 'compare_arrows', name: 'RajaOngkir' },
+    { icon: 'map', name: 'BinderByte' },
     { icon: 'account_balance', name: 'PMK 37/2025' },
     { icon: 'description', name: 'Coretax DJP' },
+    { icon: 'payments', name: 'Midtrans Snap' },
+    { icon: 'mail', name: 'Resend' },
+    { icon: 'send', name: 'Telegram Bot' },
+    { icon: 'verified_user', name: 'Google OAuth' },
     { icon: 'neurology', name: 'Google Gemini' },
+    { icon: 'travel_explore', name: 'SerpApi' },
+    { icon: 'document_scanner', name: 'Tesseract OCR' },
     { icon: 'lock', name: 'SHA-256 Audit' },
     { icon: 'memory', name: 'Laravel Rust' },
 ] as const;
 
-const FORENSIC_CHECKLIST = [
-    {
-        code: 'F1',
-        text: 'Impor CSV mutasi dengan pemetaan kolom manual, rekap e-Bupot PPh 22 bulanan, dan editor master HPP SKU tanpa data ganda.',
-    },
-    {
-        code: 'F2',
-        text: 'Cek potongan admin berlebih, ongkir retur COD ganda, paket hilang, serta hitung mundur batas waktu pengajuan klaim.',
-    },
-    {
-        code: 'T1',
-        text: 'Peta risiko retur COD per provinsi yang ikut menghitung biaya packing retur agar toko tahu wilayah mana yang perlu dibatasi.',
-    },
-    {
-        code: 'T3',
-        text: 'Brankas Bukti Packing menyimpan foto timbangan dan label resi ber-hash SHA-256 untuk otomatis masuk ke lampiran PDF banding.',
-    },
-] as const;
-
-const TAX_MARGIN_CHECKLIST = [
-    {
-        code: 'F3',
-        text: 'Pemeriksa pajak PMK 37/2025 memisahkan voucher toko dari dasar pajak, menandai PPh 22 retur yang belum balik, dan memantau batas Rp 500 juta.',
-    },
-    {
-        code: 'F4',
-        text: 'Deteksi SKU merugi menghitung laba bersih per produk setelah biaya admin, layanan, iklan, afiliasi, dan cadangan retur COD.',
-    },
-    {
-        code: 'T2',
-        text: 'Simulator harga dengan 5 slider (diskon promo, biaya admin, afiliasi, rasio retur COD, dan subsidi ongkir) lengkap dengan peringatan margin di bawah 5%.',
-    },
-    {
-        code: 'T4 & T6',
-        text: 'Pemantau kenaikan tarif biaya layanan antar bulan serta peringatan dini melalui Telegram, Webhook, atau email.',
-    },
-] as const;
-
-const DISCREPANCY_CATEGORIES = [
-    {
-        code: 'KATEGORI 01',
-        title: 'Selisih Berat & Biaya Layanan',
-        desc: 'Membandingkan biaya admin dan layanan sesuai kontrak toko terhadap potongan aktual pada mutasi cair.',
-        note: 'Foto timbangan tertaut (SHA-256)',
-    },
-    {
-        code: 'KATEGORI 02',
-        title: 'Ongkir Retur COD Ganda',
-        desc: 'Menandai pesanan COD kembali yang terkena potongan ongkir balik dua kali atau tidak sesuai bukti paket.',
-        note: 'Foto paket retur utuh tertaut',
-    },
-    {
-        code: 'KATEGORI 03',
-        title: 'Paket Hilang & Subsidi Ongkir',
-        desc: 'Mengurutkan pesanan dengan selisih di atas Rp 500 berdasarkan sisa jam batas waktu pengajuan klaim.',
-        note: 'Siap masuk berkas PDF banding',
-    },
-] as const;
-
-const MARGIN_CLASSIFICATION_RULES = [
-    {
-        zone: 'Rugi',
-        rule: 'Margin bersih < 0%',
-        action: 'Ditandai untuk penyesuaian harga atau jeda COD wilayah berisiko di Gerbang B.',
-        tone: 'text-[#7A1F1A]',
-    },
-    {
-        zone: 'Tipis',
-        rule: 'Margin bersih 0% sampai 8%',
-        action: 'Peringatan untuk meninjau diskon promo dan komisi afiliasi sebelum kampanye.',
-        tone: 'text-[#613E0E]',
-    },
-    {
-        zone: 'Sehat',
-        rule: 'Margin bersih > 8%',
-        action: 'Harga jual dipertahankan dan tidak diubah oleh agen.',
-        tone: 'text-[#15473E]',
-    },
-] as const;
-
-const WORKSPACE_MODULES = [
-    {
-        step: '01',
-        route: '/dashboard',
-        icon: 'dashboard',
-        title: 'Dashboard Pemulihan Kas & Kuota Pajak',
-        desc: 'Menampilkan total kas yang bisa diklaim, dana tertahan, tren pencairan bersih 14 hari per kanal (Shopee, TikTok Shop, Tokopedia), grafik kuota omzet PMK 37/2025 lintas toko dengan penanda 85% dan 95%, serta antrean 3 gerbang yang menunggu keputusan.',
-        points: ['Filter tren per kanal', 'Indikator batas Rp 500 juta', 'Pintasan ke gerbang aktif'],
-    },
-    {
-        step: '02',
-        route: '/ingest',
-        icon: 'upload_file',
-        title: 'Impor Data & Brankas Bukti Packing',
-        desc: 'Menyediakan 4 tab dalam satu halaman: unggah CSV mutasi lengkap dengan pemetaan kolom manual dan contoh CSV siap unduh, rekap e-Bupot PPh 22 bulanan, editor master HPP SKU, serta brankas foto timbangan dan label resi ber-hash SHA-256.',
-        points: ['4 tab input terpisah', 'Pemetaan kolom CSV kustom', 'Hash SHA-256 foto otomatis'],
-    },
-    {
-        step: '03',
-        route: '/agent',
-        icon: 'terminal',
-        title: 'Agentic Command Center',
-        desc: 'Anda menulis perintah audit dalam bahasa Indonesia atau memilih salah satu skenario cepat. Server menjalankan 6 alat hitung Rust lewat Google Gemini Live (dengan fallback otomatis model hemat token) atau mode simulasi, lalu menampilkan aliran langkah SSE dan laci JSON input/output.',
-        points: ['Streaming langkah SSE', 'Laci inspeksi JSON tiap tool', 'Mode ganda Gemini & simulasi'],
-    },
-    {
-        step: '04',
-        route: '/approvals',
-        icon: 'verified_user',
-        title: 'Antrean Persetujuan 3 Gerbang (HITL)',
-        desc: 'Di Gerbang A Anda memilih pesanan yang masuk PDF banding. Di Gerbang B Anda menyunting harga, mengatur jeda COD wilayah, atau menolak dengan catatan agar agen menghitung ulang usulan. Di Gerbang C Pemilik Toko mengunci kertas kerja pajak PMK 37/2025.',
-        points: ['Edit nominal sebelum setuju', 'Tolak & hitung ulang rencana', 'Token sah & pengunci HTTP 409'],
-    },
-    {
-        step: '05',
-        route: '/analytics',
-        icon: 'monitoring',
-        title: 'Margin & COD Lab',
-        desc: 'Menyajikan tabel laba rugi per SKU, peta wilayah retur COD per provinsi beserta biaya packing retur, simulator harga 5 slider yang memberi peringatan bila margin bersih turun di bawah 5%, serta pembanding kenaikan tarif layanan antar bulan.',
-        points: ['Simulator 5 slider', 'Peta retur COD per provinsi', 'Deteksi kenaikan tarif T6'],
-    },
-    {
-        step: '06',
-        route: '/audit',
-        icon: 'history_edu',
-        title: 'Audit Trail & Arsip Dokumen',
-        desc: 'Merekam setiap aksi agen, manusia, dan sistem secara permanen dengan hash SHA-256 yang bisa disaring per kategori. Dari halaman ini tim berwenang mengunduh ulang PDF banding, snapshot harga, PDF PPh 22, CSV Coretax, dan mengirim peringatan dini T4.',
-        points: ['Saringan 5 kategori log', '4 jenis dokumen siap unduh', 'Kirim peringatan Telegram/email'],
-    },
-] as const;
-
-const RBAC_MATRIX = [
-    {
-        role: 'Pemilik Toko',
-        ingest: 'Penuh (CSV, e-Bupot, SKU, foto)',
-        agent: 'Boleh jalankan',
-        gateAB: 'Bebas',
-        gateC: 'Boleh kunci',
-        alerts: 'Boleh kirim',
-        audit: 'Baca & unduh semua',
-    },
-    {
-        role: 'Admin Keuangan',
-        ingest: 'Penuh (CSV, e-Bupot, SKU, foto)',
-        agent: 'Boleh jalankan',
-        gateAB: 'Gate B maks +10%',
-        gateC: 'Ditolak (HTTP 403)',
-        alerts: 'Boleh kirim',
-        audit: 'Baca & unduh semua',
-    },
-    {
-        role: 'Admin Gudang',
-        ingest: 'Foto bukti packing saja',
-        agent: 'Ditolak (HTTP 403)',
-        gateAB: 'Ditolak (HTTP 403)',
-        gateC: 'Ditolak (HTTP 403)',
-        alerts: 'Ditolak (HTTP 403)',
-        audit: 'Nominal disembunyikan',
-    },
-    {
-        role: 'Akuntan Eksternal',
-        ingest: 'Lihat data terimpor saja',
-        agent: 'Baca jejak saja',
-        gateAB: 'Ditolak (HTTP 403)',
-        gateC: 'Ditolak (HTTP 403)',
-        alerts: 'Ditolak (HTTP 403)',
-        audit: 'Baca & unduh Coretax',
-    },
-] as const;
-
-const PILLAR_TABS: {
-    key: PillarTabKey;
-    title: string;
-    shortDesc: string;
-    badge: string;
-    heading: string;
-    summary: string;
-    items: { code: string; label: string; meta: string; status: string }[];
-}[] = [
-    {
-        key: 'tools',
-        title: '6 Alat Hitung di Backend Rust',
-        shortDesc: 'Agen memanggil fungsi Rust dan kueri MySQL terprogram tanpa menebak angka lewat teks.',
-        badge: 'Eksekusi Terprogram',
-        heading: 'Hitungan Rupiah Dikerjakan Kode Rust di Atas Basis Data',
-        summary:
-            'Setiap perintah pengguna dipecah menjadi pemanggilan fungsi yang tervalidasi di server Rust sehingga angka klaim, margin, dan pajak selalu konsisten dengan isi basis data.',
-        items: [
-            {
-                code: 'TOOL 01',
-                label: 'ingest_settlement_files',
-                meta: 'Membaca mutasi pencairan, e-Bupot, dan katalog SKU lintas toko',
-                status: 'Otonom',
-            },
-            {
-                code: 'TOOL 02',
-                label: 'run_payout_forensics',
-                meta: 'Menghitung selisih biaya admin, ongkir retur COD, dan paket hilang',
-                status: 'Otonom',
-            },
-            {
-                code: 'TOOL 03 & 04',
-                label: 'audit_pmk37_tax & detect_bleeding_skus',
-                meta: 'Memeriksa batas PPh 22 Rp 500 juta dan margin bersih per SKU',
-                status: 'Otonom',
-            },
-            {
-                code: 'TOOL 05 & 06',
-                label: 'dispatch_dispute_pack & apply_margin_and_tax',
-                meta: 'Menerbitkan PDF banding, memperbarui harga SKU, dan mengekspor CSV Coretax',
-                status: 'Wajib Izin',
-            },
-        ],
-    },
-    {
-        key: 'hitl',
-        title: '3 Gerbang Persetujuan Pemilik',
-        shortDesc: 'Aksi berisiko dijaga batas peran HTTP 403, token persetujuan, dan pengunci ganda HTTP 409.',
-        badge: 'Kendali Manusia',
-        heading: 'Pemilik Toko Memegang Keputusan Akhir Sebelum Dokumen Terbit',
-        summary:
-            'Agen menyiapkan rincian bukti dan usulan secara otomatis, lalu berhenti di tiga gerbang sampai pemilik atau peran yang berwenang memberi izin.',
-        items: [
-            {
-                code: 'GATE A',
-                label: 'Pengajuan Berkas Banding Payout & COD',
-                meta: 'Pemilik & Keuangan · PDF bukti resi beserta lampiran hash foto timbangan SHA-256',
-                status: 'Token Sah',
-            },
-            {
-                code: 'GATE B',
-                label: 'Penyesuaian Harga SKU Rugi & Jeda COD',
-                meta: 'Pemilik & Keuangan (maks +10%) · Pengunci proses ganda HTTP 409',
-                status: 'HTTP 409',
-            },
-            {
-                code: 'GATE C',
-                label: 'Penguncian Kertas Kerja Pajak PMK 37/2025',
-                meta: 'Khusus Pemilik Toko (HTTP 403 untuk peran lain) · CSV Coretax & PDF PPh 22',
-                status: 'HTTP 403',
-            },
-        ],
-    },
-    {
-        key: 'replan',
-        title: 'Hitung Ulang Saat Usulan Ditolak',
-        shortDesc: 'Jika Anda menolak usulan di gerbang, agen menghitung rencana baru sesuai catatan batasan Anda.',
-        badge: 'Rencana Adaptif',
-        heading: 'Menyesuaikan Usulan dengan Kebijakan Promo Toko Anda',
-        summary:
-            'Saat pemilik menolak rekomendasi kenaikan harga karena sedang masa promo, agen membaca batas maksimum dari catatan penolakan dan menyusun skenario pengganti.',
-        items: [
-            {
-                code: 'TAHAP 1',
-                label: 'Usulan Awal Ditolak dengan Catatan',
-                meta: 'Pengguna menuliskan batas persentase kenaikan harga yang diinginkan pada kolom catatan',
-                status: 'Tercatat',
-            },
-            {
-                code: 'TAHAP 2',
-                label: 'Sistem Menghitung Ulang Margin & Jeda COD',
-                meta: 'Membatasi kenaikan harga sesuai catatan dan menghitung penghematan jeda COD wilayah berisiko',
-                status: 'Otomatis',
-            },
-            {
-                code: 'TAHAP 3',
-                label: 'Usulan Revisi Muncul Kembali di Gerbang B',
-                meta: 'Siap ditinjau ulang tanpa mengulang pembacaan mutasi pesanan dari awal',
-                status: 'Siap Dicek',
-            },
-        ],
-    },
-    {
-        key: 'audit',
-        title: 'Catatan Audit SHA-256 & Dua Mode Mesin',
-        shortDesc: 'Tetap berjalan baik memakai Google Gemini Live maupun mode simulasi tanpa API key.',
-        badge: 'Keandalan & Audit',
-        heading: 'Catatan Permanen yang Siap Diuji Kapan Saja',
-        summary:
-            'Setiap langkah agen, persetujuan, dan penolakan dicatat permanen dengan hash SHA-256. Saat GEMINI_API_KEY kosong, mode simulasi menjaga seluruh fitur tetap berjalan.',
-        items: [
-            {
-                code: 'MODE 1',
-                label: 'Google Gemini Live (Hemat Token)',
-                meta: 'Utama gemini-3.5-flash-lite dengan fallback otomatis ke gemini-3.1-flash-lite dan gemini-3-flash-preview',
-                status: 'Siap Pakai',
-            },
-            {
-                code: 'MODE 2',
-                label: 'Mode Simulasi Deterministik',
-                meta: 'Menjalankan 6 fungsi Rust yang sama tanpa bergantung pada koneksi LLM luar',
-                status: 'Stabil',
-            },
-            {
-                code: 'AUDIT',
-                label: 'Catatan Permanen Ber-Hash SHA-256',
-                meta: 'Merekam aktor, peran tim, waktu kejadian, dan sidik jari setiap dokumen keluaran',
-                status: 'Terkunci',
-            },
-        ],
-    },
-];
+const MARGIN_RULE_TONES = ['text-[#7A1F1A]', 'text-[#613E0E]', 'text-[#15473E]'] as const;
+const GATE_ROW_IDS = ['GATE A', 'GATE B', 'GATE C'] as const;
+const GATE_ROW_COLORS = ['text-[#7A1F1A]', 'text-[#4A551F]', 'text-[#15473E]'] as const;
 
 export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProps) {
-    const { t } = useTranslation();
+    const { t, i18n } = useTranslation();
+    const activeLocale = normalizeLocale(i18n.resolvedLanguage ?? i18n.language);
+    const [content, setContent] = useState<FeaturesContent>(() => getCachedFeaturesContent(activeLocale));
     const [entering, setEntering] = useState(false);
     const [activePillar, setActivePillar] = useState<PillarTabKey>('tools');
+
+    useEffect(() => {
+        let cancelled = false;
+        const cached = getCachedFeaturesContent(activeLocale);
+        if (activeLocale === 'id' || cached !== getCachedFeaturesContent('id')) {
+            setContent(cached);
+        }
+        void loadFeaturesContent(activeLocale).then((loaded) => {
+            if (!cancelled) {
+                setContent(loaded);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [activeLocale]);
 
     const enterSandbox = () => {
         setEntering(true);
@@ -381,7 +114,7 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                         <div className="max-w-[780px]">
                             <h1 className="kc-load-1 flex flex-col gap-2.5 font-display text-[38px] sm:text-[52px] lg:text-[60px] font-medium leading-[1.12] tracking-[-0.025em] text-[#1F3D2B]">
                                 <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                    Nusawache.web.id · Fitur Audit &amp; Pajak UMKM
+                                    {t('features.heroEyebrow')}
                                 </span>
                                 <span>{t('features.heroTitle')}</span>
                             </h1>
@@ -428,12 +161,12 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                                 </span>
                                                 <span className="font-body text-[12px] text-[#ACBD5E]">
                                                     {aiEngineMode === 'gemini_live'
-                                                        ? 'Terhubung ke Gemini'
-                                                        : 'Mode simulasi aktif'}
+                                                        ? content.hero.engineLive
+                                                        : content.hero.engineFallback}
                                                 </span>
                                             </div>
                                             <span className="font-body text-[12px] text-[#E8DCC4]">
-                                                Pratinjau struktur ruang kerja
+                                                {content.hero.previewLabel}
                                             </span>
                                         </div>
 
@@ -441,32 +174,31 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                             <div className="md:col-span-5 rounded-[22px] bg-[#1F3D2B] text-[#FAF8F3] p-5 flex flex-col justify-between gap-4">
                                                 <div>
                                                     <p className="font-mono text-[11px] text-[#ACBD5E] uppercase">
-                                                        Ringkasan Audit CSV
+                                                        {content.hero.summaryEyebrow}
                                                     </p>
                                                     <p className="mt-1 font-mono text-[24px] sm:text-[28px] font-bold">
-                                                        Dari CSV Anda
+                                                        {content.hero.summaryValue}
                                                     </p>
                                                     <p className="mt-1 font-body text-[13px] text-[#E8DCC4]/88">
-                                                        Diisi otomatis setelah Anda mengunggah file mutasi atau masuk ke
-                                                        Sandbox
+                                                        {content.hero.summaryNote}
                                                     </p>
                                                 </div>
                                                 <div className="grid grid-cols-2 gap-2.5">
                                                     <div className="rounded-[14px] bg-white/10 p-3">
                                                         <p className="font-label text-[11px] text-[#E8DCC4]">
-                                                            Gerbang Izin
+                                                            {content.hero.gatesStatLabel}
                                                         </p>
                                                         <p className="font-mono text-[18px] font-bold mt-0.5">
                                                             <CountUpNumber
                                                                 value={stats.gatesEnforced}
-                                                                suffix=" Gerbang"
+                                                                suffix={content.hero.gatesStatSuffix}
                                                                 durationMs={900}
                                                             />
                                                         </p>
                                                     </div>
                                                     <div className="rounded-[14px] bg-white/10 p-3">
                                                         <p className="font-label text-[11px] text-[#E8DCC4]">
-                                                            Batas PMK 37
+                                                            {content.hero.pmkStatLabel}
                                                         </p>
                                                         <p className="font-mono text-[18px] font-bold text-[#ACBD5E] mt-0.5">
                                                             Rp 500 Jt
@@ -476,40 +208,21 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                             </div>
 
                                             <div className="md:col-span-7 flex flex-col gap-3">
-                                                {[
-                                                    {
-                                                        id: 'GATE A',
-                                                        title: 'Selisih Biaya Admin, Ongkir Retur & Paket Hilang',
-                                                        note: 'PDF + Bukti',
-                                                        noteColor: 'text-[#7A1F1A]',
-                                                    },
-                                                    {
-                                                        id: 'GATE B',
-                                                        title: 'Usulan Harga SKU Rugi & Jeda COD Wilayah',
-                                                        note: 'Bisa diedit',
-                                                        noteColor: 'text-[#4A551F]',
-                                                    },
-                                                    {
-                                                        id: 'GATE C',
-                                                        title: 'Kertas Kerja CSV Coretax PPh 22 PMK 37/2025',
-                                                        note: 'Khusus pemilik',
-                                                        noteColor: 'text-[#15473E]',
-                                                    },
-                                                ].map((row) => (
+                                                {content.hero.gateRows.map((row, idx) => (
                                                     <div
-                                                        key={row.id}
+                                                        key={GATE_ROW_IDS[idx]}
                                                         className="rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
                                                     >
                                                         <div className="flex items-center gap-3 min-w-0">
                                                             <span className="font-mono text-[11px] font-bold text-[#4A551F] shrink-0">
-                                                                {row.id}
+                                                                {GATE_ROW_IDS[idx]}
                                                             </span>
                                                             <span className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
                                                                 {row.title}
                                                             </span>
                                                         </div>
                                                         <span
-                                                            className={`font-body text-[12px] font-medium shrink-0 ${row.noteColor}`}
+                                                            className={`font-body text-[12px] font-medium shrink-0 ${GATE_ROW_COLORS[idx]}`}
                                                         >
                                                             {row.note}
                                                         </span>
@@ -530,7 +243,7 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                 </section>
 
                 {/* 2. Ecosystem Marquee Strip */}
-                <section aria-label="Ekosistem dan standar Nusawache" className="py-10 sm:py-12">
+                <section aria-label={content.marqueeAria} className="py-10 sm:py-12">
                     <div className="credix-container">
                         <div className="relative overflow-hidden py-2">
                             <div
@@ -586,15 +299,14 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                 <section className="credix-container py-16 sm:py-24">
                     <Reveal className="flex flex-col gap-6">
                         <h2 className="font-display text-[32px] sm:text-[46px] font-medium leading-[1.18] tracking-[-0.02em] max-w-[740px]">
-                            Menutup Kebocoran Kas dari Meja Packing hingga Kertas Kerja Pajak
+                            {content.modules.heading}
                         </h2>
                         <div className="grid grid-cols-1 md:grid-cols-[1.2fr_auto] gap-6 items-end pb-8 border-b border-[#1F3D2B]/16">
                             <p className="font-body text-[16px] leading-[1.6] text-[#1F3D2B]/78 max-w-[640px]">
-                                Setiap modul Nusawache menangani masalah operasional toko multi-marketplace, mulai dari
-                                impor CSV yang formatnya berbeda-beda sampai pencocokan bukti potong Coretax DJP.
+                                {content.modules.desc}
                             </p>
                             <Link href="/contact" className="credix-btn justify-self-start md:justify-self-end">
-                                Tanya Tim Kami
+                                {content.modules.cta}
                             </Link>
                         </div>
                     </Reveal>
@@ -604,19 +316,17 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                         <div className="flex flex-col gap-6">
                             <div>
                                 <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                    Modul Pencairan &amp; Bukti
+                                    {content.modules.mod1Eyebrow}
                                 </span>
                                 <h3 className="mt-3 font-display text-[28px] sm:text-[34px] font-medium leading-[1.2] tracking-[-0.02em]">
-                                    Cek Selisih Payout, Retur COD &amp; Foto Resi
+                                    {content.modules.mod1Title}
                                 </h3>
                                 <p className="mt-3 font-body text-[16px] leading-[1.6] text-[#1F3D2B]/80">
-                                    Tim keuangan tidak perlu mencocokkan ratusan baris mutasi secara manual. Sistem
-                                    merinci komponen potongan dan menautkan foto timbangan dari gudang ke dalam berkas
-                                    banding.
+                                    {content.modules.mod1Desc}
                                 </p>
                             </div>
                             <ul className="flex flex-col gap-4">
-                                {FORENSIC_CHECKLIST.map((item) => (
+                                {content.modules.forensicChecklist.map((item) => (
                                     <li key={item.code} className="flex items-start gap-3.5">
                                         <span
                                             aria-hidden="true"
@@ -638,18 +348,20 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                         <div className="rounded-[24px] bg-[#FAF8F3] border border-[#1F3D2B]/14 p-5 sm:p-6 credix-shadow">
                             <div className="flex items-center justify-between gap-2 pb-4 border-b border-[#1F3D2B]/12">
                                 <div>
-                                    <p className="font-label text-[12px] text-[#355240]">Aturan Pemeriksaan · F2</p>
+                                    <p className="font-label text-[12px] text-[#355240]">
+                                        {content.modules.discrepancyEyebrow}
+                                    </p>
                                     <p className="font-display text-[18px] font-semibold mt-0.5">
-                                        Tiga Jenis Selisih yang Dideteksi
+                                        {content.modules.discrepancyTitle}
                                     </p>
                                 </div>
                                 <span className="font-mono text-[12px] font-semibold text-[#4A551F]">
-                                    Ambang &gt; Rp 500
+                                    {content.modules.discrepancyBadge}
                                 </span>
                             </div>
 
                             <div className="mt-4 flex flex-col gap-3">
-                                {DISCREPANCY_CATEGORIES.map((item) => (
+                                {content.modules.discrepancyCategories.map((item) => (
                                     <div
                                         key={item.code}
                                         className="rounded-[16px] bg-[#E8DCC4]/55 p-4 flex flex-col gap-1.5"
@@ -674,26 +386,30 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                     <Reveal className="mt-8 rounded-[24px] bg-[#E8DCC4] border border-[#1F3D2B]/12 p-7 sm:p-[50px] grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-center">
                         <div className="order-2 lg:order-1 rounded-[24px] bg-[#FAF8F3] border border-[#1F3D2B]/14 p-5 sm:p-6 credix-shadow">
                             <div className="pb-4 border-b border-[#1F3D2B]/12">
-                                <p className="font-label text-[12px] text-[#355240]">Aturan Klasifikasi Margin · F4</p>
+                                <p className="font-label text-[12px] text-[#355240]">
+                                    {content.modules.marginRuleEyebrow}
+                                </p>
                                 <p className="font-display text-[18px] font-semibold mt-0.5">
-                                    Rumus Hitung Laba Bersih per SKU
+                                    {content.modules.marginRuleTitle}
                                 </p>
                             </div>
 
                             <div className="mt-4 rounded-[14px] bg-[#1F3D2B] text-[#FAF8F3] px-4 py-3.5 font-mono text-[12.5px] leading-relaxed">
-                                <span className="text-[#ACBD5E]">Laba Bersih</span> = Dana Cair - (HPP + Biaya Packing)
-                                - Biaya Iklan
+                                <span className="text-[#ACBD5E]">{content.modules.formulaLabel}</span>
+                                {content.modules.formulaBody}
                             </div>
 
                             <div className="mt-4 flex flex-col gap-3">
-                                {MARGIN_CLASSIFICATION_RULES.map((item) => (
+                                {content.modules.marginRules.map((item, idx) => (
                                     <div
                                         key={item.zone}
                                         className="rounded-[16px] bg-[#E8DCC4]/55 p-4 flex flex-col gap-1"
                                     >
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className={`font-display text-[15.5px] font-bold ${item.tone}`}>
-                                                Zona {item.zone}
+                                            <span
+                                                className={`font-display text-[15.5px] font-bold ${MARGIN_RULE_TONES[idx] ?? 'text-[#1F3D2B]'}`}
+                                            >
+                                                {content.modules.zonePrefix} {item.zone}
                                             </span>
                                             <span className="font-mono text-[12px] font-semibold text-[#1F3D2B]">
                                                 {item.rule}
@@ -708,18 +424,17 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                         <div className="order-1 lg:order-2 flex flex-col gap-6">
                             <div>
                                 <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                    Pajak &amp; Margin Produk
+                                    {content.modules.mod2Eyebrow}
                                 </span>
                                 <h3 className="mt-3 font-display text-[28px] sm:text-[34px] font-medium leading-[1.2] tracking-[-0.02em]">
-                                    Deteksi SKU Merugi &amp; Rekonsiliasi PMK 37/2025
+                                    {content.modules.mod2Title}
                                 </h3>
                                 <p className="mt-3 font-body text-[16px] leading-[1.6] text-[#1F3D2B]/80">
-                                    Hitung laba bersih setelah biaya iklan, komisi afiliasi, dan retur COD, lalu
-                                    cocokkan gabungan omzet lintas toko terhadap batas bebas PPh Pasal 22 Rp 500 juta.
+                                    {content.modules.mod2Desc}
                                 </p>
                             </div>
                             <ul className="flex flex-col gap-4">
-                                {TAX_MARGIN_CHECKLIST.map((item) => (
+                                {content.modules.taxMarginChecklist.map((item) => (
                                     <li key={item.code} className="flex items-start gap-3.5">
                                         <span
                                             aria-hidden="true"
@@ -745,14 +460,13 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                     <div className="grid grid-cols-1 lg:grid-cols-[0.72fr_1.28fr] gap-10 lg:gap-16 items-start">
                         <Reveal className="lg:sticky lg:top-[104px] flex flex-col gap-5">
                             <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                Alur Aplikasi Lengkap
+                                {content.walkthrough.eyebrow}
                             </span>
                             <h2 className="font-display text-[30px] sm:text-[42px] font-medium leading-[1.18] tracking-[-0.02em]">
-                                Enam Halaman yang Menjalankan Audit dari Awal sampai Arsip
+                                {content.walkthrough.title}
                             </h2>
                             <p className="font-body text-[16px] leading-[1.6] text-[#1F3D2B]/78">
-                                Mulai dari unggah CSV mutasi harian, jalankan pemeriksaan agen dengan bukti terbuka,
-                                putuskan di 3 gerbang persetujuan, sampai mengunduh berkas banding PDF dan CSV Coretax.
+                                {content.walkthrough.desc}
                             </p>
                             <div className="pt-2">
                                 <button
@@ -761,7 +475,7 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                     onClick={enterSandbox}
                                     className="credix-btn-solid"
                                 >
-                                    {entering ? 'Memuat...' : 'Masuk ke Sandbox'}
+                                    {entering ? t('common.loading') : content.walkthrough.enterCta}
                                 </button>
                             </div>
                             <figure className="mt-3 max-w-[360px]">
@@ -770,7 +484,7 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                         <source srcSet="/images/credix/packing-station-full.webp" type="image/webp" />
                                         <img
                                             src="/images/credix/packing-station-full.jpg"
-                                            alt="Stasiun pengemasan paket UMKM dengan rak dus dan komputer pencatat resi"
+                                            alt={content.walkthrough.figureAlt}
                                             loading="lazy"
                                             width={1080}
                                             height={1620}
@@ -779,13 +493,13 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                     </picture>
                                 </div>
                                 <figcaption className="mt-2.5 font-body text-[13px] leading-[1.5] text-[#355240]">
-                                    Dokumentasi stasiun packing sebagai rujukan bukti timbangan dan resi.
+                                    {content.walkthrough.figureCaption}
                                 </figcaption>
                             </figure>
                         </Reveal>
 
                         <div className="border-t border-[#1F3D2B]/16">
-                            {WORKSPACE_MODULES.map((mod) => (
+                            {content.walkthrough.workspaces.map((mod) => (
                                 <Reveal
                                     key={mod.route}
                                     className="py-7 border-b border-[#1F3D2B]/16 flex flex-col gap-3"
@@ -830,32 +544,7 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                     </div>
 
                     <div className="mt-14 grid grid-cols-1 md:grid-cols-3 gap-6">
-                        {[
-                            {
-                                icon: 'account_balance_wallet',
-                                code: 'F2 · FORENSIK SALDO',
-                                title: 'Bandingkan Ekspektasi vs Cair',
-                                desc: 'Setiap pesanan ditelusuri dari harga jual, voucher toko, potongan layanan, hingga dana akhir yang masuk ke rekening.',
-                                metric: '> Rp 500',
-                                sub: 'Ambang deteksi selisih per pesanan',
-                            },
-                            {
-                                icon: 'terminal',
-                                code: 'F5 · SESI AGEN SSE',
-                                title: 'Jejak Penalaran Transparan',
-                                desc: 'Setiap langkah dekomposisi tugas, input argumen, dan hasil JSON alat Rust bisa diputar ulang lewat stream SSE.',
-                                metric: '6 / 6 Tool',
-                                sub: 'Eksekusi berurutan dengan laci JSON terbuka',
-                            },
-                            {
-                                icon: 'description',
-                                code: 'F7 · ARSIP CORETAX',
-                                title: 'Berkas Banding & Pajak 1-Klik',
-                                desc: 'Setelah disetujui di Gerbang HITL, server Rust membuat PDF banding, snapshot harga, PDF PPh 22, dan CSV Coretax.',
-                                metric: 'PDF + CSV',
-                                sub: 'Dibuat native Rust tanpa layanan pihak ketiga',
-                            },
-                        ].map((card, idx) => (
+                        {content.walkthrough.outputs.map((card, idx) => (
                             <Reveal
                                 key={card.code}
                                 delayMs={idx * 70}
@@ -886,32 +575,7 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                     </div>
 
                     <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                        {[
-                            {
-                                src: '/images/credix/seller-tablet-shelf.jpg',
-                                alt: 'Penjual memeriksa stok dan pesanan lewat tablet di depan rak paket',
-                                title: 'Stok & Bukti Pesanan',
-                                caption: 'Catat varian SKU dan resi sejak paket diambil dari rak.',
-                            },
-                            {
-                                src: '/images/credix/tape-dispenser-close.jpg',
-                                alt: 'Tangan memasang lakban pada dus pengiriman memakai dispenser',
-                                title: 'Pengemasan & Resi',
-                                caption: 'Siapkan dus sesuai ukuran produk sebelum berat dicatat kurir.',
-                            },
-                            {
-                                src: '/images/credix/sealing-parcel-box.jpg',
-                                alt: 'Close-up penyegelan sambungan kardus paket dengan lakban bening',
-                                title: 'Penyegelan & Timbangan',
-                                caption: 'Simpan foto segel dan angka timbangan dengan hash SHA-256.',
-                            },
-                            {
-                                src: '/images/credix/calc-desk.jpg',
-                                alt: 'Meja kerja rekonsiliasi dengan kalkulator dan catatan transaksi',
-                                title: 'Audit HPP & Pajak',
-                                caption: 'Cocokkan potongan biaya, voucher toko, dan omzet gabungan CSV.',
-                            },
-                        ].map((shot, idx) => (
+                        {content.walkthrough.shots.map((shot, idx) => (
                             <Reveal key={shot.src} delayMs={idx * 55}>
                                 <figure className="flex flex-col gap-2.5">
                                     <div className="aspect-[16/10] w-full rounded-[20px] overflow-hidden border border-[#1F3D2B]/12 bg-[#1F3D2B]">
@@ -945,24 +609,19 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                 <section id="gerbang-fitur" className="credix-container py-16 sm:py-24 scroll-mt-[90px]">
                     <Reveal className="max-w-[760px]">
                         <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                            Arsitektur Agen AI
+                            {content.pillars.eyebrow}
                         </span>
                         <h2 className="mt-3 font-display text-[32px] sm:text-[46px] font-medium leading-[1.18] tracking-[-0.02em]">
-                            Empat Pilar Kerja Agen AI dan Persetujuan Manusia
+                            {content.pillars.title}
                         </h2>
                         <p className="mt-4 font-body text-[16px] leading-[1.6] text-[#1F3D2B]/78">
-                            Pilih salah satu pilar di kiri untuk melihat bagaimana Nusawache menjalankan alat hitung,
-                            menyusun rencana ulang, dan menjaga setiap keputusan penting tetap di tangan Anda.
+                            {content.pillars.desc}
                         </p>
                     </Reveal>
 
                     <div className="mt-10 grid grid-cols-1 lg:grid-cols-[0.42fr_0.58fr] gap-6 lg:gap-8 items-stretch">
-                        <div
-                            role="tablist"
-                            aria-label="Empat pilar arsitektur Nusawache"
-                            className="flex flex-col gap-3.5"
-                        >
-                            {PILLAR_TABS.map((tab) => {
+                        <div role="tablist" aria-label={content.pillars.tablistAria} className="flex flex-col gap-3.5">
+                            {content.pillars.tabs.map((tab) => {
                                 const isActive = tab.key === activePillar;
                                 return (
                                     <button
@@ -996,7 +655,7 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                             })}
                         </div>
 
-                        {PILLAR_TABS.map((pillar) => {
+                        {content.pillars.tabs.map((pillar) => {
                             const isActive = pillar.key === activePillar;
                             return (
                                 <div
@@ -1047,7 +706,7 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
 
                                     <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[#1F3D2B]/14">
                                         <p className="font-body text-[13.5px] text-[#1F3D2B]/78">
-                                            Untuk mencoba memakai data contoh, buka Sandbox 450 pesanan.
+                                            {content.pillars.footerNote}
                                         </p>
                                         <button
                                             type="button"
@@ -1055,7 +714,7 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                             onClick={enterSandbox}
                                             className="credix-btn-solid"
                                         >
-                                            {entering ? 'Memuat...' : 'Buka Sandbox'}
+                                            {entering ? t('common.loading') : content.pillars.footerCta}
                                         </button>
                                     </div>
                                 </div>
@@ -1069,51 +728,55 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                     <Reveal className="rounded-[24px] bg-[#E8DCC4] border border-[#1F3D2B]/12 p-7 sm:p-[50px] grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] gap-10 items-center">
                         <div>
                             <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                PMK 37/2025 · Aturan Resmi
+                                {content.pmk.eyebrow}
                             </span>
                             <h2 className="mt-3 font-display text-[28px] sm:text-[36px] font-medium leading-[1.2] tracking-[-0.02em]">
-                                Pemantau Batas Omzet Rp 500 Juta/Tahun Lintas Marketplace
+                                {content.pmk.title}
                             </h2>
                             <p className="mt-3 font-body text-[16px] leading-[1.6] text-[#1F3D2B]/80">
-                                Penjual yang mengelola beberapa toko sering terlambat menyadari gabungan omzet
-                                tahunannya mendekati batas bebas PPh Pasal 22 sebesar 0,5%. Setelah Anda mengunggah CSV
-                                tiap toko, Nusawache menjumlahkannya otomatis dengan penanda peringatan di 85% dan 95%.
+                                {content.pmk.desc}
                             </p>
                         </div>
 
                         <div className="rounded-[22px] bg-[#FAF8F3] border border-[#1F3D2B]/14 p-6">
                             <div className="flex items-end justify-between gap-4">
                                 <div>
-                                    <p className="font-label text-[12px] text-[#355240]">
-                                        Batas Bebas PPh 22 per 1 NIK/NPWP 16 Digit
-                                    </p>
+                                    <p className="font-label text-[12px] text-[#355240]">{content.pmk.capLabel}</p>
                                     <p className="mt-1 font-mono text-[26px] font-bold tabular-nums">Rp 500.000.000</p>
                                 </div>
-                                <span className="font-mono text-[14px] font-bold text-[#4A551F]">Tarif 0,5%</span>
+                                <span className="font-mono text-[14px] font-bold text-[#4A551F]">
+                                    {content.pmk.rateBadge}
+                                </span>
                             </div>
 
                             <div className="mt-4 grid grid-cols-[85fr_10fr_5fr] h-3 rounded-full overflow-hidden border border-[#1F3D2B]/12">
-                                <div className="bg-[#ACBD5E]" title="0% sampai 85%: Aman (Rp 0 - Rp 425 Jt)" />
-                                <div className="bg-[#D9A74A]" title="85% sampai 95%: Peringatan (Rp 425 - Rp 475 Jt)" />
-                                <div className="bg-[#B84A44]" title="95% sampai 100%: Siaga (Rp 475 - Rp 500 Jt)" />
+                                <div className="bg-[#ACBD5E]" title={content.pmk.barSafeTitle} />
+                                <div className="bg-[#D9A74A]" title={content.pmk.barWarnTitle} />
+                                <div className="bg-[#B84A44]" title={content.pmk.barAlertTitle} />
                             </div>
                             <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-[#355240]">
-                                <span>Aman s.d. 85% (Rp 425 Jt)</span>
-                                <span>Siaga 95% (Rp 475 Jt)</span>
+                                <span>{content.pmk.barSafeLabel}</span>
+                                <span>{content.pmk.barAlertLabel}</span>
                             </div>
 
                             <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
                                 <div className="rounded-[12px] bg-[#E8DCC4]/60 p-3">
                                     <p className="font-label text-[11px] font-semibold text-[#1F3D2B]">Shopee</p>
-                                    <p className="font-body text-[11.5px] text-[#355240] mt-0.5">Dari CSV Anda</p>
+                                    <p className="font-body text-[11.5px] text-[#355240] mt-0.5">
+                                        {content.pmk.fromCsv}
+                                    </p>
                                 </div>
                                 <div className="rounded-[12px] bg-[#E8DCC4]/60 p-3">
                                     <p className="font-label text-[11px] font-semibold text-[#1F3D2B]">TikTok Shop</p>
-                                    <p className="font-body text-[11.5px] text-[#355240] mt-0.5">Dari CSV Anda</p>
+                                    <p className="font-body text-[11.5px] text-[#355240] mt-0.5">
+                                        {content.pmk.fromCsv}
+                                    </p>
                                 </div>
                                 <div className="rounded-[12px] bg-[#E8DCC4]/60 p-3">
                                     <p className="font-label text-[11px] font-semibold text-[#1F3D2B]">Tokopedia</p>
-                                    <p className="font-body text-[11.5px] text-[#355240] mt-0.5">Dari CSV Anda</p>
+                                    <p className="font-body text-[11.5px] text-[#355240] mt-0.5">
+                                        {content.pmk.fromCsv}
+                                    </p>
                                 </div>
                             </div>
                         </div>
@@ -1124,15 +787,14 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#1F3D2B]/14">
                             <div>
                                 <span className="font-label text-[12.5px] font-semibold uppercase tracking-[0.06em] text-[#4A551F]">
-                                    Kontrol Akses Peran (RBAC)
+                                    {content.rbac.eyebrow}
                                 </span>
                                 <h2 className="mt-2 font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] tracking-[-0.02em]">
                                     {t('features.rbacTitle')}
                                 </h2>
                             </div>
                             <p className="font-body text-[14.5px] leading-[1.55] text-[#1F3D2B]/78 max-w-[420px]">
-                                Di dalam Sandbox Anda bisa mengganti peran kapan saja untuk menguji penolakan HTTP 403
-                                dan penyembunyian data keuangan bagi Admin Gudang.
+                                {content.rbac.desc}
                             </p>
                         </div>
 
@@ -1141,30 +803,30 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                 <thead>
                                     <tr className="border-b border-[#1F3D2B]/16">
                                         <th className="py-3 pr-4 font-label text-[12px] font-semibold uppercase tracking-[0.04em] text-[#355240]">
-                                            Peran
+                                            {content.rbac.colRole}
                                         </th>
                                         <th className="py-3 px-3 font-label text-[12px] font-semibold uppercase tracking-[0.04em] text-[#355240]">
-                                            Impor &amp; Bukti
+                                            {content.rbac.colIngest}
                                         </th>
                                         <th className="py-3 px-3 font-label text-[12px] font-semibold uppercase tracking-[0.04em] text-[#355240]">
-                                            Agen Audit
+                                            {content.rbac.colAgent}
                                         </th>
                                         <th className="py-3 px-3 font-label text-[12px] font-semibold uppercase tracking-[0.04em] text-[#355240]">
-                                            Gate A &amp; B
+                                            {t('features.rbacColGateAB')}
                                         </th>
                                         <th className="py-3 px-3 font-label text-[12px] font-semibold uppercase tracking-[0.04em] text-[#355240]">
-                                            Gate C (Pajak)
+                                            {t('features.rbacColGateC')}
                                         </th>
                                         <th className="py-3 px-3 font-label text-[12px] font-semibold uppercase tracking-[0.04em] text-[#355240]">
-                                            Peringatan T4
+                                            {content.rbac.colAlerts}
                                         </th>
                                         <th className="py-3 pl-3 font-label text-[12px] font-semibold uppercase tracking-[0.04em] text-[#355240]">
-                                            Arsip &amp; Coretax
+                                            {content.rbac.colAudit}
                                         </th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {RBAC_MATRIX.map((row) => (
+                                    {content.rbac.rows.map((row) => (
                                         <tr
                                             key={row.role}
                                             className="border-b border-[#1F3D2B]/10 last:border-b-0 align-top"
@@ -1179,7 +841,9 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                                 {row.agent}
                                             </td>
                                             <td className="py-4 px-3 font-body text-[13.5px] text-[#1F3D2B]/84">
-                                                {row.gateAB}
+                                                {row.gateAB === '__FINANCE_GATE_AB__'
+                                                    ? t('features.rbacFinanceGateAB')
+                                                    : row.gateAB}
                                             </td>
                                             <td className="py-4 px-3 font-body text-[13.5px] text-[#1F3D2B]/84">
                                                 {row.gateC}
@@ -1207,19 +871,17 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                     </span>
                                 </div>
                                 <h3 className="mt-5 font-display text-[24px] sm:text-[28px] font-medium leading-[1.2]">
-                                    Generator PDF Banding &amp; CSV Coretax Native Rust
+                                    {content.lowerCards.card1Title}
                                 </h3>
                                 <p className="mt-3 font-body text-[15.5px] leading-[1.6] text-[#1F3D2B]/80">
-                                    Setiap berkas PDF 1.4 banding, lampiran hash bukti timbangan, snapshot harga SKU,
-                                    PDF surat pernyataan PMK 37/2025, dan CSV Coretax dibuat langsung oleh server Rust
-                                    tanpa mengirim data transaksi ke layanan pihak ketiga.
+                                    {content.lowerCards.card1Desc}
                                 </p>
                             </div>
                             <Link
                                 href="/blog"
                                 className="inline-flex items-center gap-1.5 font-label text-[15px] font-semibold text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F] transition-colors"
                             >
-                                Baca panduan format dokumen
+                                {content.lowerCards.card1Link}
                             </Link>
                         </Reveal>
 
@@ -1234,19 +896,17 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                     </span>
                                 </div>
                                 <h3 className="mt-5 font-display text-[24px] sm:text-[28px] font-medium leading-[1.2]">
-                                    Mode Sandbox Terpisah dari Akun Asli
+                                    {content.lowerCards.card2Title}
                                 </h3>
                                 <p className="mt-3 font-body text-[15.5px] leading-[1.6] text-[#1F3D2B]/80">
-                                    Pengguna baru yang masuk dengan Google atau email mulai dari data kosong yang siap
-                                    diisi CSV sendiri. Data sintetis 450 pesanan hanya dimuat bila Anda menekan tombol
-                                    Coba Sandbox.
+                                    {content.lowerCards.card2Desc}
                                 </p>
                             </div>
                             <Link
                                 href="/about"
                                 className="inline-flex items-center gap-1.5 font-label text-[15px] font-semibold text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F] transition-colors"
                             >
-                                Kenali tim &amp; peta jalan Nusawache
+                                {content.lowerCards.card2Link}
                             </Link>
                         </Reveal>
                     </div>

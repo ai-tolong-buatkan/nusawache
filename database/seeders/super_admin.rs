@@ -16,6 +16,17 @@ pub async fn super_admin() -> laravel::Result<()> {
     let name = seed_cfg.name.trim();
     let password = seed_cfg.password.as_str();
 
+    if !matches!(
+        config.app.env,
+        laravel::config::app::Environment::Local | laravel::config::app::Environment::Testing
+    ) && (password.trim().is_empty() || password == "SuperAdmin#2026")
+    {
+        return Err(laravel::abort_with(
+            500,
+            "SUPER_ADMIN_PASSWORD wajib diubah dari nilai default sebelum menjalankan seeder di produksi.",
+        ));
+    }
+
     let mut admin = User::first_or_create(
         User::email.eq(&email),
         create!(User {

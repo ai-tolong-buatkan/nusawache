@@ -1,5 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { DataTable, type DataTableColumn } from '../../components/DataTable';
 import { Modal } from '../../components/Modal';
@@ -34,34 +35,34 @@ interface RbacMatrix {
 
 const PROTECTED_SUPER_ADMIN_PERMISSIONS = new Set(['platform.admin', 'platform.rbac.manage', 'platform.users.manage']);
 
-const ROLE_SHORT_LABELS: Record<string, { label: string; icon: string }> = {
-    super_admin: { label: 'Super Admin', icon: 'admin_panel_settings' },
-    owner: { label: 'Pemilik', icon: 'storefront' },
-    finance_admin: { label: 'Keuangan', icon: 'payments' },
-    warehouse_admin: { label: 'Gudang', icon: 'inventory_2' },
-    accountant: { label: 'Akuntan', icon: 'policy' },
+const ROLE_SHORT_LABELS: Record<string, { labelKey: string; icon: string }> = {
+    super_admin: { labelKey: 'adminUi.roleSuperAdminShort', icon: 'admin_panel_settings' },
+    owner: { labelKey: 'adminUi.roleOwnerShort', icon: 'storefront' },
+    finance_admin: { labelKey: 'adminUi.roleFinanceShort', icon: 'payments' },
+    warehouse_admin: { labelKey: 'adminUi.roleWarehouseShort', icon: 'inventory_2' },
+    accountant: { labelKey: 'adminUi.roleAccountantShort', icon: 'policy' },
 };
 
-const PERMISSION_META: Record<string, { label: string; icon: string; tier: PlanTierDisplay }> = {
-    'platform.admin': { label: 'Konsol Super Admin', icon: 'admin_panel_settings', tier: 'internal' },
-    'platform.maintenance': { label: 'Mode Maintenance 503', icon: 'construction', tier: 'internal' },
-    'platform.users.manage': { label: 'Kelola Akun & Sesi', icon: 'manage_accounts', tier: 'internal' },
-    'platform.rbac.manage': { label: 'Matriks Hak Akses', icon: 'key', tier: 'internal' },
-    'platform.sandbox.seed': { label: 'Reset Dataset Sandbox', icon: 'science', tier: 'internal' },
-    'sales.ingest': { label: 'Impor Mutasi & HPP', icon: 'upload_file', tier: 'free' },
-    'vault.upload': { label: 'Brankas Bukti Foto', icon: 'photo_camera', tier: 'free' },
-    'agent.run': { label: 'Cek Toko Otomatis', icon: 'fact_check', tier: 'free' },
-    'gate.approve_low': { label: 'Gerbang A: Banding Klaim', icon: 'gavel', tier: 'free' },
-    'tax.export': { label: 'Jejak Audit & PDF Banding', icon: 'history_edu', tier: 'free' },
-    'gate.approve_b': { label: 'Gerbang B: Harga & COD', icon: 'sell', tier: 'plus' },
-    'ops.manage': { label: 'Biaya Luar, Promo & Aturan', icon: 'tune', tier: 'plus' },
-    'ocr.scan': { label: 'Scan OCR Resi & Nota', icon: 'document_scanner', tier: 'plus' },
-    'cod.screen': { label: 'Skrining COD WhatsApp', icon: 'local_shipping', tier: 'plus' },
-    'team.manage': { label: 'Manajemen Anggota Tim', icon: 'group_add', tier: 'plus' },
-    'gate.approve_c': { label: 'Gerbang C: Kunci Pajak PMK 37', icon: 'account_balance', tier: 'pro' },
-    'tax.coretax': { label: 'e-Bupot & Ekspor Coretax DJP', icon: 'download', tier: 'pro' },
-    'market.price': { label: 'Cek Harga Pasar Kompetitor', icon: 'travel_explore', tier: 'pro' },
-    'alerts.dispatch': { label: 'Peringatan SLA Telegram/Email', icon: 'notifications_active', tier: 'pro' },
+const PERMISSION_META: Record<string, { labelKey: string; icon: string; tier: PlanTierDisplay }> = {
+    'platform.admin': { labelKey: 'adminUi.permPlatformAdmin', icon: 'admin_panel_settings', tier: 'internal' },
+    'platform.maintenance': { labelKey: 'adminUi.permPlatformMaint', icon: 'construction', tier: 'internal' },
+    'platform.users.manage': { labelKey: 'adminUi.permPlatformUsers', icon: 'manage_accounts', tier: 'internal' },
+    'platform.rbac.manage': { labelKey: 'adminUi.permPlatformRbac', icon: 'key', tier: 'internal' },
+    'platform.sandbox.seed': { labelKey: 'adminUi.permPlatformSeed', icon: 'science', tier: 'internal' },
+    'sales.ingest': { labelKey: 'adminUi.permSalesIngest', icon: 'upload_file', tier: 'free' },
+    'vault.upload': { labelKey: 'adminUi.permVaultUpload', icon: 'photo_camera', tier: 'free' },
+    'agent.run': { labelKey: 'adminUi.permAgentRun', icon: 'fact_check', tier: 'free' },
+    'gate.approve_low': { labelKey: 'adminUi.permGateA', icon: 'gavel', tier: 'free' },
+    'tax.export': { labelKey: 'adminUi.permTaxExport', icon: 'history_edu', tier: 'free' },
+    'gate.approve_b': { labelKey: 'adminUi.permGateB', icon: 'sell', tier: 'plus' },
+    'ops.manage': { labelKey: 'adminUi.permOpsManage', icon: 'tune', tier: 'plus' },
+    'ocr.scan': { labelKey: 'adminUi.permOcrScan', icon: 'document_scanner', tier: 'plus' },
+    'cod.screen': { labelKey: 'adminUi.permCodScreen', icon: 'local_shipping', tier: 'plus' },
+    'team.manage': { labelKey: 'adminUi.permTeamManage', icon: 'group_add', tier: 'plus' },
+    'gate.approve_c': { labelKey: 'adminUi.permGateC', icon: 'account_balance', tier: 'pro' },
+    'tax.coretax': { labelKey: 'adminUi.permTaxCoretax', icon: 'download', tier: 'pro' },
+    'market.price': { labelKey: 'adminUi.permMarketPrice', icon: 'travel_explore', tier: 'pro' },
+    'alerts.dispatch': { labelKey: 'adminUi.permAlerts', icon: 'notifications_active', tier: 'pro' },
 };
 
 function computeRoleTier(role: RbacRoleItem, permissions: RbacPermissionItem[]): PlanTierDisplay {
@@ -86,6 +87,7 @@ function tierOfPermission(perm: RbacPermissionItem): PlanTierDisplay {
 }
 
 export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix }) {
+    const { t } = useTranslation();
     const [selectedGroup, setSelectedGroup] = useState<string>('all');
     const [seedingRbac, setSeedingRbac] = useState(false);
     const [updatingPermissionKey, setUpdatingPermissionKey] = useState<string | null>(null);
@@ -142,27 +144,24 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
     const columns: DataTableColumn<RbacPermissionItem>[] = [
         {
             key: 'perm',
-            header: 'Fitur & Izin',
+            header: t('adminUi.rbacColPerm'),
             render: (perm) => {
-                const meta = PERMISSION_META[perm.name] ?? {
-                    label: perm.name,
-                    icon: 'key',
-                    tier: 'free' as PlanTierDisplay,
-                };
+                const meta = PERMISSION_META[perm.name];
+                const label = meta ? t(meta.labelKey) : perm.name;
                 return (
                     <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-[10px] bg-[#FAF8F3] border border-[#1F3D2B]/12 text-[#4A551F] inline-flex items-center justify-center shrink-0">
                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                                {meta.icon}
+                                {meta?.icon ?? 'key'}
                             </span>
                         </div>
                         <div className="min-w-0">
-                            <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{meta.label}</p>
+                            <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{label}</p>
                             <p className="font-mono text-[11px] text-[#355240]">{perm.name}</p>
                         </div>
                         <button
                             type="button"
-                            aria-label={`Detail izin ${perm.name}`}
+                            aria-label={t('adminUi.permDetailAria', { name: perm.name })}
                             onClick={() => setSelectedPerm(perm)}
                             className="w-7 h-7 rounded-full border border-[#1F3D2B]/12 bg-[#FAF8F3] inline-flex items-center justify-center text-[#355240] hover:bg-[#E8DCC4] shrink-0"
                         >
@@ -176,7 +175,7 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
         },
         {
             key: 'tier',
-            header: 'Paket SaaS',
+            header: t('landing.pricingEyebrow'),
             render: (perm) => {
                 const tier = tierOfPermission(perm);
                 if (tier === 'internal' || perm.name.startsWith('platform.')) {
@@ -186,7 +185,7 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
                     <div className="inline-flex items-center gap-2">
                         <PlanTierBadge tier={tier} />
                         <select
-                            aria-label={`Paket SaaS minimum untuk ${perm.name}`}
+                            aria-label={t('adminUi.minTierAria', { name: perm.name })}
                             value={tier}
                             disabled={updatingTierId === perm.id}
                             onChange={(e) => handleChangePermissionTier(perm.id, e.target.value)}
@@ -202,7 +201,7 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
         },
         ...rbacMatrix.roles.map((role): DataTableColumn<RbacPermissionItem> => ({
             key: `role-${role.id}`,
-            header: ROLE_SHORT_LABELS[role.name]?.label ?? role.name,
+            header: ROLE_SHORT_LABELS[role.name] ? t(ROLE_SHORT_LABELS[role.name].labelKey) : role.name,
             align: 'center',
             render: (perm) => {
                 const granted = role.permissionIds.includes(perm.id);
@@ -216,8 +215,10 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
                         disabled={busy || lockedCore}
                         title={
                             lockedCore
-                                ? 'Izin inti Super Admin tidak dapat dicabut'
-                                : `${granted ? 'Cabut' : 'Berikan'} ${perm.name} untuk ${role.name}`
+                                ? t('adminUi.corePermLocked')
+                                : granted
+                                  ? t('adminUi.revokePerm', { perm: perm.name, role: role.name })
+                                  : t('adminUi.grantPerm', { perm: perm.name, role: role.name })
                         }
                         onChange={() => handleTogglePermission(role.id, perm.id, granted)}
                         className="w-4 h-4 accent-[#1F3D2B] disabled:opacity-50"
@@ -228,17 +229,17 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
     ];
 
     return (
-        <AppShell activeNav="admin-rbac" breadcrumb="Hak Akses & SaaS">
+        <AppShell activeNav="admin-rbac" breadcrumb={t('adminUi.tabRbac')}>
             <SuperAdminSubnav active="rbac" />
 
             <PageHeader
                 icon="key"
-                title="Hak Akses"
-                accent="& Paket SaaS"
-                subtitle="Atur izin Spatie per role dan pemetaan paket Free, Plus, dan Pro."
+                title={t('adminUi.rbacTitle')}
+                accent={t('adminUi.rbacAccent')}
+                subtitle={t('adminUi.rbacSubtitle')}
                 badge={
                     <StatusBadge tone="accent" icon="verified_user">
-                        {rbacMatrix.modelRoleAssignmentsCount} penugasan
+                        {t('adminUi.assignmentsBadge', { count: rbacMatrix.modelRoleAssignmentsCount })}
                     </StatusBadge>
                 }
                 actions={
@@ -258,7 +259,7 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                 sync
                             </span>
-                            <span>{seedingRbac ? 'Menyinkronkan...' : 'Sinkronkan Default'}</span>
+                            <span>{seedingRbac ? t('adminUi.syncing') : t('adminUi.syncDefaults')}</span>
                         </button>
                     </div>
                 }
@@ -268,7 +269,7 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
             {rbacMatrix.roles.length > 0 && (
                 <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     {rbacMatrix.roles.map((role) => {
-                        const meta = ROLE_SHORT_LABELS[role.name] ?? { label: role.displayName, icon: 'badge' };
+                        const meta = ROLE_SHORT_LABELS[role.name];
                         const roleTier = computeRoleTier(role, rbacMatrix.permissions);
                         return (
                             <div
@@ -278,17 +279,17 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
                                 <div className="flex items-center gap-2.5 min-w-0">
                                     <div className="w-8 h-8 rounded-[10px] bg-[#E8DCC4] text-[#1F3D2B] inline-flex items-center justify-center shrink-0">
                                         <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                                            {meta.icon}
+                                            {meta?.icon ?? 'badge'}
                                         </span>
                                     </div>
                                     <span className="font-title text-[13.5px] font-semibold text-[#1F3D2B] truncate">
-                                        {meta.label}
+                                        {meta ? t(meta.labelKey) : role.displayName}
                                     </span>
                                 </div>
                                 <div className="flex items-center justify-between gap-2">
                                     <PlanTierBadge tier={roleTier} />
                                     <span className="font-mono text-[11.5px] font-semibold text-[#355240] tabular-nums">
-                                        {role.permissionIds.length} izin
+                                        {t('adminUi.permsCount', { count: role.permissionIds.length })}
                                     </span>
                                 </div>
                             </div>
@@ -305,7 +306,7 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
                             key_off
                         </span>
                         <p className="font-title text-[15px] font-semibold text-[#1F3D2B]">
-                            Matriks RBAC Spatie belum disemai
+                            {t('adminUi.rbacNotSeeded')}
                         </p>
                         <button
                             type="button"
@@ -313,13 +314,17 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
                             onClick={handleSeedRbac}
                             className="credix-btn-solid h-[40px] px-5 text-[13px]"
                         >
-                            {seedingRbac ? 'Menyemai...' : 'Inisialisasi RBAC Spatie'}
+                            {seedingRbac ? t('adminUi.seeding') : t('adminUi.initRbacBtn')}
                         </button>
                     </div>
                 ) : (
                     <>
                         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
-                            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter grup izin">
+                            <div
+                                className="flex flex-wrap gap-1.5"
+                                role="group"
+                                aria-label={t('adminUi.permGroupAria')}
+                            >
                                 <button
                                     type="button"
                                     aria-pressed={selectedGroup === 'all'}
@@ -333,7 +338,7 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
                                     <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                         apps
                                     </span>
-                                    <span>Semua ({rbacMatrix.permissions.length})</span>
+                                    <span>{t('adminUi.allCount', { count: rbacMatrix.permissions.length })}</span>
                                 </button>
                                 {groups.map((group) => {
                                     const active = selectedGroup === group;
@@ -363,12 +368,12 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
                         </div>
 
                         <DataTable
-                            caption="Matriks hak akses Spatie role dan permission"
+                            caption={t('adminUi.rbacCaption')}
                             columns={columns}
                             rows={visiblePermissions}
                             rowKey={(perm) => perm.id}
                             pageSize={20}
-                            itemLabel="izin"
+                            itemLabel={t('adminUi.permItemLabel')}
                         />
                     </>
                 )}
@@ -379,18 +384,28 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
                 open={Boolean(selectedPerm)}
                 onClose={() => setSelectedPerm(null)}
                 icon={selectedPerm ? (PERMISSION_META[selectedPerm.name]?.icon ?? 'key') : 'key'}
-                title={selectedPerm ? (PERMISSION_META[selectedPerm.name]?.label ?? selectedPerm.name) : ''}
+                title={
+                    selectedPerm
+                        ? PERMISSION_META[selectedPerm.name]
+                            ? t(PERMISSION_META[selectedPerm.name].labelKey)
+                            : selectedPerm.name
+                        : ''
+                }
                 subtitle={selectedPerm ? `${selectedPerm.name} · ${selectedPerm.groupName}` : undefined}
                 size="sm"
             >
                 {selectedPerm && (
                     <div className="flex flex-col gap-3">
                         <div className="flex items-center justify-between rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
-                            <span className="font-label text-[12px] text-[#355240]">Pemetaan Paket SaaS</span>
+                            <span className="font-label text-[12px] text-[#355240]">
+                                {t('adminUi.tierMappingLabel')}
+                            </span>
                             <PlanTierBadge tier={tierOfPermission(selectedPerm)} />
                         </div>
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
-                            <p className="font-label text-[11px] uppercase text-[#4A551F]">Deskripsi Izin</p>
+                            <p className="font-label text-[11px] uppercase text-[#4A551F]">
+                                {t('adminUi.permDescLabel')}
+                            </p>
                             <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">{selectedPerm.description}</p>
                         </div>
                     </div>

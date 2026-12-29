@@ -1,5 +1,6 @@
 import { Link, useForm, usePage } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { CredixFooter } from '../../components/CredixFooter';
 import { CredixNavbar } from '../../components/CredixNavbar';
@@ -15,6 +16,7 @@ interface AdminLoginProps {
 }
 
 export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
+    const { t } = useTranslation();
     const page = usePage<SharedPageProps>();
     const statusMessage = typeof page.props.status === 'string' ? page.props.status : null;
     const [showPassword, setShowPassword] = useState(false);
@@ -37,13 +39,12 @@ export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
             <main className="flex-1 pt-[110px] sm:pt-[124px] pb-[84px]">
                 <div className="credix-container flex flex-col items-center">
                     <div className="flex flex-col items-center text-center gap-[9px]">
-                        <span className="credix-tag">Platform Owner Portal · RBAC Guard</span>
+                        <span className="credix-tag">{t('authPages.adminTag')}</span>
                         <h1 className="font-display text-[32px] sm:text-[46px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
-                            Portal Masuk Super Admin
+                            {t('authPages.adminTitle')}
                         </h1>
                         <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
-                            Khusus pemilik website Nusawache untuk mengelola maintenance, status aktif akun, audit IP,
-                            dan fondasi hak akses RBAC. Akun UMKM tidak dapat masuk lewat portal ini.
+                            {t('authPages.adminSubtitle')}
                         </p>
                     </div>
 
@@ -78,7 +79,7 @@ export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
                                     Lockout 5x / 15m
                                 </span>
                                 <span className="rounded-full border border-[#E8DCC4]/25 bg-white/10 px-3 py-1 font-mono text-[11px] text-[#E8DCC4]">
-                                    Audit IP Aktif
+                                    {t('authPages.adminAuditBadge')}
                                 </span>
                             </div>
 
@@ -87,7 +88,7 @@ export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
                                     htmlFor="admin-email"
                                     className="font-body text-[16px] font-medium text-[#FAF8F3]"
                                 >
-                                    Email Super Admin
+                                    {t('authPages.adminEmailLabel')}
                                 </label>
                                 <input
                                     id="admin-email"
@@ -110,7 +111,7 @@ export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
                                     htmlFor="admin-password"
                                     className="font-body text-[16px] font-medium text-[#FAF8F3]"
                                 >
-                                    Kata Sandi
+                                    {t('auth.password')}
                                 </label>
                                 <div className="relative">
                                     <input
@@ -120,13 +121,13 @@ export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
                                         autoComplete="current-password"
                                         value={form.data.password}
                                         onChange={(event) => form.setData('password', event.target.value)}
-                                        placeholder="Masukkan kata sandi Super Admin"
+                                        placeholder={t('authPages.adminPasswordPlaceholder')}
                                         required
                                         className="credix-input-glass w-full pr-12"
                                     />
                                     <button
                                         type="button"
-                                        aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                        aria-label={t('authPages.togglePasswordAria')}
                                         aria-pressed={showPassword}
                                         onClick={() => setShowPassword((prev) => !prev)}
                                         className="absolute right-4 top-1/2 -translate-y-1/2 text-[#E8DCC4] hover:text-[#FAF8F3]"
@@ -144,7 +145,7 @@ export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
                             {seedShortcut && (
                                 <div className="rounded-[14px] border border-[#E8DCC4]/20 bg-white/8 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                                     <span className="font-mono text-[11.5px] text-[#E8DCC4]/85">
-                                        Shortcut Data Seed:
+                                        {t('auth.seedShortcutLabel')}
                                     </span>
                                     <button
                                         type="button"
@@ -161,7 +162,7 @@ export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
                                         <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                             bolt
                                         </span>
-                                        <span>Isi Akun Super Admin Seed</span>
+                                        <span>{t('authPages.adminFillSeed')}</span>
                                     </button>
                                 </div>
                             )}
@@ -173,7 +174,9 @@ export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
                                         checked={form.data.remember}
                                         onChange={(event) => form.setData('remember', event.target.checked)}
                                     />
-                                    <span className="font-body text-[14px] text-[#E8DCC4]">Ingat sesi terenkripsi</span>
+                                    <span className="font-body text-[14px] text-[#E8DCC4]">
+                                        {t('authPages.adminRemember')}
+                                    </span>
                                 </label>
 
                                 <button
@@ -181,25 +184,23 @@ export default function AdminLogin({ seedShortcut = null }: AdminLoginProps) {
                                     disabled={form.processing}
                                     className="credix-btn sm:w-auto w-full"
                                 >
-                                    {form.processing ? 'Memverifikasi RBAC...' : 'Masuk Konsol Super Admin'}
+                                    {form.processing ? t('authPages.adminVerifying') : t('authPages.adminSubmit')}
                                 </button>
                             </div>
 
                             <p className="pt-2 border-t border-[#E8DCC4]/20 font-mono text-[12px] leading-[1.5] text-[#E8DCC4]/80">
-                                Akun Super Admin disemai dari database seeder (<code>SUPER_ADMIN_EMAIL</code> /{' '}
-                                <code>SUPER_ADMIN_PASSWORD</code>). Jalankan <code>cargo run -- db:seed</code> bila DB
-                                masih kosong.
+                                {t('authPages.adminSeedNote')}
                             </p>
                         </form>
                     </div>
 
                     <p className="mt-6 font-body text-[15px] text-[#1F3D2B]/80">
-                        Bukan pemilik website?{' '}
+                        {t('authPages.notSiteOwner')}{' '}
                         <Link
                             href="/login"
                             className="font-semibold text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F]"
                         >
-                            Masuk sebagai Akun UMKM
+                            {t('authPages.loginAsStore')}
                         </Link>
                     </p>
                 </div>

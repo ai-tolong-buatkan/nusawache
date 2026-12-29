@@ -186,12 +186,24 @@ pub async fn scan_ocr(
     }
 
     let bytes = input.image.bytes().await?;
-    let mime = input.image.content_type().unwrap_or("image/jpeg").to_string();
+    let raw_mime = input.image.content_type().unwrap_or("").to_string();
+    let is_svg =
+        raw_mime.to_ascii_lowercase().contains("svg") || bytes.starts_with(b"<svg") || bytes.starts_with(b"<?xml");
+    let mime = if is_svg {
+        "image/svg+xml"
+    } else {
+        let Some((_, detected_mime)) = sanitize::detect_safe_receipt_upload(&bytes) else {
+            return Err(laravel::abort_with(
+                422,
+                "Format dokumen OCR harus berupa gambar asli (PNG, JPG, GIF, WebP), PDF, atau SVG resi.",
+            ));
+        };
+        detected_mime
+    };
 
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
-    let result =
-        ocr::scan_document_image(cfg, user.owner_id(), user.can_view_financials(), &bytes, &mime, mode).await?;
+    let result = ocr::scan_document_image(cfg, user.owner_id(), user.can_view_financials(), &bytes, mime, mode).await?;
     Ok(Json(result))
 }
 
@@ -224,6 +236,12 @@ pub async fn store_return_inspection(
     let cond = input.physical_condition.trim().to_ascii_lowercase();
     if !ALLOWED_RETURN_CONDITIONS.contains(&cond.as_str()) {
         return Err(laravel::abort_with(422, "Kondisi fisik paket retur tidak dikenali."));
+    }
+    if !(0..=500_000_000).contains(&input.claim_amount_idr) {
+        return Err(laravel::abort_with(
+            422,
+            "Nominal klaim retur harus antara Rp 0 dan Rp 500.000.000.",
+        ));
     }
 
     let owner_id = user.owner_id();
@@ -431,10 +449,10 @@ pub async fn store_operating_expense(
     if !ALLOWED_EXPENSE_CATEGORIES.contains(&category.as_str()) {
         return Err(laravel::abort_with(422, "Kategori biaya operasional tidak dikenali."));
     }
-    if input.amount_idr <= 0 {
+    if input.amount_idr <= 0 || input.amount_idr > 10_000_000_000 {
         return Err(laravel::abort_with(
             422,
-            "Nominal biaya operasional harus lebih dari Rp 0.",
+            "Nominal biaya operasional harus antara Rp 1 dan Rp 10.000.000.000.",
         ));
     }
 
@@ -599,8 +617,17 @@ pub async fn store_promo_proposal(
     Valid(input): Valid<StorePromoProposalInput>,
 ) -> laravel::Result<Redirect> {
     crate::models::ensure_user_permission(&user, "ops.manage", "Pengajuan Paket Promo Bundling").await?;
-    if input.bundle_price_idr < 1_000 {
-        return Err(laravel::abort_with(422, "Harga paket bundling minimal Rp 1.000."));
+    if !(1_000..=500_000_000).contains(&input.bundle_price_idr) {
+        return Err(laravel::abort_with(
+            422,
+            "Harga paket bundling harus antara Rp 1.000 dan Rp 500.000.000.",
+        ));
+    }
+    if !(0..=500_000_000).contains(&input.campaign_subsidy_idr) {
+        return Err(laravel::abort_with(
+            422,
+            "Subsidi kampanye harus antara Rp 0 dan Rp 500.000.000.",
+        ));
     }
 
     let owner_id = user.owner_id();
@@ -874,6 +901,15 @@ pub async fn store_cod_risk_review(
 ) -> laravel::Result<Redirect> {
     crate::models::ensure_user_permission(&user, "cod.screen", "Saring Pesanan COD").await?;
 
+    if input.quantity < 1 {
+        return Err(laravel::abort_with(422, "Jumlah pesanan COD minimal 1 unit."));
+    }
+    if !(1_000..=500_000_000).contains(&input.cod_total_idr) {
+        return Err(laravel::abort_with(
+            422,
+            "Total pesanan COD harus antara Rp 1.000 dan Rp 500.000.000.",
+        ));
+    }
     let owner_id = user.owner_id();
     let rows = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(owner_id))
@@ -887,7 +923,7 @@ pub async fn store_cod_risk_review(
         .map(|h| h.rts_rate_pct)
         .unwrap_or(4.0);
     let rts_bps = (rts_pct * 100.0).round() as i32;
-    let total = input.cod_total_idr.max(1_000);
+    let total = input.cod_total_idr;
 
     let (risk_level, risk_reason) = if (rts_pct >= 9.0 && total >= 200_000) || total >= 450_000 {
         (
@@ -1038,26 +1074,6 @@ pub async fn store_team_member(
     }
     crate::models::ensure_user_permission(&user, "team.manage", "Manajemen Anggota Tim").await?;
 
-    let ws_tier = crate::models::resolve_workspace_plan_tier(&user).await?;
-    let raw_max_staff = crate::models::max_staff_for_tier(ws_tier);
-    let has_override = crate::models::user_has_explicit_allow(user.id, "team.manage").await?;
-    let max_staff = if raw_max_staff == 0 && has_override {
-        3
-    } else {
-        raw_max_staff
-    };
-    let current_staff = User::query().filter(User::team_owner_id.eq(user.id)).count().await? as usize;
-    if current_staff >= max_staff {
-        return Err(laravel::abort_with(
-            403,
-            format!(
-                "Paket {} mendukung maksimal {} akun staf tambahan. Upgrade paket di menu Paket & Tagihan untuk menambah tim.",
-                User::plan_tier_label(ws_tier),
-                max_staff
-            ),
-        ));
-    }
-
     let role = input.role.trim().to_ascii_lowercase();
     if !ALLOWED_TEAM_ROLES.contains(&role.as_str()) {
         return Err(laravel::abort_with(
@@ -1067,33 +1083,77 @@ pub async fn store_team_member(
     }
 
     let email = input.email.trim().to_lowercase();
-    let existing = User::query().filter(User::email.eq(email.clone())).first().await?;
-    if existing.is_some() {
-        return Err(laravel::abort_with(
-            422,
-            "Email tersebut sudah terdaftar. Gunakan alamat email staf yang berbeda.",
-        ));
-    }
+    let member_name = input.name.trim().to_string();
+    let password = input.password.clone();
+    let owner_snapshot = user.clone();
+    let role_for_tx = role.clone();
+    let email_for_tx = email.clone();
 
-    let member = create!(User {
-        name: input.name.trim(),
-        email: &email,
-        email_verified_at: laravel::now(),
-        password: input.password.as_str(),
-        role: &role,
-        plan_tier: &user.plan_tier,
-        entity_name: &user.entity_name,
-        npwp16: &user.npwp16,
-        tax_status: &user.tax_status,
-        has_exemption_letter: user.has_exemption_letter,
-        is_sandbox: false,
-        is_active: true,
-        failed_login_attempts: 0,
-        team_owner_id: Some(user.id),
+    let member = laravel::db::transaction(async move |_tx| {
+        let locked_owner = User::query()
+            .filter(User::id.eq(owner_snapshot.id))
+            .lock_for_update()
+            .first()
+            .await?
+            .unwrap_or_else(|| owner_snapshot.clone());
+
+        let ws_tier = crate::models::resolve_workspace_plan_tier(&locked_owner).await?;
+        let raw_max_staff = crate::models::max_staff_for_tier(ws_tier);
+        let has_override = crate::models::user_has_explicit_allow(locked_owner.id, "team.manage").await?;
+        let max_staff = if raw_max_staff == 0 && has_override {
+            3
+        } else {
+            raw_max_staff
+        };
+        let current_staff = User::query()
+            .filter(User::team_owner_id.eq(locked_owner.id))
+            .count()
+            .await? as usize;
+        if current_staff >= max_staff {
+            return Err(laravel::abort_with(
+                403,
+                format!(
+                    "Paket {} mendukung maksimal {} akun staf tambahan. Upgrade paket di menu Paket & Tagihan untuk menambah tim.",
+                    User::plan_tier_label(ws_tier),
+                    max_staff
+                ),
+            ));
+        }
+
+        if User::query()
+            .filter(User::email.eq(email_for_tx.clone()))
+            .first()
+            .await?
+            .is_some()
+        {
+            return Err(laravel::abort_with(
+                422,
+                "Email tersebut sudah terdaftar. Gunakan alamat email staf yang berbeda.",
+            ));
+        }
+
+        let created = create!(User {
+            name: member_name.as_str(),
+            email: &email_for_tx,
+            email_verified_at: laravel::now(),
+            password: password.as_str(),
+            role: &role_for_tx,
+            plan_tier: &locked_owner.plan_tier,
+            entity_name: &locked_owner.entity_name,
+            npwp16: &locked_owner.npwp16,
+            tax_status: &locked_owner.tax_status,
+            has_exemption_letter: locked_owner.has_exemption_letter,
+            is_sandbox: false,
+            is_active: true,
+            failed_login_attempts: 0,
+            team_owner_id: Some(locked_owner.id),
+        })
+        .await?;
+
+        sync_user_role_pivot(created.id, &role_for_tx).await?;
+        Ok(created)
     })
     .await?;
-
-    sync_user_role_pivot(member.id, &role).await?;
 
     audit::record(
         user.id,
@@ -1185,6 +1245,7 @@ pub async fn remove_team_member(
     let email = member.email.clone();
     let name = member.name.clone();
 
+    crate::http::handlers::security::revoke_user_sessions(member.id).await;
     ModelHasRole::query()
         .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(member.id))
         .delete()

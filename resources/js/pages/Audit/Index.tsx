@@ -1,5 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { DataTable, type DataTableColumn } from '../../components/DataTable';
 import { FeatureGate, useFeatureAccess } from '../../components/FeatureGate';
@@ -8,6 +9,7 @@ import { IconTabs, type IconTabItem } from '../../components/IconTabs';
 import { Modal } from '../../components/Modal';
 import { PageHeader } from '../../components/PageHeader';
 import { PlanTierBadge, StatusBadge, type BadgeTone } from '../../components/StatusBadge';
+import { translateBackendText } from '../../i18n/backendMapper';
 import { AppShell } from '../../layouts/AppShell';
 
 type AuditTopTab = 'packs' | 'team' | 'logs';
@@ -66,11 +68,11 @@ interface AuditProps {
 }
 
 const CLAIM_STATUS_OPTIONS = [
-    { value: 'draft', label: 'Belum Diajukan' },
-    { value: 'submitted', label: 'Diajukan' },
-    { value: 'in_review', label: 'Diproses Marketplace' },
-    { value: 'recovered', label: 'Dana Cair' },
-    { value: 'rejected', label: 'Ditolak' },
+    { value: 'draft', labelKey: 'backend.statusDraft' },
+    { value: 'submitted', labelKey: 'backend.statusSubmitted' },
+    { value: 'in_review', labelKey: 'backend.statusInReview' },
+    { value: 'recovered', labelKey: 'backend.statusRecovered' },
+    { value: 'rejected', labelKey: 'backend.statusRejected' },
 ] as const;
 
 function claimTone(status: string): BadgeTone {
@@ -99,6 +101,7 @@ export default function AuditIndex({
     canManageTeam = false,
     canViewFinancials,
 }: AuditProps) {
+    const { t } = useTranslation();
     const [activeTab, setActiveTab] = useState<AuditTopTab>('packs');
     const [activeFilter, setActiveFilter] = useState<FilterCategory>('all');
     const [logSearch, setLogSearch] = useState('');
@@ -137,7 +140,7 @@ export default function AuditIndex({
 
     if (!canViewFinancials) {
         return (
-            <AppShell activeNav="audit" breadcrumb="Audit & Arsip">
+            <AppShell activeNav="audit" breadcrumb={t('audit.breadcrumb')}>
                 <section className="rounded-[24px] bg-white border border-[#1F3D2B]/12 p-6 sm:p-8 flex flex-col gap-4 max-w-[700px]">
                     <div className="flex items-start gap-3.5">
                         <div className="w-11 h-11 rounded-[14px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
@@ -147,18 +150,16 @@ export default function AuditIndex({
                         </div>
                         <div>
                             <StatusBadge tone="accent" icon="inventory_2">
-                                Akses Tim Gudang
+                                {t('agent.warehouseBadge')}
                             </StatusBadge>
                             <h1 className="font-display text-[24px] font-bold text-[#1F3D2B] mt-2">
-                                Arsip Pajak Khusus Pemilik, Keuangan &amp; Akuntan
+                                {t('audit.restrictedTitle')}
                             </h1>
-                            <p className="font-body text-[13.5px] text-[#355240] mt-1">
-                                Buka Impor &amp; Vault untuk memeriksa hash bukti foto timbangan.
-                            </p>
+                            <p className="font-body text-[13.5px] text-[#355240] mt-1">{t('audit.restrictedSub')}</p>
                         </div>
                     </div>
                     <Link href="/ingest" className="credix-btn-solid w-fit">
-                        Buka Impor &amp; Vault
+                        {t('agent.openIngestBtn')}
                     </Link>
                 </section>
             </AppShell>
@@ -272,51 +273,57 @@ export default function AuditIndex({
     });
 
     const topTabs: IconTabItem<AuditTopTab>[] = [
-        { key: 'packs', label: 'Dokumen Resmi', icon: 'folder_managed', count: packs.length },
+        { key: 'packs', label: t('audit.tabPacks'), icon: 'folder_managed', count: packs.length },
         {
             key: 'team',
-            label: 'Anggota Tim',
+            label: t('audit.tabTeam'),
             icon: 'group',
             count: teamMembers.length,
             locked: !teamAccess.canAct,
             tierBadge: teamAccess.requiredTier,
         },
-        { key: 'logs', label: 'Jejak Audit', icon: 'policy', count: logs.length },
+        { key: 'logs', label: t('audit.tabLogs'), icon: 'policy', count: logs.length },
     ];
 
     const filterTabs: { key: FilterCategory; label: string }[] = [
-        { key: 'all', label: `Semua (${logs.length})` },
-        { key: 'hitl', label: 'Persetujuan' },
-        { key: 'claim', label: 'Klaim' },
-        { key: 'tax', label: 'Pajak' },
-        { key: 'pricing', label: 'Harga' },
-        { key: 'ingest', label: 'Impor' },
+        { key: 'all', label: t('adminUi.allCount', { count: logs.length }) },
+        { key: 'hitl', label: t('audit.filterHitl') },
+        { key: 'claim', label: t('audit.filterClaim') },
+        { key: 'tax', label: t('audit.filterTax') },
+        { key: 'pricing', label: t('audit.filterPricing') },
+        { key: 'ingest', label: t('audit.filterIngest') },
     ];
 
     const packColumns: DataTableColumn<PackProp>[] = [
         {
             key: 'doc',
-            header: 'Dokumen',
+            header: t('audit.colDoc'),
             render: (pack) => (
                 <div>
-                    <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{pack.title}</p>
+                    <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">
+                        {translateBackendText(pack.title, t)}
+                    </p>
                     <p className="font-mono text-[11.5px] text-[#355240]">{pack.fileName}</p>
                 </div>
             ),
         },
         {
             key: 'category',
-            header: 'Kategori',
-            render: (pack) => <StatusBadge tone="accent">{pack.category}</StatusBadge>,
+            header: t('adminUi.colCategory'),
+            render: (pack) => <StatusBadge tone="accent">{translateBackendText(pack.category, t)}</StatusBadge>,
         },
         {
             key: 'claimStatus',
-            header: 'Status Klaim',
-            render: (pack) => <StatusBadge tone={claimTone(pack.claimStatus)}>{pack.claimStatusLabel}</StatusBadge>,
+            header: t('audit.colClaimStatus'),
+            render: (pack) => (
+                <StatusBadge tone={claimTone(pack.claimStatus)}>
+                    {translateBackendText(pack.claimStatusLabel, t)}
+                </StatusBadge>
+            ),
         },
         {
             key: 'recovered',
-            header: 'Kas Cair',
+            header: t('audit.colRecovered'),
             align: 'right',
             render: (pack) => (
                 <span className="font-mono text-[12.5px] font-semibold text-[#15473E] tabular-nums">
@@ -326,7 +333,7 @@ export default function AuditIndex({
         },
         {
             key: 'action',
-            header: 'Aksi',
+            header: t('adminUi.colActions'),
             align: 'right',
             render: (pack) => {
                 const isCoretaxPack = pack.packType === 'coretax_csv' || pack.packType === 'pmk37_letter_pdf';
@@ -350,7 +357,7 @@ export default function AuditIndex({
                                 <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                     {!canUpdateClaimStatus || !gateLowAccess.canAct ? 'lock' : 'edit'}
                                 </span>
-                                <span>Status</span>
+                                <span>{t('adminUi.colStatus')}</span>
                             </button>
                         )}
                         {locked ? (
@@ -358,13 +365,13 @@ export default function AuditIndex({
                                 <button
                                     type="button"
                                     disabled
-                                    aria-label={`Unduh ${pack.title} (Nonaktif)`}
+                                    aria-label={`${t('audit.downloadBtn')} ${pack.title} (Nonaktif)`}
                                     className="credix-btn-solid h-[34px] px-3 text-[12px] opacity-50 cursor-not-allowed"
                                 >
                                     <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                         lock
                                     </span>
-                                    <span>Unduh</span>
+                                    <span>{t('audit.downloadBtn')}</span>
                                 </button>
                                 {targetAccess.lockReason === 'tier_locked' && (
                                     <Link
@@ -381,7 +388,7 @@ export default function AuditIndex({
                                 <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                     download
                                 </span>
-                                <span>Unduh</span>
+                                <span>{t('audit.downloadBtn')}</span>
                             </a>
                         )}
                     </div>
@@ -393,7 +400,7 @@ export default function AuditIndex({
     const teamColumns: DataTableColumn<TeamMemberProp>[] = [
         {
             key: 'name',
-            header: 'Staf',
+            header: t('audit.colStaff'),
             render: (member) => (
                 <div>
                     <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{member.name}</p>
@@ -403,32 +410,32 @@ export default function AuditIndex({
         },
         {
             key: 'role',
-            header: 'Peran',
+            header: t('adminUi.colRole'),
             render: (member) =>
                 canManageTeam ? (
                     <select
-                        aria-label={`Ubah peran untuk ${member.name}`}
+                        aria-label={t('adminUi.changeRoleAria', { email: member.email })}
                         value={member.role}
                         disabled={updatingMemberId === member.id}
                         onChange={(e) => handleChangeMemberRole(member.id, e.target.value)}
                         className="rounded-[10px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-2.5 py-1.5 font-label text-[12.5px] text-[#1F3D2B]"
                     >
-                        <option value="warehouse_admin">Admin Gudang</option>
-                        <option value="finance_admin">Admin Keuangan</option>
-                        <option value="accountant">Akuntan Eksternal</option>
+                        <option value="warehouse_admin">{t('backend.roleWarehouse')}</option>
+                        <option value="finance_admin">{t('backend.roleFinance')}</option>
+                        <option value="accountant">{t('backend.roleAccountant')}</option>
                     </select>
                 ) : (
-                    <StatusBadge tone="accent">{member.roleLabel}</StatusBadge>
+                    <StatusBadge tone="accent">{translateBackendText(member.roleLabel, t)}</StatusBadge>
                 ),
         },
         {
             key: 'created',
-            header: 'Terdaftar',
+            header: t('audit.colRegistered'),
             render: (member) => <span className="font-mono text-[12px] text-[#355240]">{member.createdAt}</span>,
         },
         {
             key: 'action',
-            header: 'Aksi',
+            header: t('adminUi.colActions'),
             align: 'right',
             render: (member) =>
                 canManageTeam ? (
@@ -438,10 +445,10 @@ export default function AuditIndex({
                         onClick={() => setMemberToRemove(member)}
                         className="rounded-full border border-[#9B2C26]/30 bg-[#F7E4E2] px-3 h-[34px] font-label text-[12px] font-semibold text-[#7A1F1A] hover:bg-[#F0D3CF]"
                     >
-                        Cabut
+                        {t('audit.revokeBtn')}
                     </button>
                 ) : (
-                    <span className="text-[12px] text-[#355240]">Aktif</span>
+                    <span className="text-[12px] text-[#355240]">{t('security.activeBadge')}</span>
                 ),
         },
     ];
@@ -449,12 +456,12 @@ export default function AuditIndex({
     const logColumns: DataTableColumn<AuditLogProp>[] = [
         {
             key: 'time',
-            header: 'Waktu',
+            header: t('adminUi.colTime'),
             render: (row) => <span className="font-mono text-[12px] text-[#355240] whitespace-nowrap">{row.time}</span>,
         },
         {
             key: 'actor',
-            header: 'Pelaku',
+            header: t('adminUi.colActor'),
             render: (row) => (
                 <div className="inline-flex items-center gap-2">
                     <span className="material-symbols-outlined text-[16px] text-[#4A551F]" aria-hidden="true">
@@ -466,30 +473,33 @@ export default function AuditIndex({
         },
         {
             key: 'action',
-            header: 'Tindakan',
-            render: (row) => (
-                <p className="font-body text-[13px] text-[#1F3D2B] max-w-[380px] truncate" title={row.action}>
-                    {row.action}
-                </p>
-            ),
+            header: t('audit.colAction'),
+            render: (row) => {
+                const translated = translateBackendText(row.action, t);
+                return (
+                    <p className="font-body text-[13px] text-[#1F3D2B] max-w-[380px] truncate" title={translated}>
+                        {translated}
+                    </p>
+                );
+            },
         },
         {
             key: 'status',
-            header: 'Status',
+            header: t('adminUi.colStatus'),
             render: (row) => (
                 <StatusBadge tone="ok" icon="check_circle">
-                    {row.status}
+                    {translateBackendText(row.status, t)}
                 </StatusBadge>
             ),
         },
         {
             key: 'detail',
-            header: 'Detail',
+            header: t('adminUi.colDetail'),
             align: 'right',
             render: (row) => (
                 <button
                     type="button"
-                    aria-label={`Detail audit ${row.id}`}
+                    aria-label={t('adminUi.logDetailAria', { id: row.id })}
                     onClick={() => {
                         setCopiedHash(false);
                         setSelectedLog(row);
@@ -505,12 +515,12 @@ export default function AuditIndex({
     ];
 
     return (
-        <AppShell activeNav="audit" breadcrumb="Audit & Arsip">
+        <AppShell activeNav="audit" breadcrumb={t('audit.breadcrumb')}>
             <PageHeader
                 icon="history_edu"
-                title="Audit"
-                accent="& Arsip"
-                subtitle="Dokumen resmi ber-hash SHA-256, akses tim, dan jejak sistem."
+                title={t('audit.title')}
+                accent={t('audit.accent')}
+                subtitle={t('audit.subtitle')}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -522,7 +532,7 @@ export default function AuditIndex({
                             <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                                 {alertsAccess.canAct ? 'notifications_active' : 'lock'}
                             </span>
-                            <span>{sendingAlert ? 'Mengirim...' : 'Kirim Peringatan SLA'}</span>
+                            <span>{sendingAlert ? t('security.sending') : t('audit.sendAlertBtn')}</span>
                             {!alertsAccess.canAct && <PlanTierBadge tier={alertsAccess.requiredTier} />}
                         </button>
                         {!alertsAccess.canAct && alertsAccess.lockReason === 'tier_locked' && (
@@ -541,7 +551,7 @@ export default function AuditIndex({
             />
 
             <IconTabs
-                ariaLabel="Menu arsip dokumen dan audit"
+                ariaLabel={t('audit.tabsAria')}
                 tabs={topTabs}
                 activeKey={activeTab}
                 onChange={setActiveTab}
@@ -554,18 +564,18 @@ export default function AuditIndex({
                     <FeatureGate featureKey="audit.dispute_packs" permission="tax.export" minTier="free">
                         <section className="credix-card rounded-[24px] p-5 sm:p-6">
                             <DataTable
-                                caption="Daftar dokumen PDF banding dan CSV Coretax resmi"
+                                caption={t('audit.packsCaption')}
                                 columns={packColumns}
                                 rows={packs}
                                 rowKey={(pack) => pack.id}
                                 pageSize={6}
-                                itemLabel="berkas"
+                                itemLabel={t('audit.packItemLabel')}
                                 emptyIcon="folder_open"
-                                emptyTitle="Belum ada dokumen resmi diterbitkan"
-                                emptyDescription="Setujui Gerbang A, B, atau C di Kotak Persetujuan untuk membuat berkas."
+                                emptyTitle={t('audit.packsEmptyTitle')}
+                                emptyDescription={t('audit.packsEmptyDesc')}
                                 emptyAction={
                                     <Link href="/approvals" className="credix-btn-solid h-[40px] px-5 text-[13px]">
-                                        Buka Kotak Persetujuan
+                                        {t('agent.approvalsBtn')}
                                     </Link>
                                 }
                             />
@@ -581,19 +591,19 @@ export default function AuditIndex({
                         featureKey="audit.team_management"
                         permission="team.manage"
                         minTier="plus"
-                        title="Manajemen Anggota Tim (Gudang, Keuangan, Akuntan)"
+                        title={t('audit.teamGateTitle')}
                     >
                         <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <StatusBadge tone="neutral" icon="inventory_2">
-                                        Gudang: Foto &amp; Retur
+                                        {t('audit.roleBadgeWarehouse')}
                                     </StatusBadge>
                                     <StatusBadge tone="neutral" icon="payments">
-                                        Keuangan: CSV &amp; Klaim
+                                        {t('audit.roleBadgeFinance')}
                                     </StatusBadge>
                                     <StatusBadge tone="neutral" icon="policy">
-                                        Akuntan: Baca Pajak
+                                        {t('audit.roleBadgeAccountant')}
                                     </StatusBadge>
                                 </div>
 
@@ -606,24 +616,24 @@ export default function AuditIndex({
                                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                             person_add
                                         </span>
-                                        <span>Tambah Staf</span>
+                                        <span>{t('audit.addStaffBtn')}</span>
                                     </button>
                                 ) : (
                                     <StatusBadge tone="warn" icon="lock">
-                                        Khusus Pemilik Toko
+                                        {t('audit.ownerOnlyBadge')}
                                     </StatusBadge>
                                 )}
                             </div>
 
                             <DataTable
-                                caption="Daftar anggota tim dan wewenang toko"
+                                caption={t('audit.teamCaption')}
                                 columns={teamColumns}
                                 rows={teamMembers}
                                 rowKey={(member) => member.id}
                                 pageSize={6}
-                                itemLabel="staf"
+                                itemLabel={t('audit.staffItemLabel')}
                                 emptyIcon="group_add"
-                                emptyTitle="Belum ada akun staf tambahan"
+                                emptyTitle={t('audit.teamEmptyTitle')}
                                 emptyAction={
                                     canManageTeam ? (
                                         <button
@@ -631,7 +641,7 @@ export default function AuditIndex({
                                             onClick={() => setAddTeamModalOpen(true)}
                                             className="credix-btn-solid h-[40px] px-5 text-[13px]"
                                         >
-                                            Tambah Staf Pertama
+                                            {t('audit.addFirstStaffBtn')}
                                         </button>
                                     ) : undefined
                                 }
@@ -650,7 +660,7 @@ export default function AuditIndex({
                                 <div
                                     className="flex flex-wrap items-center gap-1.5"
                                     role="group"
-                                    aria-label="Filter kategori"
+                                    aria-label={t('audit.filterAria')}
                                 >
                                     {filterTabs.map((tab) => {
                                         const active = tab.key === activeFilter;
@@ -677,28 +687,28 @@ export default function AuditIndex({
 
                                 <input
                                     type="search"
-                                    aria-label="Cari catatan audit"
+                                    aria-label={t('audit.searchLogsAria')}
                                     value={logSearch}
                                     onChange={(e) => {
                                         setLogSearch(e.target.value);
                                         setLogPage(1);
                                     }}
-                                    placeholder="Cari pelaku atau tindakan..."
+                                    placeholder={t('audit.searchLogsPlaceholder')}
                                     className="w-full sm:w-60 rounded-full border border-[#1F3D2B]/18 bg-[#FAF8F3] px-4 py-1.5 font-body text-[13px] text-[#1F3D2B]"
                                 />
                             </div>
 
                             <DataTable
-                                caption="Catatan audit permanen ber-hash SHA-256"
+                                caption={t('audit.logsCaption')}
                                 columns={logColumns}
                                 rows={visibleLogs}
                                 rowKey={(row) => row.id}
                                 page={logPage}
                                 pageSize={8}
                                 onPageChange={setLogPage}
-                                itemLabel="catatan"
+                                itemLabel={t('audit.logItemLabel')}
                                 emptyIcon="policy"
-                                emptyTitle="Tidak ada catatan pada filter ini"
+                                emptyTitle={t('adminUi.auditsEmpty')}
                             />
                         </section>
                     </FeatureGate>
@@ -710,15 +720,15 @@ export default function AuditIndex({
                 open={Boolean(editingPack)}
                 onClose={() => setEditingPack(null)}
                 icon="paid"
-                title="Perbarui Status Klaim"
-                subtitle={editingPack?.title}
+                title={t('audit.updateClaimTitle')}
+                subtitle={editingPack ? translateBackendText(editingPack.title, t) : undefined}
                 size="sm"
             >
                 {editingPack && (
                     <form onSubmit={handleSaveClaimStatus} className="flex flex-col gap-3.5">
                         <div className="flex flex-col gap-1">
                             <label htmlFor="modal-claim-status" className="font-label text-[12px] text-[#355240]">
-                                Status Klaim
+                                {t('audit.colClaimStatus')}
                             </label>
                             <select
                                 id="modal-claim-status"
@@ -734,7 +744,7 @@ export default function AuditIndex({
                             >
                                 {CLAIM_STATUS_OPTIONS.map((opt) => (
                                     <option key={opt.value} value={opt.value}>
-                                        {opt.label}
+                                        {t(opt.labelKey)}
                                     </option>
                                 ))}
                             </select>
@@ -743,7 +753,7 @@ export default function AuditIndex({
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="flex flex-col gap-1">
                                 <label htmlFor="modal-claim-ticket" className="font-label text-[12px] text-[#355240]">
-                                    No. Tiket CS
+                                    {t('audit.ticketNoLabel')}
                                 </label>
                                 <input
                                     id="modal-claim-ticket"
@@ -759,7 +769,7 @@ export default function AuditIndex({
                                     htmlFor="modal-claim-recovered"
                                     className="font-label text-[12px] text-[#355240]"
                                 >
-                                    Nominal Cair (Rp)
+                                    {t('audit.recoveredAmountLabel')}
                                 </label>
                                 <input
                                     id="modal-claim-recovered"
@@ -775,12 +785,12 @@ export default function AuditIndex({
 
                         <div className="flex flex-col gap-1">
                             <label htmlFor="modal-claim-note" className="font-label text-[12px] text-[#355240]">
-                                Catatan
+                                {t('audit.noteLabel')}
                             </label>
                             <input
                                 id="modal-claim-note"
                                 type="text"
-                                placeholder="Dana cair ke saldo penjual"
+                                placeholder={t('audit.notePlaceholder')}
                                 value={claimNoteDraft}
                                 onChange={(e) => setClaimNoteDraft(e.target.value)}
                                 className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-body text-[13px]"
@@ -793,14 +803,14 @@ export default function AuditIndex({
                                 onClick={() => setEditingPack(null)}
                                 className="credix-btn h-[40px] px-4 text-[12.5px]"
                             >
-                                Batal
+                                {t('security.cancel')}
                             </button>
                             <button
                                 type="submit"
                                 disabled={savingPack}
                                 className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
                             >
-                                {savingPack ? 'Menyimpan...' : 'Simpan'}
+                                {savingPack ? t('security.saving') : t('audit.saveBtn')}
                             </button>
                         </div>
                     </form>
@@ -812,14 +822,14 @@ export default function AuditIndex({
                 open={addTeamModalOpen}
                 onClose={() => setAddTeamModalOpen(false)}
                 icon="person_add"
-                title="Tambah Anggota Tim"
-                subtitle="Staf masuk dengan akun sendiri sesuai batasan perannya."
+                title={t('audit.addTeamTitle')}
+                subtitle={t('audit.addTeamSub')}
                 size="sm"
             >
                 <form onSubmit={handleCreateTeamMember} className="flex flex-col gap-3.5">
                     <div className="flex flex-col gap-1">
                         <label htmlFor="team-name" className="font-label text-[12px] text-[#355240]">
-                            Nama Staf
+                            {t('audit.staffNameLabel')}
                         </label>
                         <input
                             id="team-name"
@@ -839,7 +849,7 @@ export default function AuditIndex({
                     </div>
                     <div className="flex flex-col gap-1">
                         <label htmlFor="team-email" className="font-label text-[12px] text-[#355240]">
-                            Email Login
+                            {t('adminUi.loginEmailLabel')}
                         </label>
                         <input
                             id="team-email"
@@ -859,7 +869,7 @@ export default function AuditIndex({
                     </div>
                     <div className="flex flex-col gap-1">
                         <label htmlFor="team-role" className="font-label text-[12px] text-[#355240]">
-                            Peran Wewenang
+                            {t('audit.authorityRoleLabel')}
                         </label>
                         <select
                             id="team-role"
@@ -867,14 +877,14 @@ export default function AuditIndex({
                             onChange={(e) => teamForm.setData('role', e.target.value)}
                             className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px]"
                         >
-                            <option value="warehouse_admin">Admin Gudang</option>
-                            <option value="finance_admin">Admin Keuangan</option>
-                            <option value="accountant">Akuntan Eksternal</option>
+                            <option value="warehouse_admin">{t('backend.roleWarehouse')}</option>
+                            <option value="finance_admin">{t('backend.roleFinance')}</option>
+                            <option value="accountant">{t('backend.roleAccountant')}</option>
                         </select>
                     </div>
                     <div className="flex flex-col gap-1">
                         <label htmlFor="team-password" className="font-label text-[12px] text-[#355240]">
-                            Kata Sandi Awal
+                            {t('adminUi.initPasswordLabel')}
                         </label>
                         <input
                             id="team-password"
@@ -882,7 +892,7 @@ export default function AuditIndex({
                             autoComplete="new-password"
                             required
                             minLength={8}
-                            placeholder="Minimal 8 karakter"
+                            placeholder={t('adminUi.min8Placeholder')}
                             value={teamForm.data.password}
                             onChange={(e) => teamForm.setData('password', e.target.value)}
                             className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px]"
@@ -901,14 +911,14 @@ export default function AuditIndex({
                             onClick={() => setAddTeamModalOpen(false)}
                             className="credix-btn h-[40px] px-4 text-[12.5px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="submit"
                             disabled={teamForm.processing}
                             className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
                         >
-                            {teamForm.processing ? 'Menambah...' : 'Tambah Staf'}
+                            {teamForm.processing ? t('audit.addingStaff') : t('audit.addStaffBtn')}
                         </button>
                     </div>
                 </form>
@@ -919,7 +929,7 @@ export default function AuditIndex({
                 open={Boolean(memberToRemove)}
                 onClose={() => setMemberToRemove(null)}
                 icon="person_remove"
-                title="Cabut Akses Staf"
+                title={t('audit.removeStaffTitle')}
                 subtitle={memberToRemove ? `${memberToRemove.name} (${memberToRemove.email})` : undefined}
                 size="sm"
                 footer={
@@ -929,7 +939,7 @@ export default function AuditIndex({
                             onClick={() => setMemberToRemove(null)}
                             className="credix-btn h-[40px] px-4 text-[12.5px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="button"
@@ -937,13 +947,15 @@ export default function AuditIndex({
                             onClick={confirmRemoveMember}
                             className="rounded-full bg-[#9B2C26] text-white px-5 h-[40px] font-label text-[12.5px] font-semibold hover:bg-[#7A1F1A]"
                         >
-                            Ya, Cabut Akses
+                            {t('audit.confirmRevokeStaffBtn')}
                         </button>
                     </>
                 }
             >
                 <p className="font-body text-[13.5px] text-[#355240]">
-                    Akun staf ini tidak lagi dapat masuk ke ruang kerja toko Anda.
+                    {memberToRemove
+                        ? t('audit.removeStaffDesc', { name: memberToRemove.name, email: memberToRemove.email })
+                        : ''}
                 </p>
             </Modal>
 
@@ -952,15 +964,17 @@ export default function AuditIndex({
                 open={Boolean(selectedLog)}
                 onClose={() => setSelectedLog(null)}
                 icon="policy"
-                title="Detail Jejak Audit"
+                title={t('audit.logDetailTitle')}
                 subtitle={selectedLog ? `${selectedLog.time} · ${selectedLog.actor}` : undefined}
                 size="sm"
             >
                 {selectedLog && (
                     <div className="flex flex-col gap-3">
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5">
-                            <p className="font-label text-[11px] uppercase text-[#4A551F]">Tindakan</p>
-                            <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">{selectedLog.action}</p>
+                            <p className="font-label text-[11px] uppercase text-[#4A551F]">{t('audit.colAction')}</p>
+                            <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">
+                                {translateBackendText(selectedLog.action, t)}
+                            </p>
                         </div>
                         <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex flex-col gap-2">
                             <div className="flex items-center justify-between">
@@ -970,7 +984,7 @@ export default function AuditIndex({
                                     onClick={() => void handleCopyFullHash(selectedLog.fullHash)}
                                     className="font-label text-[12px] font-semibold text-[#4A551F] underline"
                                 >
-                                    {copiedHash ? 'Tersalin' : 'Salin Hash'}
+                                    {copiedHash ? t('security.copied') : t('audit.copyHashBtn')}
                                 </button>
                             </div>
                             <code className="font-mono text-[11.5px] text-[#1F3D2B] break-all">

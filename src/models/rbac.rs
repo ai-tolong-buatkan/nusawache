@@ -356,7 +356,19 @@ pub async fn resolve_workspace_plan_tier(user: &User) -> laravel::Result<&'stati
     })
 }
 
+const PERMISSION_TIER_CACHE_KEY: &str = "nw:rbac:permission_tiers";
+
+pub async fn invalidate_permission_tier_cache() {
+    let _ = laravel::cache::forget(PERMISSION_TIER_CACHE_KEY).await;
+}
+
 pub async fn permission_tier_map() -> laravel::Result<Map<String, Value>> {
+    use laravel::time::ToSpan;
+
+    if let Ok(Some(cached)) = laravel::cache::get::<Map<String, Value>>(PERMISSION_TIER_CACHE_KEY).await {
+        return Ok(cached);
+    }
+
     let mut map = Map::new();
     for spec in PERMISSION_SPECS {
         map.insert(spec.name.to_string(), Value::String(spec.min_tier.to_string()));
@@ -369,6 +381,7 @@ pub async fn permission_tier_map() -> laravel::Result<Map<String, Value>> {
         }
     }
 
+    let _ = laravel::cache::put(PERMISSION_TIER_CACHE_KEY, &map, 300.seconds()).await;
     Ok(map)
 }
 
@@ -531,16 +544,36 @@ pub async fn user_has_permission(user: &User, permission_name: &str) -> laravel:
     Ok(false)
 }
 
-pub async fn ensure_user_permission(user: &User, permission_name: &str, feature_label: &str) -> laravel::Result<()> {
-    if user_has_permission(user, permission_name).await? {
-        return Ok(());
+pub fn format_permission_denied_message(
+    feature_label: &str,
+    required_tier: &str,
+    ws_tier: &str,
+    role_label: &str,
+) -> String {
+    if saas_tier_rank(ws_tier) < saas_tier_rank(required_tier) {
+        format!(
+            "{feature_label} tersedia mulai paket {}. Tingkatkan paket di menu Paket & Tagihan.",
+            User::plan_tier_label(required_tier)
+        )
+    } else {
+        format!(
+            "{feature_label} tidak tersedia untuk peran {role_label}. Hubungi Pemilik Toko jika Anda memerlukan akses."
+        )
     }
+}
 
-    if let Some(perm) = Permission::query()
+pub async fn permission_denied_message(
+    user: &User,
+    permission_name: &str,
+    feature_label: &str,
+) -> laravel::Result<String> {
+    let ws_tier = resolve_workspace_plan_tier(user).await?;
+    let perm_opt = Permission::query()
         .filter(Permission::name.eq(permission_name) & Permission::guard_name.eq("web"))
         .first()
-        .await?
-    {
+        .await?;
+
+    if let Some(ref perm) = perm_opt {
         let direct = ModelHasPermission::query()
             .filter(
                 ModelHasPermission::model_type.eq("User")
@@ -552,44 +585,32 @@ pub async fn ensure_user_permission(user: &User, permission_name: &str, feature_
         if direct.is_some_and(|item| item.effect.eq_ignore_ascii_case("deny"))
             && !is_protected_super_admin_permission(user, permission_name)
         {
-            return Err(laravel::abort_with(
-                403,
-                format!("Fitur {feature_label} (izin Spatie `{permission_name}`) dinonaktifkan oleh Super Admin."),
-            ));
-        }
-
-        let ws_tier = resolve_workspace_plan_tier(user).await?;
-        let required_tier = effective_permission_min_tier(&perm);
-        if saas_tier_rank(ws_tier) < saas_tier_rank(required_tier) {
-            return Err(laravel::abort_with(
-                403,
-                format!(
-                    "{feature_label} tersedia mulai paket {} (izin Spatie `{permission_name}`). Upgrade paket di menu Paket & Tagihan.",
-                    User::plan_tier_label(required_tier)
-                ),
-            ));
-        }
-    } else {
-        let ws_tier = resolve_workspace_plan_tier(user).await?;
-        let required_tier = default_min_tier_for_permission(permission_name);
-        if saas_tier_rank(ws_tier) < saas_tier_rank(required_tier) {
-            return Err(laravel::abort_with(
-                403,
-                format!(
-                    "{feature_label} tersedia mulai paket {} (izin Spatie `{permission_name}`). Upgrade paket di menu Paket & Tagihan.",
-                    User::plan_tier_label(required_tier)
-                ),
+            return Ok(format!(
+                "Fitur {feature_label} dinonaktifkan sementara untuk akun Anda oleh Super Admin."
             ));
         }
     }
 
-    Err(laravel::abort_with(
-        403,
-        format!(
-            "Peran {} tidak memiliki izin Spatie `{permission_name}` untuk {feature_label}.",
-            user.role_label()
-        ),
+    let required_tier = perm_opt
+        .as_ref()
+        .map(effective_permission_min_tier)
+        .unwrap_or_else(|| default_min_tier_for_permission(permission_name));
+
+    Ok(format_permission_denied_message(
+        feature_label,
+        required_tier,
+        ws_tier,
+        user.role_label(),
     ))
+}
+
+pub async fn ensure_user_permission(user: &User, permission_name: &str, feature_label: &str) -> laravel::Result<()> {
+    if user_has_permission(user, permission_name).await? {
+        return Ok(());
+    }
+
+    let msg = permission_denied_message(user, permission_name, feature_label).await?;
+    Err(laravel::abort_with(403, msg))
 }
 
 pub fn access_tier_for_permissions(role_name: &str, permissions: &[String]) -> &'static str {
@@ -767,4 +788,22 @@ pub async fn reset_user_permission_overrides(user_id: u64) -> laravel::Result<()
         .delete()
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn permission_denied_messages_use_plain_indonesian() {
+        let tier_msg = format_permission_denied_message("Persetujuan Gerbang B", PLAN_PLUS, PLAN_FREE, "Pemilik Toko");
+        assert!(tier_msg.contains("paket Plus"));
+        assert!(!tier_msg.contains("Spatie"));
+        assert!(!tier_msg.contains("gate."));
+
+        let role_msg = format_permission_denied_message("Persetujuan Gerbang B", PLAN_PLUS, PLAN_PRO, "Staf Gudang");
+        assert!(role_msg.contains("Staf Gudang"));
+        assert!(!role_msg.contains("Spatie"));
+        assert!(!role_msg.contains("gate."));
+    }
 }

@@ -47,7 +47,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .await?;
     let sku_costs = SkuCost::query().filter(SkuCost::user_id.eq(owner_id)).get().await?;
 
-    let sku_report = forensics::detect_bleeding_skus(&user).await?;
+    let sku_report = forensics::detect_bleeding_skus_from_rows(&user, &rows, &sku_costs).await?;
     let cod_heatmap = forensics::compute_cod_heatmap(&rows);
     let tariff_alerts = forensics::detect_tariff_drift(&rows);
     let channel_pnl = forensics::compute_channel_pnl(&rows, &sku_costs);
@@ -63,12 +63,12 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .iter()
         .filter(|e| e.status == "approved")
         .map(|e| e.amount_idr)
-        .sum();
+        .fold(0i64, i64::saturating_add);
     let pending_expenses_total_idr: i64 = expenses
         .iter()
         .filter(|e| e.status == "pending")
         .map(|e| e.amount_idr)
-        .sum();
+        .fold(0i64, i64::saturating_add);
 
     let operating_expenses: Vec<Value> = expenses
         .into_iter()

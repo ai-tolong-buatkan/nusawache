@@ -35,7 +35,8 @@ pub use promo_proposal::PromoProposal;
 pub use rbac::{
     ModelHasPermission, ModelHasRole, PERMISSION_SPECS, Permission, ROLE_SPECS, Role, RoleHasPermission,
     UserPermissionProfile, access_tier_for_permissions, default_min_tier_for_permission, default_permissions_for_role,
-    effective_permission_min_tier, ensure_user_permission, max_staff_for_tier, max_stores_for_tier,
+    effective_permission_min_tier, ensure_user_permission, format_permission_denied_message,
+    invalidate_permission_tier_cache, max_staff_for_tier, max_stores_for_tier, permission_denied_message,
     permission_tier_map, reset_user_permission_overrides, resolve_workspace_plan_tier, saas_tier_rank,
     set_role_permission, set_user_permission_override, sync_user_role_pivot, user_has_explicit_allow,
     user_has_permission, user_has_role, user_permission_profile, user_permissions,

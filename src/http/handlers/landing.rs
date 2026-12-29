@@ -8,10 +8,11 @@ use serde_json::{Value, json};
 
 use crate::config::services::NusawacheIntegrations;
 use crate::http::handlers::billing::midtrans_client_props;
-use crate::models::{User, user_permissions};
+use crate::http::handlers::discovery;
+use crate::models::{ROLE_SUPER_ADMIN, User, user_permissions};
 use crate::services::crypto::sha256_hex;
 use crate::services::midtrans::SAAS_PLAN_CATALOG;
-use crate::services::sanitize;
+use crate::services::{audit, email, sanitize, webhook};
 
 const CONTACT_MAX_PER_WINDOW: u32 = 5;
 const CONTACT_WINDOW_SECS: i64 = 300;
@@ -135,7 +136,7 @@ pub async fn about(auth: Auth<User>) -> laravel::Result<Page> {
     ))
 }
 
-const CONTACT_FAQS_SCHEMA: &[(&str, &str)] = &[
+pub(crate) const CONTACT_FAQS_SCHEMA: &[(&str, &str)] = &[
     (
         "Apakah saya bisa mencoba Nusawache.web.id tanpa mengunggah data toko sendiri?",
         "Bisa. Di Nusawache.web.id, tekan tombol Buka Sandbox untuk langsung menjelajahi 450 contoh pesanan dari Shopee, TikTok Shop, dan Tokopedia beserta alur 3 gerbang persetujuan tanpa perlu mendaftar akun atau menyiapkan file terlebih dahulu.",
@@ -271,11 +272,11 @@ pub async fn contact(auth: Auth<User>, Query(query): Query<ContactQuery>) -> lar
 
     let mut page_meta = if current_page > 1 {
         let paged_title = format!("Hubungi Kami & 30 FAQ Seller (Halaman {current_page}) · Nusawache.web.id");
-        let paged_url = format!("https://nusawache.web.id/contact?page={current_page}");
+        let paged_url = format!("{}/contact?page={current_page}", discovery::public_base_url());
         Head::new()
             .exact_title(&paged_title)
             .og_title(&paged_title)
-            .canonical_with_query(["page"])
+            .canonical_url(format!("/contact?page={current_page}"))
             .alternate("id-ID", &paged_url)
             .alternate("x-default", &paged_url)
             .prev_page(if current_page == 2 {
@@ -317,13 +318,123 @@ pub async fn submit_contact(input: ValidRequest<ContactInput>) -> laravel::Resul
     let safe_first = sanitize::clean_single_line(&form.first_name, 80);
     let safe_last = sanitize::clean_single_line(&form.last_name, 80);
     let safe_email = sanitize::clean_single_line(&form.email, 160);
+    let safe_message = form
+        .message
+        .replace('\0', "")
+        .trim()
+        .chars()
+        .take(2000)
+        .collect::<String>();
+
+    let mut errors = InvalidInput::new();
+    if safe_first.is_empty() {
+        errors = errors.with("first_name", "Nama depan wajib diisi.");
+    }
+    if safe_last.is_empty() {
+        errors = errors.with("last_name", "Nama belakang wajib diisi.");
+    }
+    if safe_email.is_empty() || !safe_email.contains('@') {
+        errors = errors.with("email", "Masukkan alamat email yang valid.");
+    }
+    if safe_message.chars().count() < 8 {
+        errors = errors.with("message", "Tuliskan pesan minimal 8 karakter.");
+    }
+    if !form.agreed {
+        errors = errors.with(
+            "agreed",
+            "Centang persetujuan agar tim Nusawache dapat menghubungi Anda melalui email.",
+        );
+    }
+    if !errors.is_empty() {
+        return Err(errors.into());
+    }
+
+    let full_name = format!("{safe_first} {safe_last}");
+    let ip_net = request.ip_network();
+    let app_cfg = laravel::config();
+    let site_url = app_cfg.app.url.trim_end_matches('/').to_string();
+    let admin_url = format!("{site_url}/admin/audits");
+
+    let admin_user = User::query()
+        .filter(User::role.eq(ROLE_SUPER_ADMIN))
+        .order_by(User::id.asc())
+        .first()
+        .await
+        .ok()
+        .flatten();
+    let owner_fallback = if admin_user.is_none() {
+        User::query().order_by(User::id.asc()).first().await.ok().flatten()
+    } else {
+        None
+    };
+    let recipient_account = admin_user.as_ref().or(owner_fallback.as_ref());
+
+    let alert_target = app_cfg
+        .section::<NusawacheIntegrations>()
+        .alert_email
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| recipient_account.map(|u| u.email.clone()));
+
+    let mut delivery_parts: Vec<String> = Vec::new();
+    if let Some(target_email) = alert_target.as_deref() {
+        let email_status = email::send_contact_inquiry_email(
+            target_email,
+            &full_name,
+            &safe_email,
+            &safe_message,
+            &ip_net,
+            &admin_url,
+        )
+        .await;
+        delivery_parts.push(format!("admin:{email_status}"));
+    }
+    let autoreply_status = email::send_contact_autoreply_email(&safe_email, &safe_first, &site_url).await;
+    delivery_parts.push(format!("reply:{autoreply_status}"));
+
+    let ext_status = webhook::dispatch_external_channels(
+        &format!("Pesan Kontak Baru dari {full_name}"),
+        &format!("Email: {safe_email}\nIP: {ip_net}\n\n{safe_message}"),
+    )
+    .await;
+    if ext_status != "logged_local" {
+        delivery_parts.push(ext_status);
+    }
+
+    let delivery_summary = delivery_parts.join(", ");
+    let mut persisted = false;
+    if let Some(owner) = recipient_account {
+        persisted = audit::record(
+            owner.id,
+            "PUBLIC",
+            &full_name,
+            "contact",
+            "CONTACT_INQUIRY",
+            "CONTACT-FORM",
+            &json!({
+                "first_name": safe_first,
+                "last_name": safe_last,
+                "email": safe_email,
+                "message": safe_message,
+                "agreed": form.agreed,
+                "ip": ip_net,
+                "delivery": delivery_summary,
+            }),
+            "Diterima",
+        )
+        .await
+        .is_ok();
+    }
 
     tracing::info!(
         first_name = %safe_first,
         last_name = %safe_last,
         email = %safe_email,
-        agreed = form.agreed,
-        "Nusawache public contact inquiry received"
+        persisted,
+        delivery = %delivery_summary,
+        "Nusawache public contact inquiry processed"
     );
 
     inertia::flash("contact_sent_name", safe_first.clone())?;

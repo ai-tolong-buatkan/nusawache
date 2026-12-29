@@ -1,11 +1,22 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    type DragEvent,
+    type FormEvent,
+    type KeyboardEvent,
+} from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { FeatureGate, useFeatureAccess } from '../../components/FeatureGate';
 import { FormError } from '../../components/FormError';
 import { Modal } from '../../components/Modal';
 import { Pagination } from '../../components/Pagination';
 import { PlanTierBadge } from '../../components/StatusBadge';
+import { usePrefersReducedMotion } from '../../hooks/useScrollMotion';
+import { translateBackendText } from '../../i18n/backendMapper';
 import { AppShell } from '../../layouts/AppShell';
 import { scanDocumentWithFallback, type OcrScanResult } from '../../lib/ocrClient';
 
@@ -115,21 +126,21 @@ interface IngestProps {
 const PAGE_SIZE = 6;
 
 const MARKETPLACE_CHIPS = [
-    { value: '', label: 'Otomatis' },
+    { value: '', labelKey: 'ingest.mpAuto' },
     { value: 'shopee', label: 'Shopee' },
     { value: 'tiktok', label: 'TikTok Shop' },
     { value: 'tokopedia', label: 'Tokopedia' },
 ] as const;
 
 const CUSTOM_MAP_FIELDS = [
-    { key: 'order_code', label: 'No. Pesanan / Invoice' },
-    { key: 'sku_code', label: 'Kode SKU' },
-    { key: 'gross_amount_idr', label: 'Harga Jual' },
-    { key: 'seller_voucher_idr', label: 'Diskon / Voucher Toko' },
-    { key: 'admin_fee_idr', label: 'Biaya Admin' },
-    { key: 'cod_return_fee_idr', label: 'Ongkir Retur COD' },
-    { key: 'pph22_withheld_idr', label: 'Pajak PPh 22' },
-    { key: 'actual_payout_idr', label: 'Dana Cair Bersih' },
+    { key: 'order_code', labelKey: 'ingest.fieldOrderCode' },
+    { key: 'sku_code', labelKey: 'ingest.fieldSkuCode' },
+    { key: 'gross_amount_idr', labelKey: 'ingest.fieldGross' },
+    { key: 'seller_voucher_idr', labelKey: 'ingest.fieldVoucher' },
+    { key: 'admin_fee_idr', labelKey: 'ingest.fieldAdminFee' },
+    { key: 'cod_return_fee_idr', labelKey: 'ingest.fieldCodReturn' },
+    { key: 'pph22_withheld_idr', labelKey: 'ingest.fieldPph22' },
+    { key: 'actual_payout_idr', labelKey: 'ingest.fieldNetPayout' },
 ] as const;
 
 function formatRp(val: number): string {
@@ -146,18 +157,22 @@ function formatFileSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`;
 }
 
-function summarizeBupotIssue(note: string, diffIdr: number): { label: string; icon: string; tone: 'warn' | 'ok' } {
+function summarizeBupotIssue(
+    note: string,
+    diffIdr: number,
+    t: (key: string) => string,
+): { label: string; icon: string; tone: 'warn' | 'ok' } {
     const lower = note.toLowerCase();
     if (lower.includes('retur') || lower.includes('dikembalikan')) {
-        return { label: 'Retur COD', icon: 'assignment_return', tone: 'warn' };
+        return { label: t('approvals.taxCodReturn'), icon: 'assignment_return', tone: 'warn' };
     }
     if (lower.includes('voucher') || lower.includes('dpp')) {
-        return { label: 'Voucher Toko', icon: 'sell', tone: 'warn' };
+        return { label: t('ingest.bupotVoucher'), icon: 'sell', tone: 'warn' };
     }
     if (diffIdr === 0 || lower.includes('sesuai')) {
-        return { label: 'Sesuai', icon: 'check_circle', tone: 'ok' };
+        return { label: t('ingest.bupotMatched'), icon: 'check_circle', tone: 'ok' };
     }
-    return { label: 'Perlu Cek', icon: 'info', tone: 'warn' };
+    return { label: t('ingest.bupotNeedsCheck'), icon: 'info', tone: 'warn' };
 }
 
 function paginateSlice<T>(items: T[], page: number, pageSize: number): T[] {
@@ -183,8 +198,28 @@ export default function IngestIndex({
     canIngestCsv,
     canUploadEvidence,
 }: IngestProps) {
+    const { t } = useTranslation();
     const [activeTab, setActiveTab] = useState<IngestTab>(() => (canViewFinancials ? 'sales' : 'evidence'));
     const [salesDocMode, setSalesDocMode] = useState<SalesDocMode>('mutation');
+    const reducedMotion = usePrefersReducedMotion();
+    const [salesPillRect, setSalesPillRect] = useState<{
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+    } | null>(null);
+    const [salesLayoutAnimating, setSalesLayoutAnimating] = useState(false);
+    const salesToggleInnerRef = useRef<HTMLDivElement | null>(null);
+    const salesTabRefs = useRef<Record<SalesDocMode, HTMLButtonElement | null>>({
+        mutation: null,
+        bupot: null,
+    });
+    const salesViewportRef = useRef<HTMLDivElement | null>(null);
+    const salesPanelInnerRef = useRef<HTMLDivElement | null>(null);
+    const salesPrevModeRef = useRef<SalesDocMode | null>(null);
+    const salesPrevHeightRef = useRef<number | null>(null);
+    const salesActiveAnimsRef = useRef<Animation[]>([]);
+    const salesLayoutTimerRef = useRef<number | null>(null);
     const bupotAccess = useFeatureAccess({ permission: 'tax.coretax', minTier: 'pro' });
     const ocrAccess = useFeatureAccess({ permission: 'ocr.scan', minTier: 'plus' });
     const [detectedHeaders, setDetectedHeaders] = useState<string[]>([]);
@@ -218,6 +253,129 @@ export default function IngestIndex({
     const evRef = useRef<HTMLInputElement | null>(null);
     const retRef = useRef<HTMLInputElement | null>(null);
     const tabRefs = useRef<Partial<Record<IngestTab, HTMLButtonElement | null>>>({});
+
+    const selectSalesDocMode = (nextMode: SalesDocMode) => {
+        if (nextMode === salesDocMode) {
+            return;
+        }
+        if (!reducedMotion && salesViewportRef.current) {
+            salesPrevModeRef.current = salesDocMode;
+            salesPrevHeightRef.current = Math.ceil(salesViewportRef.current.getBoundingClientRect().height);
+            setSalesLayoutAnimating(true);
+            if (salesLayoutTimerRef.current !== null) {
+                window.clearTimeout(salesLayoutTimerRef.current);
+            }
+            salesLayoutTimerRef.current = window.setTimeout(() => {
+                setSalesLayoutAnimating(false);
+                salesLayoutTimerRef.current = null;
+            }, 420);
+        } else {
+            salesPrevModeRef.current = null;
+            salesPrevHeightRef.current = null;
+            setSalesLayoutAnimating(false);
+        }
+        setSalesDocMode(nextMode);
+    };
+
+    useEffect(() => {
+        return () => {
+            if (salesLayoutTimerRef.current !== null) {
+                window.clearTimeout(salesLayoutTimerRef.current);
+            }
+            for (const anim of salesActiveAnimsRef.current) {
+                anim.cancel();
+            }
+            salesActiveAnimsRef.current = [];
+        };
+    }, []);
+
+    useEffect(() => {
+        const measurePill = () => {
+            const btn = salesTabRefs.current[salesDocMode];
+            if (!btn) {
+                return;
+            }
+            setSalesPillRect((prev) => {
+                const next = {
+                    x: btn.offsetLeft,
+                    y: btn.offsetTop,
+                    width: btn.offsetWidth,
+                    height: btn.offsetHeight,
+                };
+                if (
+                    prev &&
+                    prev.x === next.x &&
+                    prev.y === next.y &&
+                    prev.width === next.width &&
+                    prev.height === next.height
+                ) {
+                    return prev;
+                }
+                return next;
+            });
+        };
+
+        const rafId = window.requestAnimationFrame(measurePill);
+        const trackEl = salesToggleInnerRef.current;
+        if (!trackEl || typeof ResizeObserver === 'undefined') {
+            return () => window.cancelAnimationFrame(rafId);
+        }
+        const observer = new ResizeObserver(measurePill);
+        observer.observe(trackEl);
+        return () => {
+            window.cancelAnimationFrame(rafId);
+            observer.disconnect();
+        };
+    }, [activeTab, salesDocMode, bupotCount, bupotAccess.canAct]);
+
+    useLayoutEffect(() => {
+        const prevMode = salesPrevModeRef.current;
+        const prevHeight = salesPrevHeightRef.current;
+        const viewportEl = salesViewportRef.current;
+        const innerEl = salesPanelInnerRef.current;
+        if (!prevMode || !viewportEl || !innerEl || reducedMotion) {
+            return;
+        }
+        salesPrevModeRef.current = null;
+        salesPrevHeightRef.current = null;
+
+        for (const anim of salesActiveAnimsRef.current) {
+            anim.cancel();
+        }
+        const nextAnims: Animation[] = [];
+        const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+        const duration = 380;
+        const fromX = salesDocMode === 'bupot' ? 10 : -10;
+
+        if (typeof innerEl.animate === 'function') {
+            nextAnims.push(
+                innerEl.animate(
+                    [
+                        { opacity: 0.2, transform: `translate3d(${fromX}px, 6px, 0)` },
+                        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+                    ],
+                    { duration, easing, fill: 'backwards' },
+                ),
+            );
+        }
+
+        const nextHeight = Math.ceil(innerEl.getBoundingClientRect().height);
+        if (prevHeight !== null && Math.abs(prevHeight - nextHeight) >= 1 && typeof viewportEl.animate === 'function') {
+            viewportEl.style.overflow = 'hidden';
+            const heightAnim = viewportEl.animate([{ height: `${prevHeight}px` }, { height: `${nextHeight}px` }], {
+                duration,
+                easing,
+            });
+            const clearOverflow = () => {
+                viewportEl.style.overflow = '';
+            };
+            heightAnim.onfinish = clearOverflow;
+            heightAnim.oncancel = clearOverflow;
+            nextAnims.push(heightAnim);
+        }
+
+        salesActiveAnimsRef.current = nextAnims;
+    }, [salesDocMode, reducedMotion]);
 
     const [evOcrStage, setEvOcrStage] = useState<string | null>(null);
     const [evOcrError, setEvOcrError] = useState<string | null>(null);
@@ -289,7 +447,7 @@ export default function IngestIndex({
         order_code: '#SHP-2612-9001',
         platform: 'shopee',
         weight_grams: 1200,
-        description: 'Foto timbangan dan label resi sebelum dikirim',
+        description: t('ingest.defaultEvDesc'),
         image: null,
     });
 
@@ -312,7 +470,7 @@ export default function IngestIndex({
         physical_condition: 'damaged_or_swapped',
         weight_grams: 850,
         claim_amount_idr: uninspectedReturns[0]?.estimatedClaimIdr ?? 0,
-        notes: 'Kemasan sobek saat tiba di gudang, perlu klaim.',
+        notes: t('ingest.defaultRetNotes'),
         ocr_raw_text: '',
         image: null,
     });
@@ -320,23 +478,33 @@ export default function IngestIndex({
     const visibleTabs: { key: IngestTab; icon: string; label: string; count?: number; countTone?: 'warn' | 'muted' }[] =
         canViewFinancials
             ? [
-                  { key: 'sales', icon: 'upload_file', label: 'Penjualan & Pajak' },
-                  { key: 'skus', icon: 'inventory_2', label: 'Modal Produk', count: skus.length },
-                  { key: 'evidence', icon: 'photo_camera', label: 'Foto Packing', count: evidenceItems.length },
+                  { key: 'sales', icon: 'upload_file', label: t('ingest.tabSales') },
+                  { key: 'skus', icon: 'inventory_2', label: t('ingest.tabSkus'), count: skus.length },
+                  {
+                      key: 'evidence',
+                      icon: 'photo_camera',
+                      label: t('ingest.tabEvidence'),
+                      count: evidenceItems.length,
+                  },
                   {
                       key: 'returns',
                       icon: 'assignment_return',
-                      label: 'Retur COD',
+                      label: t('ingest.tabReturns'),
                       count: uninspectedReturns.length > 0 ? uninspectedReturns.length : returnInspections.length,
                       countTone: uninspectedReturns.length > 0 ? 'warn' : 'muted',
                   },
               ]
             : [
-                  { key: 'evidence', icon: 'photo_camera', label: 'Foto Packing', count: evidenceItems.length },
+                  {
+                      key: 'evidence',
+                      icon: 'photo_camera',
+                      label: t('ingest.tabEvidence'),
+                      count: evidenceItems.length,
+                  },
                   {
                       key: 'returns',
                       icon: 'assignment_return',
-                      label: 'Retur COD',
+                      label: t('ingest.tabReturns'),
                       count: uninspectedReturns.length,
                       countTone: uninspectedReturns.length > 0 ? 'warn' : 'muted',
                   },
@@ -374,6 +542,11 @@ export default function IngestIndex({
     const inspectPickedCsv = (picked: File | null) => {
         csvForm.setData('file', picked);
         if (!picked) {
+            setDetectedHeaders([]);
+            return;
+        }
+        // Skip client-side text preview for binary .xlsx archives; server parses sheet headers safely.
+        if (picked.name.toLowerCase().endsWith('.xlsx')) {
             setDetectedHeaders([]);
             return;
         }
@@ -527,7 +700,7 @@ export default function IngestIndex({
 
     const handleScanEvidenceOcr = async () => {
         if (!evForm.data.image) {
-            setEvOcrError('Pilih foto resi atau timbangan dulu.');
+            setEvOcrError(t('ingest.errPickEvPhoto'));
             return;
         }
         setEvOcrError(null);
@@ -542,11 +715,14 @@ export default function IngestIndex({
                 description:
                     res.notes ||
                     (res.awb_number
-                        ? `Resi ${res.awb_number}${res.courier ? ` (${res.courier.toUpperCase()})` : ''}`
+                        ? t('ingest.awbNote', {
+                              awb: res.awb_number,
+                              courier: res.courier ? ` (${res.courier.toUpperCase()})` : '',
+                          })
                         : prev.description),
             }));
         } catch (err) {
-            setEvOcrError(err instanceof Error ? err.message : 'Gagal membaca foto.');
+            setEvOcrError(err instanceof Error ? err.message : t('ingest.errReadPhoto'));
         } finally {
             setEvOcrStage(null);
         }
@@ -571,7 +747,7 @@ export default function IngestIndex({
 
     const handleScanReturnOcr = async () => {
         if (!retForm.data.image) {
-            setRetOcrError('Pilih foto paket retur dulu.');
+            setRetOcrError(t('ingest.errPickRetPhoto'));
             return;
         }
         setRetOcrError(null);
@@ -594,7 +770,7 @@ export default function IngestIndex({
                 ocr_raw_text: res.raw_text || prev.ocr_raw_text,
             }));
         } catch (err) {
-            setRetOcrError(err instanceof Error ? err.message : 'Gagal membaca foto retur.');
+            setRetOcrError(err instanceof Error ? err.message : t('ingest.errReadRetPhoto'));
         } finally {
             setRetOcrStage(null);
         }
@@ -620,25 +796,24 @@ export default function IngestIndex({
     const activeCustomMapCount = Object.values(customMap).filter((v) => v.trim() !== '').length;
 
     return (
-        <AppShell activeNav="ingest" breadcrumb="Impor & Vault">
+        <AppShell activeNav="ingest" breadcrumb={t('ingest.breadcrumb')}>
             <div className="flex flex-col gap-3.5">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h1 className="font-display text-display-lg-mobile xl:text-display-lg text-[#1F3D2B] leading-tight">
                             {canViewFinancials ? (
                                 <>
-                                    Impor Data &amp; <span className="text-[#4A551F]">Brankas Bukti</span>
+                                    {t('ingest.titleFin')}{' '}
+                                    <span className="text-[#4A551F]">{t('ingest.accentFin')}</span>
                                 </>
                             ) : (
                                 <>
-                                    Brankas <span className="text-[#4A551F]">Foto &amp; Retur</span> Gudang
+                                    {t('ingest.titleWh')} <span className="text-[#4A551F]">{t('ingest.accentWh')}</span>
                                 </>
                             )}
                         </h1>
                         <p className="font-body text-[14px] text-[#355240] mt-1">
-                            {canViewFinancials
-                                ? 'Masukkan laporan penjualan, modal produk, dan bukti paket di satu tempat.'
-                                : 'Simpan foto timbangan resi dan catat kondisi paket retur COD.'}
+                            {canViewFinancials ? t('ingest.subFin') : t('ingest.subWh')}
                         </p>
                     </div>
 
@@ -652,7 +827,7 @@ export default function IngestIndex({
                                     >
                                         receipt_long
                                     </span>
-                                    {totalOrders} Pesanan
+                                    {t('ingest.ordersPill', { count: totalOrders })}
                                 </span>
                                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/12 px-3 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B] tabular-nums">
                                     <span
@@ -690,7 +865,7 @@ export default function IngestIndex({
                                     >
                                         description
                                     </span>
-                                    {bupotCount} e-Bupot
+                                    {t('ingest.bupotPill', { count: bupotCount })}
                                 </span>
                             </>
                         )}
@@ -698,7 +873,7 @@ export default function IngestIndex({
                             <span className="material-symbols-outlined text-[16px] text-[#15473E]" aria-hidden="true">
                                 verified
                             </span>
-                            {evidenceItems.length} Foto Bukti
+                            {t('ingest.evidencePill', { count: evidenceItems.length })}
                         </span>
                     </div>
                 </div>
@@ -707,7 +882,7 @@ export default function IngestIndex({
                 <div
                     className="flex flex-nowrap items-center gap-2 sm:gap-5 overflow-x-auto border-b border-[#1F3D2B]/12"
                     role="tablist"
-                    aria-label="Menu Impor dan Brankas Bukti"
+                    aria-label={t('ingest.tabsAria')}
                 >
                     {visibleTabs.map((tab, idx) => {
                         const isActive = tab.key === activeTab;
@@ -765,41 +940,78 @@ export default function IngestIndex({
                     <div className="flex flex-col gap-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div
-                                className="inline-flex rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/12 p-1 gap-1"
+                                className="inline-flex rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/12 p-1"
                                 role="group"
-                                aria-label="Pilih jenis berkas"
+                                aria-label={t('ingest.docModeAria')}
                             >
-                                <button
-                                    type="button"
-                                    aria-pressed={salesDocMode === 'mutation'}
-                                    onClick={() => setSalesDocMode('mutation')}
-                                    className={
-                                        salesDocMode === 'mutation'
-                                            ? 'inline-flex items-center gap-1.5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-4 min-h-[36px] font-label text-[13px] font-semibold'
-                                            : 'inline-flex items-center gap-1.5 rounded-full px-4 min-h-[36px] font-label text-[13px] text-[#355240] hover:text-[#1F3D2B]'
-                                    }
+                                <div
+                                    ref={salesToggleInnerRef}
+                                    className="relative inline-flex flex-wrap sm:flex-nowrap items-center gap-1"
                                 >
-                                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                                        upload_file
-                                    </span>
-                                    Mutasi Penjualan (.csv)
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-pressed={salesDocMode === 'bupot'}
-                                    onClick={() => setSalesDocMode('bupot')}
-                                    className={
-                                        salesDocMode === 'bupot'
-                                            ? 'inline-flex items-center gap-1.5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-4 min-h-[36px] font-label text-[13px] font-semibold'
-                                            : 'inline-flex items-center gap-1.5 rounded-full px-4 min-h-[36px] font-label text-[13px] text-[#355240] hover:text-[#1F3D2B]'
-                                    }
-                                >
-                                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                                        receipt_long
-                                    </span>
-                                    <span>Bukti Pajak e-Bupot ({bupotCount})</span>
-                                    {!bupotAccess.canAct && <PlanTierBadge tier={bupotAccess.requiredTier} />}
-                                </button>
+                                    {salesPillRect && (
+                                        <div
+                                            aria-hidden="true"
+                                            data-animating={salesLayoutAnimating && !reducedMotion ? 'true' : 'false'}
+                                            className="kc-gate-layout-pill pointer-events-none absolute top-0 left-0 rounded-full bg-[#1F3D2B] shadow-[0_4px_14px_rgba(31,61,43,0.22)] z-0"
+                                            style={{
+                                                width: `${salesPillRect.width}px`,
+                                                height: `${salesPillRect.height}px`,
+                                                transform: `translate3d(${salesPillRect.x}px, ${salesPillRect.y}px, 0)`,
+                                            }}
+                                        />
+                                    )}
+                                    <button
+                                        ref={(el) => {
+                                            salesTabRefs.current.mutation = el;
+                                        }}
+                                        type="button"
+                                        aria-pressed={salesDocMode === 'mutation'}
+                                        onClick={() => selectSalesDocMode('mutation')}
+                                        className={
+                                            salesDocMode === 'mutation'
+                                                ? `relative z-10 inline-flex items-center gap-1.5 rounded-full text-[#FAF8F3] px-4 min-h-[36px] font-label text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] ${salesPillRect ? '' : 'bg-[#1F3D2B]'}`
+                                                : 'relative z-10 inline-flex items-center gap-1.5 rounded-full px-4 min-h-[36px] font-label text-[13px] text-[#355240] hover:text-[#1F3D2B] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
+                                        }
+                                    >
+                                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                            upload_file
+                                        </span>
+                                        {t('ingest.docMutationBtn')}
+                                    </button>
+                                    <button
+                                        ref={(el) => {
+                                            salesTabRefs.current.bupot = el;
+                                        }}
+                                        type="button"
+                                        aria-pressed={salesDocMode === 'bupot'}
+                                        onClick={() => selectSalesDocMode('bupot')}
+                                        className={
+                                            salesDocMode === 'bupot'
+                                                ? `relative z-10 inline-flex items-center gap-1.5 rounded-full text-[#FAF8F3] min-h-[36px] font-label text-[13px] font-semibold transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] ${!bupotAccess.canAct ? 'ps-4 pe-2.5' : 'px-4'} ${salesPillRect ? '' : 'bg-[#1F3D2B]'}`
+                                                : `relative z-10 inline-flex items-center gap-1.5 rounded-full min-h-[36px] font-label text-[13px] text-[#355240] hover:text-[#1F3D2B] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] ${!bupotAccess.canAct ? 'ps-4 pe-2.5' : 'px-4'}`
+                                        }
+                                    >
+                                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                            receipt_long
+                                        </span>
+                                        <span>{t('ingest.docBupotBtn', { count: bupotCount })}</span>
+                                        {!bupotAccess.canAct && (
+                                            <span
+                                                className={`ms-0.5 inline-flex items-center rounded-full px-2 py-[3px] font-label text-[10.5px] font-bold leading-none transition-colors duration-200 ${
+                                                    salesDocMode === 'bupot'
+                                                        ? 'bg-[#ACBD5E] text-[#1F3D2B]'
+                                                        : 'bg-[#1F3D2B]/12 text-[#1F3D2B]'
+                                                }`}
+                                            >
+                                                {bupotAccess.requiredTier === 'pro'
+                                                    ? 'Pro'
+                                                    : bupotAccess.requiredTier === 'plus'
+                                                      ? 'Plus'
+                                                      : 'Free'}
+                                            </span>
+                                        )}
+                                    </button>
+                                </div>
                             </div>
 
                             {salesDocMode === 'mutation' && (
@@ -812,488 +1024,525 @@ export default function IngestIndex({
                                         tune
                                     </span>
                                     {activeCustomMapCount > 0
-                                        ? `Atur Kolom (${activeCustomMapCount})`
-                                        : 'Format & Atur Kolom'}
+                                        ? t('ingest.schemaMapCountBtn', { count: activeCustomMapCount })
+                                        : t('ingest.schemaMapBtn')}
                                 </button>
                             )}
                         </div>
 
-                        {salesDocMode === 'mutation' ? (
-                            <FeatureGate
-                                featureKey="ingest.sales"
-                                permission="sales.ingest"
-                                minTier="free"
-                                title="Unggah Laporan Mutasi Penjualan (CSV)"
-                            >
-                                <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                                    <form
-                                        onSubmit={submitCsv}
-                                        className="lg:col-span-7 credix-card rounded-[24px] p-6 flex flex-col gap-4"
+                        <div ref={salesViewportRef} className="kc-gate-layout-viewport">
+                            <div ref={salesPanelInnerRef}>
+                                {salesDocMode === 'mutation' ? (
+                                    <FeatureGate
+                                        featureKey="ingest.sales"
+                                        permission="sales.ingest"
+                                        minTier="free"
+                                        title={t('ingest.uploadMutationTitle')}
                                     >
-                                        <div className="flex items-center justify-between gap-3">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-10 h-10 rounded-[12px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
-                                                    <span
-                                                        className="material-symbols-outlined text-[22px]"
-                                                        aria-hidden="true"
+                                        <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                                            <form
+                                                onSubmit={submitCsv}
+                                                className="lg:col-span-7 credix-card rounded-[24px] p-6 flex flex-col gap-4"
+                                            >
+                                                <div className="flex items-center justify-between gap-3">
+                                                    <div className="flex items-center gap-3">
+                                                        <div className="w-10 h-10 rounded-[12px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
+                                                            <span
+                                                                className="material-symbols-outlined text-[22px]"
+                                                                aria-hidden="true"
+                                                            >
+                                                                cloud_upload
+                                                            </span>
+                                                        </div>
+                                                        <div>
+                                                            <h2 className="font-title text-[17px] font-semibold text-[#1F3D2B]">
+                                                                {t('ingest.uploadMutationTitle')}
+                                                            </h2>
+                                                            <p className="font-body text-[12.5px] text-[#355240]">
+                                                                {t('ingest.uploadMutationSub')}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+                                                    <a
+                                                        href="/ingest/samples/settlement"
+                                                        className="inline-flex items-center gap-1 font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2 shrink-0"
                                                     >
-                                                        cloud_upload
-                                                    </span>
-                                                </div>
-                                                <div>
-                                                    <h2 className="font-title text-[17px] font-semibold text-[#1F3D2B]">
-                                                        Upload Laporan Mutasi CSV
-                                                    </h2>
-                                                    <p className="font-body text-[12.5px] text-[#355240]">
-                                                        Shopee, TikTok Shop, atau Tokopedia
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            <a
-                                                href="/ingest/samples/settlement"
-                                                className="inline-flex items-center gap-1 font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2 shrink-0"
-                                            >
-                                                <span
-                                                    className="material-symbols-outlined text-[16px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    download
-                                                </span>
-                                                Contoh CSV
-                                            </a>
-                                        </div>
-
-                                        {!canIngestCsv && (
-                                            <p className="rounded-[12px] bg-[#F7EEDB] px-3.5 py-2 font-body text-[12.5px] text-[#613E0E]">
-                                                Mode baca saja. Upload CSV khusus Pemilik Toko atau Admin Keuangan.
-                                            </p>
-                                        )}
-
-                                        <div className="flex flex-col gap-1.5">
-                                            <span className="font-label text-[12px] text-[#355240]">
-                                                Sumber Marketplace
-                                            </span>
-                                            <div
-                                                className="flex flex-wrap gap-1.5"
-                                                role="group"
-                                                aria-label="Pilih marketplace"
-                                            >
-                                                {MARKETPLACE_CHIPS.map((mp) => {
-                                                    const active = csvForm.data.platform === mp.value;
-                                                    return (
-                                                        <button
-                                                            key={mp.value || 'auto'}
-                                                            type="button"
-                                                            disabled={!canIngestCsv}
-                                                            aria-pressed={active}
-                                                            onClick={() => csvForm.setData('platform', mp.value)}
-                                                            className={
-                                                                active
-                                                                    ? 'rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-3.5 min-h-[36px] font-label text-[12.5px] font-semibold'
-                                                                    : 'rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 text-[#355240] px-3.5 min-h-[36px] font-label text-[12.5px] hover:border-[#4A551F]'
-                                                            }
+                                                        <span
+                                                            className="material-symbols-outlined text-[16px]"
+                                                            aria-hidden="true"
                                                         >
-                                                            {mp.label}
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
+                                                            download
+                                                        </span>
+                                                        {t('ingest.sampleCsvLink')}
+                                                    </a>
+                                                </div>
 
-                                        <div className="flex flex-col gap-1.5">
-                                            <label
-                                                htmlFor="csv-file-input"
-                                                onDragOver={(e) => {
-                                                    e.preventDefault();
-                                                    if (canIngestCsv) {
-                                                        setCsvDragOver(true);
-                                                    }
-                                                }}
-                                                onDragLeave={() => setCsvDragOver(false)}
-                                                onDrop={handleCsvDrop}
-                                                className={`cursor-pointer rounded-[18px] border-2 border-dashed p-6 flex flex-col items-center text-center gap-2 transition-colors ${
-                                                    csvDragOver
-                                                        ? 'border-[#4A551F] bg-[#EDF1DC]/60'
-                                                        : 'border-[#1F3D2B]/22 bg-[#FAF8F3] hover:border-[#4A551F]/70'
-                                                }`}
-                                            >
-                                                <span
-                                                    className="material-symbols-outlined text-[34px] text-[#4A551F]"
-                                                    aria-hidden="true"
-                                                >
-                                                    {csvForm.data.file ? 'task' : 'upload_file'}
-                                                </span>
-                                                {csvForm.data.file ? (
-                                                    <>
-                                                        <span className="font-mono text-[13px] font-semibold text-[#1F3D2B]">
-                                                            {csvForm.data.file.name}
-                                                        </span>
-                                                        <span className="font-body text-[12px] text-[#355240]">
-                                                            {formatFileSize(csvForm.data.file.size)} · Klik untuk ganti
-                                                            file
-                                                        </span>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <span className="font-label text-[14px] font-semibold text-[#1F3D2B]">
-                                                            Pilih atau seret file .csv ke sini
-                                                        </span>
-                                                        <span className="font-body text-[12px] text-[#355240]">
-                                                            Maksimal 10 MB · Format standar Seller Center
-                                                        </span>
-                                                    </>
+                                                {!canIngestCsv && (
+                                                    <p className="rounded-[12px] bg-[#F7EEDB] px-3.5 py-2 font-body text-[12.5px] text-[#613E0E]">
+                                                        {t('ingest.readOnlyCsvNotice')}
+                                                    </p>
                                                 )}
-                                                <input
-                                                    id="csv-file-input"
-                                                    name="file"
-                                                    ref={csvRef}
-                                                    type="file"
-                                                    accept=".csv,text/csv"
-                                                    disabled={!canIngestCsv}
-                                                    onChange={(e) => inspectPickedCsv(e.target.files?.[0] ?? null)}
-                                                    aria-invalid={Boolean(csvForm.errors.file)}
-                                                    aria-describedby={
-                                                        csvForm.errors.file ? 'csv-file-error' : undefined
-                                                    }
-                                                    className="sr-only"
-                                                />
-                                            </label>
-                                            <FormError
-                                                id="csv-file-error"
-                                                message={csvForm.errors.file}
-                                                errorKey={errorPulse}
-                                                tone="on-light"
-                                            />
-                                        </div>
 
-                                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                                            {detectedHeaders.length > 0 ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setSchemaModalOpen(true)}
-                                                    className="inline-flex items-center gap-1 font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2"
-                                                >
-                                                    <span
-                                                        className="material-symbols-outlined text-[16px]"
-                                                        aria-hidden="true"
-                                                    >
-                                                        check_circle
+                                                <div className="flex flex-col gap-1.5">
+                                                    <span className="font-label text-[12px] text-[#355240]">
+                                                        {t('ingest.mpSourceLabel')}
                                                     </span>
-                                                    {detectedHeaders.length} kolom terbaca · Atur jika perlu
-                                                </button>
-                                            ) : (
-                                                <span className="font-body text-[12px] text-[#355240]">
-                                                    Duplikat pesanan dilewati otomatis
-                                                </span>
-                                            )}
-
-                                            <button
-                                                type="submit"
-                                                disabled={!canIngestCsv || !csvForm.data.file || csvForm.processing}
-                                                className="credix-btn-purple inline-flex items-center gap-2 px-5 min-h-[42px] text-[13.5px]"
-                                            >
-                                                <span
-                                                    className="material-symbols-outlined text-[18px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    upload
-                                                </span>
-                                                {csvForm.processing ? 'Memproses...' : 'Simpan Mutasi'}
-                                            </button>
-                                        </div>
-                                    </form>
-
-                                    <aside className="lg:col-span-5 credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                                        <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
-                                            <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                                Alur Singkat 3 Langkah
-                                            </h2>
-                                            <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF1DC] px-2.5 py-0.5 font-label text-[11.5px] font-semibold text-[#15473E]">
-                                                <span
-                                                    className="material-symbols-outlined text-[14px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    bolt
-                                                </span>
-                                                Cepat
-                                            </span>
-                                        </div>
-
-                                        <ol className="flex flex-col gap-3.5">
-                                            <li className="flex items-start gap-3">
-                                                <div className="w-9 h-9 rounded-full bg-[#E8DCC4] text-[#1F3D2B] inline-flex items-center justify-center shrink-0">
-                                                    <span
-                                                        className="material-symbols-outlined text-[19px]"
-                                                        aria-hidden="true"
+                                                    <div
+                                                        className="flex flex-wrap gap-1.5"
+                                                        role="group"
+                                                        aria-label={t('ingest.mpGroupAria')}
                                                     >
-                                                        storefront
-                                                    </span>
-                                                </div>
-                                                <div>
-                                                    <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
-                                                        1. Unduh CSV Seller Center
-                                                    </p>
-                                                    <p className="font-body text-[12.5px] text-[#355240]">
-                                                        Laporan pencairan Shopee, TikTok, atau Tokopedia.
-                                                    </p>
-                                                </div>
-                                            </li>
-                                            <li className="flex items-start gap-3">
-                                                <div className="w-9 h-9 rounded-full bg-[#E8DCC4] text-[#1F3D2B] inline-flex items-center justify-center shrink-0">
-                                                    <span
-                                                        className="material-symbols-outlined text-[19px]"
-                                                        aria-hidden="true"
-                                                    >
-                                                        auto_awesome
-                                                    </span>
-                                                </div>
-                                                <div>
-                                                    <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
-                                                        2. Upload di Sini
-                                                    </p>
-                                                    <p className="font-body text-[12.5px] text-[#355240]">
-                                                        Admin, ongkir retur COD, dan pajak langsung dicocokkan.
-                                                    </p>
-                                                </div>
-                                            </li>
-                                            <li className="flex items-start gap-3">
-                                                <div className="w-9 h-9 rounded-full bg-[#EDF1DC] text-[#15473E] inline-flex items-center justify-center shrink-0">
-                                                    <span
-                                                        className="material-symbols-outlined text-[19px]"
-                                                        aria-hidden="true"
-                                                    >
-                                                        fact_check
-                                                    </span>
-                                                </div>
-                                                <div>
-                                                    <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
-                                                        3. Periksa di Cek Toko
-                                                    </p>
-                                                    <p className="font-body text-[12.5px] text-[#355240]">
-                                                        Selisih siap diklaim muncul di Cek Toko Otomatis.
-                                                    </p>
-                                                </div>
-                                            </li>
-                                        </ol>
-                                    </aside>
-                                </section>
-                            </FeatureGate>
-                        ) : (
-                            /* FULL-WIDTH PAGINATED E-BUPOT TABLE + UPLOAD & DETAIL MODALS (PRO TIER) */
-                            <FeatureGate
-                                featureKey="ingest.tax_bupot"
-                                permission="tax.coretax"
-                                minTier="pro"
-                                title="Rekonsiliasi Bukti Potong Pajak e-Bupot PPh 22"
-                            >
-                                <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3.5">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-9 h-9 rounded-[10px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
-                                                <span
-                                                    className="material-symbols-outlined text-[20px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    receipt_long
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                                    Bukti Potong Pajak PPh 22
-                                                </h2>
-                                                <p className="font-body text-[12.5px] text-[#355240]">
-                                                    Perbandingan dasar pajak marketplace vs omzet valid PMK 37/2025
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <div
-                                                className="inline-flex rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 p-0.5 gap-0.5"
-                                                role="group"
-                                                aria-label="Filter bukti potong"
-                                            >
-                                                <button
-                                                    type="button"
-                                                    aria-pressed={bupotFilter === 'all'}
-                                                    onClick={() => {
-                                                        setBupotFilter('all');
-                                                        setBupotPage(1);
-                                                    }}
-                                                    className={
-                                                        bupotFilter === 'all'
-                                                            ? 'rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-3 min-h-[32px] font-label text-[12px] font-semibold'
-                                                            : 'rounded-full px-3 min-h-[32px] font-label text-[12px] text-[#355240]'
-                                                    }
-                                                >
-                                                    Semua ({bupotRows.length})
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    aria-pressed={bupotFilter === 'diff'}
-                                                    onClick={() => {
-                                                        setBupotFilter('diff');
-                                                        setBupotPage(1);
-                                                    }}
-                                                    className={
-                                                        bupotFilter === 'diff'
-                                                            ? 'rounded-full bg-[#7A1F1A] text-[#FAF8F3] px-3 min-h-[32px] font-label text-[12px] font-semibold'
-                                                            : 'rounded-full px-3 min-h-[32px] font-label text-[12px] text-[#355240]'
-                                                    }
-                                                >
-                                                    Ada Selisih
-                                                </button>
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                disabled={!canIngestCsv}
-                                                onClick={() => setBupotModalOpen(true)}
-                                                className="credix-btn-purple inline-flex items-center gap-1.5 px-4 min-h-[38px] text-[13px]"
-                                            >
-                                                <span
-                                                    className="material-symbols-outlined text-[17px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    add
-                                                </span>
-                                                Upload e-Bupot
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    {filteredBupotRows.length === 0 ? (
-                                        <p className="py-8 text-center font-body text-[13.5px] text-[#355240]">
-                                            Belum ada data e-Bupot yang cocok. Klik Upload e-Bupot untuk menambahkan
-                                            CSV.
-                                        </p>
-                                    ) : (
-                                        <>
-                                            <div
-                                                tabIndex={0}
-                                                role="region"
-                                                aria-labelledby="bupot-table-caption"
-                                                className="overflow-x-auto"
-                                            >
-                                                <table className="w-full text-left border-collapse">
-                                                    <caption id="bupot-table-caption" className="sr-only">
-                                                        Daftar bukti potong pajak e-Bupot PPh 22
-                                                    </caption>
-                                                    <thead>
-                                                        <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
-                                                            <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
-                                                                No. Bupot
-                                                            </th>
-                                                            <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
-                                                                Pesanan
-                                                            </th>
-                                                            <th
-                                                                scope="col"
-                                                                className="py-2.5 pr-4 text-right whitespace-nowrap"
-                                                            >
-                                                                DPP Platform
-                                                            </th>
-                                                            <th
-                                                                scope="col"
-                                                                className="py-2.5 pr-4 text-right whitespace-nowrap"
-                                                            >
-                                                                DPP Valid
-                                                            </th>
-                                                            <th
-                                                                scope="col"
-                                                                className="py-2.5 pr-4 text-right whitespace-nowrap"
-                                                            >
-                                                                Selisih
-                                                            </th>
-                                                            <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
-                                                                Temuan
-                                                            </th>
-                                                            <th
-                                                                scope="col"
-                                                                className="py-2.5 text-right whitespace-nowrap"
-                                                            >
-                                                                Detail
-                                                            </th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody className="divide-y divide-[#1F3D2B]/10 font-mono text-[12.5px] tabular-nums">
-                                                        {pagedBupotRows.map((row) => {
-                                                            const badge = summarizeBupotIssue(
-                                                                row.issueNote,
-                                                                row.pph22DiffIdr,
-                                                            );
+                                                        {MARKETPLACE_CHIPS.map((mp) => {
+                                                            const active = csvForm.data.platform === mp.value;
                                                             return (
-                                                                <tr key={row.id} className="hover:bg-[#FAF8F3]/80">
-                                                                    <th
-                                                                        scope="row"
-                                                                        className="py-3 pr-4 font-semibold text-[#1F3D2B] whitespace-nowrap"
-                                                                    >
-                                                                        {row.bupotNumber}
-                                                                    </th>
-                                                                    <td className="py-3 pr-4 text-[#4A551F] whitespace-nowrap">
-                                                                        {row.orderCode}
-                                                                    </td>
-                                                                    <td className="py-3 pr-4 text-right whitespace-nowrap">
-                                                                        {formatRp(row.reportedDppIdr)}
-                                                                    </td>
-                                                                    <td className="py-3 pr-4 text-right whitespace-nowrap">
-                                                                        {formatRp(row.validDppIdr)}
-                                                                    </td>
-                                                                    <td className="py-3 pr-4 text-right font-semibold text-[#7A1F1A] whitespace-nowrap">
-                                                                        {formatRp(row.pph22DiffIdr)}
-                                                                    </td>
-                                                                    <td className="py-3 pr-4 whitespace-nowrap">
-                                                                        <span
-                                                                            className={
-                                                                                badge.tone === 'ok'
-                                                                                    ? 'inline-flex items-center gap-1 rounded-full bg-[#EDF1DC] px-2.5 py-0.5 font-label text-[11.5px] font-semibold text-[#15473E]'
-                                                                                    : 'inline-flex items-center gap-1 rounded-full bg-[#F7EEDB] px-2.5 py-0.5 font-label text-[11.5px] font-semibold text-[#613E0E]'
-                                                                            }
-                                                                        >
-                                                                            <span
-                                                                                className="material-symbols-outlined text-[14px]"
-                                                                                aria-hidden="true"
-                                                                            >
-                                                                                {badge.icon}
-                                                                            </span>
-                                                                            {badge.label}
-                                                                        </span>
-                                                                    </td>
-                                                                    <td className="py-3 text-right whitespace-nowrap">
-                                                                        <button
-                                                                            type="button"
-                                                                            aria-label={`Lihat detail ${row.bupotNumber}`}
-                                                                            onClick={() => setSelectedBupot(row)}
-                                                                            className="inline-flex items-center gap-1 rounded-full bg-[#E8DCC4]/75 px-3 min-h-[32px] font-label text-[12px] font-semibold text-[#1F3D2B] hover:bg-[#E8DCC4]"
-                                                                        >
-                                                                            <span
-                                                                                className="material-symbols-outlined text-[15px]"
-                                                                                aria-hidden="true"
-                                                                            >
-                                                                                visibility
-                                                                            </span>
-                                                                            Detail
-                                                                        </button>
-                                                                    </td>
-                                                                </tr>
+                                                                <button
+                                                                    key={mp.value || 'auto'}
+                                                                    type="button"
+                                                                    disabled={!canIngestCsv}
+                                                                    aria-pressed={active}
+                                                                    onClick={() =>
+                                                                        csvForm.setData('platform', mp.value)
+                                                                    }
+                                                                    className={
+                                                                        active
+                                                                            ? 'rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-3.5 min-h-[36px] font-label text-[12.5px] font-semibold'
+                                                                            : 'rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 text-[#355240] px-3.5 min-h-[36px] font-label text-[12.5px] hover:border-[#4A551F]'
+                                                                    }
+                                                                >
+                                                                    {'labelKey' in mp ? t(mp.labelKey) : mp.label}
+                                                                </button>
                                                             );
                                                         })}
-                                                    </tbody>
-                                                </table>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex flex-col gap-1.5">
+                                                    <label
+                                                        htmlFor="csv-file-input"
+                                                        onDragOver={(e) => {
+                                                            e.preventDefault();
+                                                            if (canIngestCsv) {
+                                                                setCsvDragOver(true);
+                                                            }
+                                                        }}
+                                                        onDragLeave={() => setCsvDragOver(false)}
+                                                        onDrop={handleCsvDrop}
+                                                        className={`cursor-pointer rounded-[18px] border-2 border-dashed p-6 flex flex-col items-center text-center gap-2 transition-colors ${
+                                                            csvDragOver
+                                                                ? 'border-[#4A551F] bg-[#EDF1DC]/60'
+                                                                : 'border-[#1F3D2B]/22 bg-[#FAF8F3] hover:border-[#4A551F]/70'
+                                                        }`}
+                                                    >
+                                                        <span
+                                                            className="material-symbols-outlined text-[34px] text-[#4A551F]"
+                                                            aria-hidden="true"
+                                                        >
+                                                            {csvForm.data.file ? 'task' : 'upload_file'}
+                                                        </span>
+                                                        {csvForm.data.file ? (
+                                                            <>
+                                                                <span className="font-mono text-[13px] font-semibold text-[#1F3D2B]">
+                                                                    {csvForm.data.file.name}
+                                                                </span>
+                                                                <span className="font-body text-[12px] text-[#355240]">
+                                                                    {t('ingest.fileSizeReplace', {
+                                                                        size: formatFileSize(csvForm.data.file.size),
+                                                                    })}
+                                                                </span>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <span className="font-label text-[14px] font-semibold text-[#1F3D2B]">
+                                                                    {t('ingest.csvDropTitle')}
+                                                                </span>
+                                                                <span className="font-body text-[12px] text-[#355240]">
+                                                                    {t('ingest.csvDropHint')}
+                                                                </span>
+                                                            </>
+                                                        )}
+                                                        <input
+                                                            id="csv-file-input"
+                                                            name="file"
+                                                            ref={csvRef}
+                                                            type="file"
+                                                            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                                                            disabled={!canIngestCsv}
+                                                            onChange={(e) =>
+                                                                inspectPickedCsv(e.target.files?.[0] ?? null)
+                                                            }
+                                                            aria-invalid={Boolean(csvForm.errors.file)}
+                                                            aria-describedby={
+                                                                csvForm.errors.file ? 'csv-file-error' : undefined
+                                                            }
+                                                            className="sr-only"
+                                                        />
+                                                    </label>
+                                                    <FormError
+                                                        id="csv-file-error"
+                                                        message={csvForm.errors.file}
+                                                        errorKey={errorPulse}
+                                                        tone="on-light"
+                                                    />
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                                    {detectedHeaders.length > 0 ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setSchemaModalOpen(true)}
+                                                            className="inline-flex items-center gap-1 font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2"
+                                                        >
+                                                            <span
+                                                                className="material-symbols-outlined text-[16px]"
+                                                                aria-hidden="true"
+                                                            >
+                                                                check_circle
+                                                            </span>
+                                                            {t('ingest.columnsReadBtn', {
+                                                                count: detectedHeaders.length,
+                                                            })}
+                                                        </button>
+                                                    ) : csvForm.data.file?.name.toLowerCase().endsWith('.xlsx') ? (
+                                                        <span className="font-body text-[12px] text-[#355240]">
+                                                            {t('ingest.xlsxServerNote')}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="font-body text-[12px] text-[#355240]">
+                                                            {t('ingest.dedupNote')}
+                                                        </span>
+                                                    )}
+
+                                                    <button
+                                                        type="submit"
+                                                        disabled={
+                                                            !canIngestCsv || !csvForm.data.file || csvForm.processing
+                                                        }
+                                                        className="credix-btn-purple inline-flex items-center gap-2 px-5 min-h-[42px] text-[13.5px]"
+                                                    >
+                                                        <span
+                                                            className="material-symbols-outlined text-[18px]"
+                                                            aria-hidden="true"
+                                                        >
+                                                            upload
+                                                        </span>
+                                                        {csvForm.processing
+                                                            ? t('security.processing')
+                                                            : t('ingest.saveMutationBtn')}
+                                                    </button>
+                                                </div>
+                                            </form>
+
+                                            <aside className="lg:col-span-5 credix-card rounded-[24px] p-6 flex flex-col gap-4">
+                                                <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                                                    <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                                        {t('ingest.quickFlowTitle')}
+                                                    </h2>
+                                                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF1DC] px-2.5 py-0.5 font-label text-[11.5px] font-semibold text-[#15473E]">
+                                                        <span
+                                                            className="material-symbols-outlined text-[14px]"
+                                                            aria-hidden="true"
+                                                        >
+                                                            bolt
+                                                        </span>
+                                                        {t('ingest.fastBadge')}
+                                                    </span>
+                                                </div>
+
+                                                <ol className="flex flex-col gap-3.5">
+                                                    <li className="flex items-start gap-3">
+                                                        <div className="w-9 h-9 rounded-full bg-[#E8DCC4] text-[#1F3D2B] inline-flex items-center justify-center shrink-0">
+                                                            <span
+                                                                className="material-symbols-outlined text-[19px]"
+                                                                aria-hidden="true"
+                                                            >
+                                                                storefront
+                                                            </span>
+                                                        </div>
+                                                        <div>
+                                                            <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
+                                                                {t('ingest.flow1Title')}
+                                                            </p>
+                                                            <p className="font-body text-[12.5px] text-[#355240]">
+                                                                {t('ingest.flow1Desc')}
+                                                            </p>
+                                                        </div>
+                                                    </li>
+                                                    <li className="flex items-start gap-3">
+                                                        <div className="w-9 h-9 rounded-full bg-[#E8DCC4] text-[#1F3D2B] inline-flex items-center justify-center shrink-0">
+                                                            <span
+                                                                className="material-symbols-outlined text-[19px]"
+                                                                aria-hidden="true"
+                                                            >
+                                                                auto_awesome
+                                                            </span>
+                                                        </div>
+                                                        <div>
+                                                            <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
+                                                                {t('ingest.flow2Title')}
+                                                            </p>
+                                                            <p className="font-body text-[12.5px] text-[#355240]">
+                                                                {t('ingest.flow2Desc')}
+                                                            </p>
+                                                        </div>
+                                                    </li>
+                                                    <li className="flex items-start gap-3">
+                                                        <div className="w-9 h-9 rounded-full bg-[#EDF1DC] text-[#15473E] inline-flex items-center justify-center shrink-0">
+                                                            <span
+                                                                className="material-symbols-outlined text-[19px]"
+                                                                aria-hidden="true"
+                                                            >
+                                                                fact_check
+                                                            </span>
+                                                        </div>
+                                                        <div>
+                                                            <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
+                                                                {t('ingest.flow3Title')}
+                                                            </p>
+                                                            <p className="font-body text-[12.5px] text-[#355240]">
+                                                                {t('ingest.flow3Desc')}
+                                                            </p>
+                                                        </div>
+                                                    </li>
+                                                </ol>
+                                            </aside>
+                                        </section>
+                                    </FeatureGate>
+                                ) : (
+                                    <FeatureGate
+                                        featureKey="ingest.tax_bupot"
+                                        permission="tax.coretax"
+                                        minTier="pro"
+                                        title={t('ingest.bupotGateTitle')}
+                                    >
+                                        <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
+                                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3.5">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="w-9 h-9 rounded-[10px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
+                                                        <span
+                                                            className="material-symbols-outlined text-[20px]"
+                                                            aria-hidden="true"
+                                                        >
+                                                            receipt_long
+                                                        </span>
+                                                    </div>
+                                                    <div>
+                                                        <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
+                                                            {t('ingest.bupotTableTitle')}
+                                                        </h2>
+                                                        <p className="font-body text-[12.5px] text-[#355240]">
+                                                            {t('ingest.bupotTableSub')}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <div
+                                                        className="inline-flex rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 p-0.5 gap-0.5"
+                                                        role="group"
+                                                        aria-label={t('ingest.bupotFilterAria')}
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            aria-pressed={bupotFilter === 'all'}
+                                                            onClick={() => {
+                                                                setBupotFilter('all');
+                                                                setBupotPage(1);
+                                                            }}
+                                                            className={
+                                                                bupotFilter === 'all'
+                                                                    ? 'rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-3 min-h-[32px] font-label text-[12px] font-semibold'
+                                                                    : 'rounded-full px-3 min-h-[32px] font-label text-[12px] text-[#355240]'
+                                                            }
+                                                        >
+                                                            {t('adminUi.allCount', { count: bupotRows.length })}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            aria-pressed={bupotFilter === 'diff'}
+                                                            onClick={() => {
+                                                                setBupotFilter('diff');
+                                                                setBupotPage(1);
+                                                            }}
+                                                            className={
+                                                                bupotFilter === 'diff'
+                                                                    ? 'rounded-full bg-[#7A1F1A] text-[#FAF8F3] px-3 min-h-[32px] font-label text-[12px] font-semibold'
+                                                                    : 'rounded-full px-3 min-h-[32px] font-label text-[12px] text-[#355240]'
+                                                            }
+                                                        >
+                                                            {t('ingest.filterDiff')}
+                                                        </button>
+                                                    </div>
+
+                                                    <button
+                                                        type="button"
+                                                        disabled={!canIngestCsv}
+                                                        onClick={() => setBupotModalOpen(true)}
+                                                        className="credix-btn-purple inline-flex items-center gap-1.5 px-4 min-h-[38px] text-[13px]"
+                                                    >
+                                                        <span
+                                                            className="material-symbols-outlined text-[17px]"
+                                                            aria-hidden="true"
+                                                        >
+                                                            add
+                                                        </span>
+                                                        {t('ingest.uploadBupotBtn')}
+                                                    </button>
+                                                </div>
                                             </div>
 
-                                            <Pagination
-                                                page={bupotPage}
-                                                pageSize={PAGE_SIZE}
-                                                totalItems={filteredBupotRows.length}
-                                                onPageChange={setBupotPage}
-                                                itemLabel="bukti potong"
-                                            />
-                                        </>
-                                    )}
-                                </section>
-                            </FeatureGate>
-                        )}
+                                            {filteredBupotRows.length === 0 ? (
+                                                <p className="py-8 text-center font-body text-[13.5px] text-[#355240]">
+                                                    {t('ingest.bupotEmpty')}
+                                                </p>
+                                            ) : (
+                                                <>
+                                                    <div
+                                                        tabIndex={0}
+                                                        role="region"
+                                                        aria-labelledby="bupot-table-caption"
+                                                        className="overflow-x-auto"
+                                                    >
+                                                        <table className="w-full text-left border-collapse">
+                                                            <caption id="bupot-table-caption" className="sr-only">
+                                                                {t('ingest.bupotCaption')}
+                                                            </caption>
+                                                            <thead>
+                                                                <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
+                                                                    <th
+                                                                        scope="col"
+                                                                        className="py-2.5 pr-4 whitespace-nowrap"
+                                                                    >
+                                                                        {t('ingest.colBupotNo')}
+                                                                    </th>
+                                                                    <th
+                                                                        scope="col"
+                                                                        className="py-2.5 pr-4 whitespace-nowrap"
+                                                                    >
+                                                                        {t('approvals.colOrder')}
+                                                                    </th>
+                                                                    <th
+                                                                        scope="col"
+                                                                        className="py-2.5 pr-4 text-right whitespace-nowrap"
+                                                                    >
+                                                                        {t('approvals.colReportedDpp')}
+                                                                    </th>
+                                                                    <th
+                                                                        scope="col"
+                                                                        className="py-2.5 pr-4 text-right whitespace-nowrap"
+                                                                    >
+                                                                        {t('approvals.colValidDpp')}
+                                                                    </th>
+                                                                    <th
+                                                                        scope="col"
+                                                                        className="py-2.5 pr-4 text-right whitespace-nowrap"
+                                                                    >
+                                                                        {t('ingest.colDiff')}
+                                                                    </th>
+                                                                    <th
+                                                                        scope="col"
+                                                                        className="py-2.5 pr-4 whitespace-nowrap"
+                                                                    >
+                                                                        {t('approvals.colFinding')}
+                                                                    </th>
+                                                                    <th
+                                                                        scope="col"
+                                                                        className="py-2.5 text-right whitespace-nowrap"
+                                                                    >
+                                                                        {t('adminUi.colDetail')}
+                                                                    </th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody className="divide-y divide-[#1F3D2B]/10 font-mono text-[12.5px] tabular-nums">
+                                                                {pagedBupotRows.map((row) => {
+                                                                    const badge = summarizeBupotIssue(
+                                                                        row.issueNote,
+                                                                        row.pph22DiffIdr,
+                                                                        t,
+                                                                    );
+                                                                    return (
+                                                                        <tr
+                                                                            key={row.id}
+                                                                            className="hover:bg-[#FAF8F3]/80"
+                                                                        >
+                                                                            <th
+                                                                                scope="row"
+                                                                                className="py-3 pr-4 font-semibold text-[#1F3D2B] whitespace-nowrap"
+                                                                            >
+                                                                                {row.bupotNumber}
+                                                                            </th>
+                                                                            <td className="py-3 pr-4 text-[#4A551F] whitespace-nowrap">
+                                                                                {row.orderCode}
+                                                                            </td>
+                                                                            <td className="py-3 pr-4 text-right whitespace-nowrap">
+                                                                                {formatRp(row.reportedDppIdr)}
+                                                                            </td>
+                                                                            <td className="py-3 pr-4 text-right whitespace-nowrap">
+                                                                                {formatRp(row.validDppIdr)}
+                                                                            </td>
+                                                                            <td className="py-3 pr-4 text-right font-semibold text-[#7A1F1A] whitespace-nowrap">
+                                                                                {formatRp(row.pph22DiffIdr)}
+                                                                            </td>
+                                                                            <td className="py-3 pr-4 whitespace-nowrap">
+                                                                                <span
+                                                                                    className={
+                                                                                        badge.tone === 'ok'
+                                                                                            ? 'inline-flex items-center gap-1 rounded-full bg-[#EDF1DC] px-2.5 py-0.5 font-label text-[11.5px] font-semibold text-[#15473E]'
+                                                                                            : 'inline-flex items-center gap-1 rounded-full bg-[#F7EEDB] px-2.5 py-0.5 font-label text-[11.5px] font-semibold text-[#613E0E]'
+                                                                                    }
+                                                                                >
+                                                                                    <span
+                                                                                        className="material-symbols-outlined text-[14px]"
+                                                                                        aria-hidden="true"
+                                                                                    >
+                                                                                        {badge.icon}
+                                                                                    </span>
+                                                                                    {badge.label}
+                                                                                </span>
+                                                                            </td>
+                                                                            <td className="py-3 text-right whitespace-nowrap">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    aria-label={t(
+                                                                                        'ingest.bupotDetailAria',
+                                                                                        {
+                                                                                            num: row.bupotNumber,
+                                                                                        },
+                                                                                    )}
+                                                                                    onClick={() =>
+                                                                                        setSelectedBupot(row)
+                                                                                    }
+                                                                                    className="inline-flex items-center gap-1 rounded-full bg-[#E8DCC4]/75 px-3 min-h-[32px] font-label text-[12px] font-semibold text-[#1F3D2B] hover:bg-[#E8DCC4]"
+                                                                                >
+                                                                                    <span
+                                                                                        className="material-symbols-outlined text-[15px]"
+                                                                                        aria-hidden="true"
+                                                                                    >
+                                                                                        visibility
+                                                                                    </span>
+                                                                                    {t('adminUi.colDetail')}
+                                                                                </button>
+                                                                            </td>
+                                                                        </tr>
+                                                                    );
+                                                                })}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+
+                                                    <Pagination
+                                                        page={bupotPage}
+                                                        pageSize={PAGE_SIZE}
+                                                        totalItems={filteredBupotRows.length}
+                                                        onPageChange={setBupotPage}
+                                                        itemLabel={t('ingest.bupotItemLabel')}
+                                                    />
+                                                </>
+                                            )}
+                                        </section>
+                                    </FeatureGate>
+                                )}
+                            </div>
+                        </div>
                     </div>
                 )}
             </div>
@@ -1305,7 +1554,7 @@ export default function IngestIndex({
                         featureKey="ingest.skus"
                         permission="sales.ingest"
                         minTier="free"
-                        title="Daftar Produk & Modal (HPP)"
+                        title={t('ingest.skuTableTitle')}
                     >
                         <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3.5">
@@ -1317,10 +1566,10 @@ export default function IngestIndex({
                                     </div>
                                     <div>
                                         <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                            Daftar Produk &amp; Modal (HPP)
+                                            {t('ingest.skuTableTitle')}
                                         </h2>
                                         <p className="font-body text-[12.5px] text-[#355240]">
-                                            Dipakai untuk menghitung margin bersih dan batas promo aman
+                                            {t('ingest.skuTableSub')}
                                         </p>
                                     </div>
                                 </div>
@@ -1334,7 +1583,7 @@ export default function IngestIndex({
                                     <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                                         add
                                     </span>
-                                    Tambah Produk
+                                    {t('ingest.addSkuBtn')}
                                 </button>
                             </div>
 
@@ -1346,30 +1595,30 @@ export default function IngestIndex({
                             >
                                 <table className="w-full text-left border-collapse">
                                     <caption id="sku-table-caption" className="sr-only">
-                                        Daftar harga jual, modal HPP, dan target margin produk toko
+                                        {t('ingest.skuCaption')}
                                     </caption>
                                     <thead>
                                         <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
                                             <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
-                                                Produk
+                                                {t('approvals.colProduct')}
                                             </th>
                                             <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
-                                                Kategori
+                                                {t('analytics.categoryLabel')}
                                             </th>
                                             <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
-                                                Harga Jual
+                                                {t('analytics.colSellPrice')}
                                             </th>
                                             <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
-                                                Modal
+                                                {t('ingest.colCost')}
                                             </th>
                                             <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
-                                                Kemasan
+                                                {t('ingest.colPackaging')}
                                             </th>
                                             <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
-                                                Target
+                                                {t('ingest.colTarget')}
                                             </th>
                                             <th scope="col" className="py-2.5 text-right whitespace-nowrap">
-                                                Aksi
+                                                {t('adminUi.colActions')}
                                             </th>
                                         </tr>
                                     </thead>
@@ -1403,7 +1652,7 @@ export default function IngestIndex({
                                                     <button
                                                         type="button"
                                                         disabled={!canIngestCsv}
-                                                        aria-label={`Ubah modal ${item.skuCode}`}
+                                                        aria-label={t('ingest.editSkuAria', { sku: item.skuCode })}
                                                         onClick={() => openEditSkuModal(item)}
                                                         className="inline-flex items-center gap-1 rounded-full bg-[#E8DCC4]/75 px-3 min-h-[32px] font-label text-[12px] font-semibold text-[#1F3D2B] hover:bg-[#E8DCC4]"
                                                     >
@@ -1413,7 +1662,7 @@ export default function IngestIndex({
                                                         >
                                                             edit
                                                         </span>
-                                                        Ubah
+                                                        {t('ingest.editBtn')}
                                                     </button>
                                                 </td>
                                             </tr>
@@ -1427,7 +1676,7 @@ export default function IngestIndex({
                                 pageSize={PAGE_SIZE}
                                 totalItems={skus.length}
                                 onPageChange={setSkuPage}
-                                itemLabel="produk"
+                                itemLabel={t('analytics.productItemLabel')}
                             />
                         </section>
                     </FeatureGate>
@@ -1441,7 +1690,7 @@ export default function IngestIndex({
                         featureKey="ingest.vault"
                         permission="vault.upload"
                         minTier="free"
-                        title="Brankas Foto Packing SHA-256"
+                        title={t('ingest.evidenceTitle', { count: evidenceItems.length })}
                     >
                         <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3.5">
@@ -1453,10 +1702,10 @@ export default function IngestIndex({
                                     </div>
                                     <div>
                                         <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                            Brankas Foto Packing ({evidenceItems.length})
+                                            {t('ingest.evidenceTitle', { count: evidenceItems.length })}
                                         </h2>
                                         <p className="font-body text-[12.5px] text-[#355240]">
-                                            Foto timbangan &amp; resi siap dilampirkan otomatis saat banding ongkir
+                                            {t('ingest.evidenceSub')}
                                         </p>
                                     </div>
                                 </div>
@@ -1474,15 +1723,14 @@ export default function IngestIndex({
                                         <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                                             add_a_photo
                                         </span>
-                                        Upload Foto
+                                        {t('ingest.uploadPhotoBtn')}
                                     </button>
                                 )}
                             </div>
 
                             {evidenceItems.length === 0 ? (
                                 <p className="py-8 text-center font-body text-[13.5px] text-[#355240]">
-                                    Belum ada foto bukti tersimpan. Klik Upload Foto untuk menambahkan foto
-                                    resi/timbangan.
+                                    {t('ingest.evidenceEmpty')}
                                 </p>
                             ) : (
                                 <>
@@ -1494,13 +1742,13 @@ export default function IngestIndex({
                                             >
                                                 <button
                                                     type="button"
-                                                    aria-label={`Perbesar foto ${item.orderCode}`}
+                                                    aria-label={t('ingest.zoomPhotoAria', { code: item.orderCode })}
                                                     onClick={() => setSelectedEvidence(item)}
                                                     className="group relative block w-full overflow-hidden bg-[#FAF8F3] border-b border-[#1F3D2B]/12"
                                                 >
                                                     <img
                                                         src={item.imageUrl}
-                                                        alt={`Bukti packing pesanan ${item.orderCode}`}
+                                                        alt={t('ingest.packingPhotoAlt', { code: item.orderCode })}
                                                         width={640}
                                                         height={360}
                                                         loading="lazy"
@@ -1535,7 +1783,7 @@ export default function IngestIndex({
                                                             >
                                                                 verified
                                                             </span>
-                                                            Sah
+                                                            {t('ingest.validHashBadge')}
                                                         </span>
                                                     </div>
                                                 </div>
@@ -1548,7 +1796,7 @@ export default function IngestIndex({
                                         pageSize={PAGE_SIZE}
                                         totalItems={evidenceItems.length}
                                         onPageChange={setEvidencePage}
-                                        itemLabel="foto"
+                                        itemLabel={t('ingest.photoItemLabel')}
                                     />
                                 </>
                             )}
@@ -1564,7 +1812,7 @@ export default function IngestIndex({
                         featureKey="ingest.returns"
                         permission="vault.upload"
                         minTier="free"
-                        title="Cek Fisik Retur COD"
+                        title={t('ingest.returnHistoryTitle', { count: returnInspections.length })}
                     >
                         <div className="flex flex-col gap-5">
                             {uninspectedReturns.length > 0 && (
@@ -1888,8 +2136,8 @@ export default function IngestIndex({
             <Modal
                 open={schemaModalOpen}
                 onClose={() => setSchemaModalOpen(false)}
-                title="Format & Atur Kolom CSV"
-                subtitle="Ubah hanya jika judul kolom file CSV Anda berbeda dari standar marketplace."
+                title={t('ingest.schemaModalTitle')}
+                subtitle={t('ingest.schemaModalSub')}
                 icon="tune"
                 size="md"
                 footer={
@@ -1898,7 +2146,7 @@ export default function IngestIndex({
                         onClick={() => setSchemaModalOpen(false)}
                         className="credix-btn-solid px-5 min-h-[40px]"
                     >
-                        Selesai
+                        {t('ingest.doneBtn')}
                     </button>
                 }
             >
@@ -1906,7 +2154,7 @@ export default function IngestIndex({
                     {CUSTOM_MAP_FIELDS.map((field) => (
                         <div key={field.key} className="flex flex-col gap-1">
                             <label htmlFor={`map-${field.key}`} className="font-label text-[11.5px] text-[#355240]">
-                                {field.label}
+                                {t(field.labelKey)}
                             </label>
                             {detectedHeaders.length > 0 ? (
                                 <select
@@ -1915,7 +2163,7 @@ export default function IngestIndex({
                                     onChange={(e) => updateCustomMapField(field.key, e.target.value)}
                                     className="rounded-[10px] bg-white border border-[#1F3D2B]/16 px-2.5 min-h-[38px] font-mono text-[12px]"
                                 >
-                                    <option value="">Deteksi Otomatis</option>
+                                    <option value="">{t('ingest.autoDetect')}</option>
                                     {detectedHeaders.map((hdr) => (
                                         <option key={hdr} value={hdr}>
                                             {hdr}
@@ -1926,7 +2174,7 @@ export default function IngestIndex({
                                 <input
                                     id={`map-${field.key}`}
                                     type="text"
-                                    placeholder="Deteksi Otomatis"
+                                    placeholder={t('ingest.autoDetect')}
                                     value={customMap[field.key] ?? ''}
                                     onChange={(e) => updateCustomMapField(field.key, e.target.value)}
                                     className="rounded-[10px] bg-white border border-[#1F3D2B]/16 px-2.5 min-h-[38px] font-mono text-[12px]"
@@ -1938,17 +2186,17 @@ export default function IngestIndex({
 
                 <details className="mt-4 rounded-[14px] bg-white border border-[#1F3D2B]/12 px-4 py-3">
                     <summary className="cursor-pointer font-label text-[12.5px] font-semibold text-[#355240]">
-                        Referensi Judul Kolom Standar
+                        {t('ingest.schemaRefTitle')}
                     </summary>
                     <div className="mt-3 overflow-x-auto">
                         <table className="w-full text-left border-collapse font-mono text-[11.5px]">
                             <thead>
                                 <tr className="border-b border-[#1F3D2B]/12 text-[#355240]">
                                     <th scope="col" className="py-1.5 pr-3">
-                                        Judul Kolom CSV
+                                        {t('ingest.schemaColHeader')}
                                     </th>
                                     <th scope="col" className="py-1.5">
-                                        Atribut
+                                        {t('ingest.schemaColAttr')}
                                     </th>
                                 </tr>
                             </thead>
@@ -1969,14 +2217,14 @@ export default function IngestIndex({
             <Modal
                 open={bupotModalOpen}
                 onClose={() => setBupotModalOpen(false)}
-                title="Upload e-Bupot PPh 22"
-                subtitle="Impor rekap bukti potong bulanan dari Shopee, TikTok, atau Tokopedia."
+                title={t('ingest.bupotModalTitle')}
+                subtitle={t('ingest.bupotModalSub')}
                 icon="receipt_long"
                 size="sm"
             >
                 <form onSubmit={submitBupot} className="flex flex-col gap-4">
                     <div className="flex items-center justify-between gap-2">
-                        <span className="font-label text-[12px] text-[#355240]">Butuh format contoh?</span>
+                        <span className="font-label text-[12px] text-[#355240]">{t('ingest.needSample')}</span>
                         <a
                             href="/ingest/samples/bupot"
                             className="inline-flex items-center gap-1 font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2"
@@ -1984,13 +2232,13 @@ export default function IngestIndex({
                             <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                 download
                             </span>
-                            Unduh Contoh CSV
+                            {t('ingest.downloadSampleCsv')}
                         </a>
                     </div>
 
                     <div className="flex flex-col gap-1.5">
                         <label htmlFor="bupot-platform" className="font-label text-[12px] text-[#355240]">
-                            Marketplace
+                            {t('ingest.marketplaceLabel')}
                         </label>
                         <select
                             id="bupot-platform"
@@ -1998,7 +2246,7 @@ export default function IngestIndex({
                             onChange={(e) => bupotForm.setData('platform', e.target.value)}
                             className="rounded-[12px] bg-white border border-[#1F3D2B]/14 px-3 min-h-[40px] font-label text-[13px]"
                         >
-                            <option value="">Deteksi Otomatis</option>
+                            <option value="">{t('ingest.autoDetect')}</option>
                             <option value="shopee">Shopee</option>
                             <option value="tiktok">TikTok Shop</option>
                             <option value="tokopedia">Tokopedia</option>
@@ -2014,14 +2262,14 @@ export default function IngestIndex({
                                 {bupotForm.data.file ? 'task' : 'upload_file'}
                             </span>
                             <span className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
-                                {bupotForm.data.file ? bupotForm.data.file.name : 'Pilih file CSV e-Bupot'}
+                                {bupotForm.data.file ? bupotForm.data.file.name : t('ingest.pickBupotFile')}
                             </span>
                             <input
                                 id="bupot-file"
                                 name="file"
                                 ref={bupotRef}
                                 type="file"
-                                accept=".csv,text/csv"
+                                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                                 disabled={!canIngestCsv}
                                 onChange={(e) => bupotForm.setData('file', e.target.files?.[0] ?? null)}
                                 aria-invalid={Boolean(bupotForm.errors.file)}
@@ -2042,7 +2290,7 @@ export default function IngestIndex({
                             onClick={() => setBupotModalOpen(false)}
                             className="credix-btn px-4 min-h-[40px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="submit"
@@ -2052,7 +2300,7 @@ export default function IngestIndex({
                             <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                                 upload
                             </span>
-                            {bupotForm.processing ? 'Menyimpan...' : 'Simpan e-Bupot'}
+                            {bupotForm.processing ? t('security.saving') : t('ingest.saveBupotBtn')}
                         </button>
                     </div>
                 </form>
@@ -2062,7 +2310,11 @@ export default function IngestIndex({
             <Modal
                 open={selectedBupot !== null}
                 onClose={() => setSelectedBupot(null)}
-                title={selectedBupot ? `Detail ${selectedBupot.bupotNumber}` : 'Detail e-Bupot'}
+                title={
+                    selectedBupot
+                        ? t('ingest.bupotDetailTitle', { num: selectedBupot.bupotNumber })
+                        : t('ingest.bupotDetailFallback')
+                }
                 subtitle={
                     selectedBupot
                         ? `${selectedBupot.orderCode} · ${selectedBupot.platform.toUpperCase()} (${selectedBupot.periodMonth})`
@@ -2076,7 +2328,7 @@ export default function IngestIndex({
                         onClick={() => setSelectedBupot(null)}
                         className="credix-btn-solid px-5 min-h-[40px]"
                     >
-                        Tutup
+                        {t('common.close')}
                     </button>
                 }
             >
@@ -2084,25 +2336,33 @@ export default function IngestIndex({
                     <div className="flex flex-col gap-3">
                         <div className="grid grid-cols-2 gap-2.5">
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                <span className="font-label text-[11.5px] text-[#355240]">DPP Platform</span>
+                                <span className="font-label text-[11.5px] text-[#355240]">
+                                    {t('approvals.colReportedDpp')}
+                                </span>
                                 <p className="font-mono text-[14px] font-semibold text-[#1F3D2B] mt-0.5 tabular-nums">
                                     {formatRp(selectedBupot.reportedDppIdr)}
                                 </p>
                             </div>
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                <span className="font-label text-[11.5px] text-[#355240]">DPP Valid PMK 37</span>
+                                <span className="font-label text-[11.5px] text-[#355240]">
+                                    {t('ingest.validDppPmk')}
+                                </span>
                                 <p className="font-mono text-[14px] font-semibold text-[#15473E] mt-0.5 tabular-nums">
                                     {formatRp(selectedBupot.validDppIdr)}
                                 </p>
                             </div>
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                <span className="font-label text-[11.5px] text-[#355240]">PPh 22 Dipotong</span>
+                                <span className="font-label text-[11.5px] text-[#355240]">
+                                    {t('ingest.pph22WithheldLabel')}
+                                </span>
                                 <p className="font-mono text-[14px] font-semibold text-[#1F3D2B] mt-0.5 tabular-nums">
                                     {formatRp(selectedBupot.pph22ReportedIdr)}
                                 </p>
                             </div>
                             <div className="rounded-[14px] bg-[#F7E4E2] border border-[#9B2C26]/20 p-3">
-                                <span className="font-label text-[11.5px] text-[#7A1F1A]">Selisih Pajak</span>
+                                <span className="font-label text-[11.5px] text-[#7A1F1A]">
+                                    {t('ingest.taxDiffLabel')}
+                                </span>
                                 <p className="font-mono text-[14px] font-bold text-[#7A1F1A] mt-0.5 tabular-nums">
                                     {formatRp(selectedBupot.pph22DiffIdr)}
                                 </p>
@@ -2111,9 +2371,11 @@ export default function IngestIndex({
 
                         <div className="rounded-[14px] bg-[#E8DCC4]/60 border border-[#1F3D2B]/12 p-3.5">
                             <span className="font-label text-[11.5px] font-semibold text-[#355240]">
-                                Catatan Audit Pajak
+                                {t('ingest.taxAuditNoteLabel')}
                             </span>
-                            <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">{selectedBupot.issueNote}</p>
+                            <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">
+                                {translateBackendText(selectedBupot.issueNote, t)}
+                            </p>
                         </div>
                     </div>
                 )}
@@ -2123,8 +2385,12 @@ export default function IngestIndex({
             <Modal
                 open={skuModalOpen}
                 onClose={() => setSkuModalOpen(false)}
-                title={skuModalMode === 'create' ? 'Tambah Produk & Modal' : `Ubah Modal ${skuForm.data.sku_code}`}
-                subtitle="Atur harga jual, HPP, biaya kemasan, dan target profit."
+                title={
+                    skuModalMode === 'create'
+                        ? t('ingest.skuCreateTitle')
+                        : t('ingest.skuEditTitle', { sku: skuForm.data.sku_code })
+                }
+                subtitle={t('ingest.skuModalSub')}
                 icon="sell"
                 size="md"
             >
@@ -2132,7 +2398,7 @@ export default function IngestIndex({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="flex flex-col gap-1">
                             <label htmlFor="sku-code" className="font-label text-[12px] text-[#355240]">
-                                Kode SKU
+                                {t('ingest.fieldSkuCode')}
                             </label>
                             <input
                                 id="sku-code"
@@ -2146,7 +2412,7 @@ export default function IngestIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="sku-cat" className="font-label text-[12px] text-[#355240]">
-                                Kategori
+                                {t('analytics.categoryLabel')}
                             </label>
                             <input
                                 id="sku-cat"
@@ -2161,7 +2427,7 @@ export default function IngestIndex({
 
                     <div className="flex flex-col gap-1">
                         <label htmlFor="sku-name" className="font-label text-[12px] text-[#355240]">
-                            Nama Produk
+                            {t('ingest.productNameLabel')}
                         </label>
                         <input
                             id="sku-name"
@@ -2177,7 +2443,7 @@ export default function IngestIndex({
                     <div className="grid grid-cols-2 gap-3">
                         <div className="flex flex-col gap-1">
                             <label htmlFor="sku-price" className="font-label text-[12px] text-[#355240]">
-                                Harga Jual (Rp)
+                                {t('ingest.sellPriceIdrLabel')}
                             </label>
                             <input
                                 id="sku-price"
@@ -2192,7 +2458,7 @@ export default function IngestIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="sku-hpp" className="font-label text-[12px] text-[#355240]">
-                                Modal / HPP (Rp)
+                                {t('ingest.hppIdrLabel')}
                             </label>
                             <input
                                 id="sku-hpp"
@@ -2207,7 +2473,7 @@ export default function IngestIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="sku-pkg" className="font-label text-[12px] text-[#355240]">
-                                Kemasan (Rp)
+                                {t('ingest.packagingIdrLabel')}
                             </label>
                             <input
                                 id="sku-pkg"
@@ -2222,7 +2488,7 @@ export default function IngestIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="sku-target" className="font-label text-[12px] text-[#355240]">
-                                Target Untung (%)
+                                {t('ingest.targetMarginPctLabel')}
                             </label>
                             <input
                                 id="sku-target"
@@ -2244,7 +2510,7 @@ export default function IngestIndex({
                             onClick={() => setSkuModalOpen(false)}
                             className="credix-btn px-4 min-h-[40px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="submit"
@@ -2254,7 +2520,7 @@ export default function IngestIndex({
                             <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                                 save
                             </span>
-                            {skuForm.processing ? 'Menyimpan...' : 'Simpan Modal SKU'}
+                            {skuForm.processing ? t('security.saving') : t('ingest.saveSkuBtn')}
                         </button>
                     </div>
                 </form>
@@ -2264,8 +2530,8 @@ export default function IngestIndex({
             <Modal
                 open={evidenceModalOpen}
                 onClose={() => setEvidenceModalOpen(false)}
-                title="Upload Foto Packing"
-                subtitle="Foto timbangan & resi otomatis dilampirkan saat pengajuan banding."
+                title={t('ingest.evModalTitle')}
+                subtitle={t('ingest.evModalSub')}
                 icon="add_a_photo"
                 size="md"
             >
@@ -2292,7 +2558,7 @@ export default function IngestIndex({
                         <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">
                             {evForm.data.image
                                 ? `${evForm.data.image.name} (${formatFileSize(evForm.data.image.size)})`
-                                : 'Pilih atau seret foto resi / timbangan'}
+                                : t('ingest.evDropLabel')}
                         </span>
                         <input
                             ref={evRef}
@@ -2323,7 +2589,7 @@ export default function IngestIndex({
                                     <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                                         document_scanner
                                     </span>
-                                    <span>{evOcrStage ? evOcrStage : 'Baca Otomatis dari Foto (OCR)'}</span>
+                                    <span>{evOcrStage ? evOcrStage : t('ingest.ocrAutoBtn')}</span>
                                     {!ocrAccess.canAct && <PlanTierBadge tier={ocrAccess.requiredTier} />}
                                 </button>
                                 {!ocrAccess.canAct && ocrAccess.lockReason === 'tier_locked' && (
@@ -2354,13 +2620,15 @@ export default function IngestIndex({
                                             evOcrResult.ledger_check.matched ? 'text-[#15473E]' : 'text-[#613E0E]'
                                         }
                                     >
-                                        {evOcrResult.ledger_check.matched ? 'Cocok di Mutasi' : 'Belum di Mutasi'}
+                                        {evOcrResult.ledger_check.matched
+                                            ? t('ingest.ocrMatched')
+                                            : t('ingest.ocrUnmatched')}
                                     </span>
                                 )}
                             </div>
                             {evOcrResult.ledger_check && (
                                 <p className="font-body text-[12.5px] text-[#1F3D2B]">
-                                    {evOcrResult.ledger_check.summary}
+                                    {translateBackendText(evOcrResult.ledger_check.summary, t)}
                                 </p>
                             )}
                         </div>
@@ -2369,7 +2637,7 @@ export default function IngestIndex({
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div className="flex flex-col gap-1">
                             <label className="font-label text-[12px] text-[#355240]" htmlFor="ev-order">
-                                No. Pesanan
+                                {t('billing.colOrderNo')}
                             </label>
                             <input
                                 id="ev-order"
@@ -2383,7 +2651,7 @@ export default function IngestIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label className="font-label text-[12px] text-[#355240]" htmlFor="ev-platform">
-                                Marketplace
+                                {t('ingest.marketplaceLabel')}
                             </label>
                             <select
                                 id="ev-platform"
@@ -2398,7 +2666,7 @@ export default function IngestIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label className="font-label text-[12px] text-[#355240]" htmlFor="ev-weight">
-                                Berat (gram)
+                                {t('ingest.weightGramsLabel')}
                             </label>
                             <input
                                 id="ev-weight"
@@ -2413,7 +2681,7 @@ export default function IngestIndex({
 
                     <div className="flex flex-col gap-1">
                         <label className="font-label text-[12px] text-[#355240]" htmlFor="ev-desc">
-                            Catatan Paket
+                            {t('ingest.packageNoteLabel')}
                         </label>
                         <input
                             id="ev-desc"
@@ -2431,7 +2699,7 @@ export default function IngestIndex({
                             onClick={() => setEvidenceModalOpen(false)}
                             className="credix-btn px-4 min-h-[40px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="submit"
@@ -2441,7 +2709,7 @@ export default function IngestIndex({
                             <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                                 cloud_upload
                             </span>
-                            {evForm.processing ? 'Menyimpan...' : 'Simpan Foto'}
+                            {evForm.processing ? t('security.saving') : t('ingest.savePhotoBtn')}
                         </button>
                     </div>
                 </form>
@@ -2451,7 +2719,11 @@ export default function IngestIndex({
             <Modal
                 open={selectedEvidence !== null}
                 onClose={() => setSelectedEvidence(null)}
-                title={selectedEvidence ? `Bukti ${selectedEvidence.orderCode}` : 'Bukti Foto'}
+                title={
+                    selectedEvidence
+                        ? t('ingest.evPreviewTitle', { code: selectedEvidence.orderCode })
+                        : t('ingest.evPreviewFallback')
+                }
                 subtitle={selectedEvidence ? `${selectedEvidence.weight} · ${selectedEvidence.uploadedBy}` : undefined}
                 icon="photo"
                 size="md"
@@ -2461,7 +2733,7 @@ export default function IngestIndex({
                         onClick={() => setSelectedEvidence(null)}
                         className="credix-btn-solid px-5 min-h-[40px]"
                     >
-                        Tutup
+                        {t('common.close')}
                     </button>
                 }
             >
@@ -2469,7 +2741,7 @@ export default function IngestIndex({
                     <div className="flex flex-col gap-3">
                         <img
                             src={selectedEvidence.imageUrl}
-                            alt={`Bukti packing pesanan ${selectedEvidence.orderCode}`}
+                            alt={t('ingest.packingPhotoAlt', { code: selectedEvidence.orderCode })}
                             className="w-full max-h-[55dvh] object-contain rounded-[16px] bg-white border border-[#1F3D2B]/12"
                         />
                         <p className="font-body text-[13.5px] text-[#1F3D2B]">{selectedEvidence.description}</p>
@@ -2481,8 +2753,8 @@ export default function IngestIndex({
             <Modal
                 open={returnModalOpen}
                 onClose={() => setReturnModalOpen(false)}
-                title="Catat Kondisi Retur COD"
-                subtitle="Barang utuh masuk stok · Rusak/hilang diteruskan ke klaim."
+                title={t('ingest.retModalTitle')}
+                subtitle={t('ingest.returnHistorySub')}
                 icon="assignment_return"
                 size="md"
             >
@@ -2496,7 +2768,7 @@ export default function IngestIndex({
                                 add_photo_alternate
                             </span>
                             <span className="font-label text-[13px] font-semibold text-[#1F3D2B] truncate">
-                                {retForm.data.image ? retForm.data.image.name : 'Foto Resi / Unboxing (Opsional)'}
+                                {retForm.data.image ? retForm.data.image.name : t('ingest.retImageLabel')}
                             </span>
                             <input
                                 ref={retRef}
@@ -2523,7 +2795,7 @@ export default function IngestIndex({
                                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                         document_scanner
                                     </span>
-                                    <span>{retOcrStage ? retOcrStage : 'Scan Nomor Resi dari Foto'}</span>
+                                    <span>{retOcrStage ? retOcrStage : t('ingest.scanAwbBtn')}</span>
                                     {!ocrAccess.canAct && <PlanTierBadge tier={ocrAccess.requiredTier} />}
                                 </button>
                                 {!ocrAccess.canAct && ocrAccess.lockReason === 'tier_locked' && (
@@ -2543,7 +2815,7 @@ export default function IngestIndex({
                         )}
                         {retOcrResult?.ledger_check && (
                             <div className="rounded-[12px] bg-[#EDF1DC] border border-[#4A551F]/30 px-3 py-2 font-body text-[12px] text-[#1F3D2B]">
-                                <strong>OCR:</strong> {retOcrResult.ledger_check.summary}
+                                <strong>OCR:</strong> {translateBackendText(retOcrResult.ledger_check.summary, t)}
                             </div>
                         )}
                     </div>
@@ -2551,7 +2823,7 @@ export default function IngestIndex({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="flex flex-col gap-1">
                             <label htmlFor="ret-order" className="font-label text-[12px] text-[#355240]">
-                                No. Pesanan
+                                {t('billing.colOrderNo')}
                             </label>
                             <input
                                 id="ret-order"
@@ -2565,7 +2837,7 @@ export default function IngestIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="ret-platform" className="font-label text-[12px] text-[#355240]">
-                                Marketplace
+                                {t('ingest.marketplaceLabel')}
                             </label>
                             <select
                                 id="ret-platform"
@@ -2581,7 +2853,7 @@ export default function IngestIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="ret-awb" className="font-label text-[12px] text-[#355240]">
-                                No. Resi
+                                {t('ingest.awbLabel')}
                             </label>
                             <input
                                 id="ret-awb"
@@ -2595,7 +2867,7 @@ export default function IngestIndex({
                         </div>
                         <div className="flex flex-col gap-1">
                             <label htmlFor="ret-weight" className="font-label text-[12px] text-[#355240]">
-                                Berat (gram)
+                                {t('ingest.weightGramsLabel')}
                             </label>
                             <input
                                 id="ret-weight"
@@ -2611,7 +2883,7 @@ export default function IngestIndex({
 
                     <div className="flex flex-col gap-1">
                         <label htmlFor="ret-cond" className="font-label text-[12px] text-[#355240]">
-                            Kondisi Barang
+                            {t('ingest.itemConditionLabel')}
                         </label>
                         <select
                             id="ret-cond"
@@ -2620,16 +2892,16 @@ export default function IngestIndex({
                             onChange={(e) => retForm.setData('physical_condition', e.target.value)}
                             className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px] text-[#1F3D2B]"
                         >
-                            <option value="good_restock">Utuh · Masuk Stok</option>
-                            <option value="damaged_or_swapped">Rusak / Tertukar · Ajukan Klaim</option>
-                            <option value="lost_in_transit">Hilang di Kurir · Ajukan Klaim</option>
+                            <option value="good_restock">{t('ingest.optGoodRestock')}</option>
+                            <option value="damaged_or_swapped">{t('ingest.optDamaged')}</option>
+                            <option value="lost_in_transit">{t('ingest.optLost')}</option>
                         </select>
                     </div>
 
                     {canViewFinancials && retForm.data.physical_condition !== 'good_restock' && (
                         <div className="flex flex-col gap-1">
                             <label htmlFor="ret-claim" className="font-label text-[12px] text-[#355240]">
-                                Estimasi Klaim (Rp)
+                                {t('ingest.estClaimIdrLabel')}
                             </label>
                             <input
                                 id="ret-claim"
@@ -2645,7 +2917,7 @@ export default function IngestIndex({
 
                     <div className="flex flex-col gap-1">
                         <label htmlFor="ret-notes" className="font-label text-[12px] text-[#355240]">
-                            Catatan Kondisi
+                            {t('ingest.conditionNoteLabel')}
                         </label>
                         <textarea
                             id="ret-notes"
@@ -2664,7 +2936,7 @@ export default function IngestIndex({
                             onClick={() => setReturnModalOpen(false)}
                             className="credix-btn px-4 min-h-[40px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="submit"
@@ -2674,7 +2946,7 @@ export default function IngestIndex({
                             <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                                 save
                             </span>
-                            {retForm.processing ? 'Menyimpan...' : 'Simpan Hasil Cek'}
+                            {retForm.processing ? t('security.saving') : t('ingest.saveReturnBtn')}
                         </button>
                     </div>
                 </form>
@@ -2684,7 +2956,11 @@ export default function IngestIndex({
             <Modal
                 open={selectedReturn !== null}
                 onClose={() => setSelectedReturn(null)}
-                title={selectedReturn ? `Retur ${selectedReturn.orderCode}` : 'Detail Retur'}
+                title={
+                    selectedReturn
+                        ? t('approvals.returnModalTitle', { code: selectedReturn.orderCode })
+                        : t('ingest.returnDetailFallback')
+                }
                 subtitle={
                     selectedReturn
                         ? `${selectedReturn.platform.toUpperCase()} · ${selectedReturn.weightGrams}g · ${selectedReturn.inspectedBy}`
@@ -2698,7 +2974,7 @@ export default function IngestIndex({
                         onClick={() => setSelectedReturn(null)}
                         className="credix-btn-solid px-5 min-h-[40px]"
                     >
-                        Tutup
+                        {t('common.close')}
                     </button>
                 }
             >
@@ -2713,7 +2989,9 @@ export default function IngestIndex({
                             </div>
                             {canViewFinancials && (
                                 <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                    <span className="font-label text-[11.5px] text-[#355240]">Nilai Klaim</span>
+                                    <span className="font-label text-[11.5px] text-[#355240]">
+                                        {t('approvals.colClaimAmount')}
+                                    </span>
                                     <p className="font-mono text-[13px] font-semibold text-[#1F3D2B] mt-0.5 tabular-nums">
                                         {formatRp(selectedReturn.claimAmountIdr ?? 0)}
                                     </p>
@@ -2722,7 +3000,7 @@ export default function IngestIndex({
                         </div>
                         <div className="rounded-[14px] bg-[#E8DCC4]/60 border border-[#1F3D2B]/12 p-3.5">
                             <span className="font-label text-[11.5px] font-semibold text-[#355240]">
-                                Catatan Pemeriksaan
+                                {t('ingest.inspectionNoteLabel')}
                             </span>
                             <p className="font-body text-[13.5px] text-[#1F3D2B] mt-1">{selectedReturn.notes}</p>
                         </div>
@@ -2736,7 +3014,7 @@ export default function IngestIndex({
                                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                     photo
                                 </span>
-                                Buka Foto Bukti Retur
+                                {t('ingest.openReturnPhoto')}
                             </a>
                         )}
                     </div>

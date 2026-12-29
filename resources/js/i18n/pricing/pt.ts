@@ -1,0 +1,232 @@
+import type { PricingContent } from '../pricingContent';
+
+export const PRICING_CONTENT_PT: PricingContent = {
+    section: {
+        cycleAria: 'Escolher ciclo de cobrança',
+        monthly: 'Mensal',
+        yearly: 'Anual (Economize 2 meses)',
+        midtransLive: 'Midtrans Snap ativo',
+        midtransSandbox: 'Midtrans Snap Sandbox',
+        midtransUnconfigured: 'Midtrans não configurado',
+        closeNotice: 'Fechar',
+        checkoutError: 'Não foi possível iniciar o pagamento Midtrans.',
+        selectedBadge: 'Selecionado',
+        activeBadge: 'Ativo',
+        forever: 'para sempre',
+        perYear: '/ano',
+        perMonth: '/mês',
+        monthlyEquiv: 'Equivale a {price}/mês',
+        registerFree: 'Cadastrar no Free',
+        registerPlan: 'Cadastrar e ativar {plan}',
+        currentPlanBtn: 'Plano ativo atual',
+        manageSuperAdmin: 'Gerenciar no Super Admin',
+        connectingMidtrans: 'Conectando ao Midtrans...',
+        switchToFree: 'Mudar para o plano Free',
+        activatePlan: 'Ativar {plan} via Midtrans',
+        viewWorkspacePlans: 'Ver planos do espaço',
+        managedByOwner: 'Gerenciado pelo proprietário',
+        paymentMethodsLabel: 'Métodos de pagamento Midtrans',
+        paymentCardLabel: 'Cartão crédito / débito 3DS',
+        plans: {
+            free: {
+                maxStoresLabel: '1 loja · 1 conta proprietário',
+                tagline: 'Auditoria básica de repasses e evidências em foto SHA-256 para novas lojas.',
+                features: [
+                    'Importação CSV de repasses e cofre de fotos SHA-256',
+                    'Verificação automática e Porta A (contestação PDF)',
+                    'Simulador de margem promo por SKU e mapa COD',
+                    'Trilha de auditoria permanente com hash SHA-256',
+                ],
+            },
+            plus: {
+                maxStoresLabel: 'Até 3 lojas · +3 contas de equipe',
+                tagline: 'Controle de margem por SKU, triagem COD via WhatsApp e colaboração.',
+                features: [
+                    'Tudo do Free com contestações ilimitadas na Porta A',
+                    'Porta B: ajuste de preço em SKU com prejuízo e pausa COD regional',
+                    'Triagem COD pré-envio + rascunho de confirmação WhatsApp',
+                    'Registro de custos externos + leitura OCR de recibos',
+                    'Simulador de combos e acesso da equipe (Estoque, Financeiro, Contador)',
+                ],
+            },
+            pro: {
+                maxStoresLabel: 'Multiloja · Equipe completa e contador',
+                tagline: 'Conformidade PPh 22 PMK 37/2025, Coretax DJP e inteligência de preços.',
+                features: [
+                    'Tudo do Plus para todas as lojas de marketplace',
+                    'Porta C: planilha fiscal PMK 37/2025 e trava da cota Rp 500M',
+                    'Exportação CSV oficial Coretax DJP e carta e-Bupot PPh 22',
+                    'Comparador de preços de mercado (Google Shopping)',
+                    'Alertas SLA <48 h via Telegram, e-mail e Webhook',
+                ],
+            },
+        },
+    },
+    page: {
+        eyebrow: 'Planos SaaS Nusawache',
+        title: 'Planos transparentes para cada porte de loja',
+        subtitle:
+            'Comece grátis na auditoria básica e evolua para Plus ou Pro quando precisar de controle de margem em equipe e conformidade PPh 22 PMK 37/2025.',
+        assurances: [
+            {
+                title: 'Ativação automática via Midtrans',
+                desc: 'Assim que o pagamento por QRIS, conta virtual, carteira digital ou cartão for confirmado, o plano ativa na hora sem espera manual.',
+            },
+            {
+                title: 'Um plano para toda a equipe',
+                desc: 'O upgrade na conta do proprietário cobre automaticamente os perfis Financeiro, Estoque e Contador no mesmo espaço.',
+            },
+            {
+                title: 'Registrado na auditoria SHA-256',
+                desc: 'Cada transação e mudança de plano fica salva permanentemente em Planos e faturamento e na trilha de auditoria.',
+            },
+        ],
+        matrixEyebrow: 'Comparação de recursos',
+        matrixTitle: 'Detalhes de acesso Free, Plus e Pro',
+        matrixDesc:
+            'Cada limite de cota e porta de aprovação é aplicado diretamente pelas regras de permissão do backend.',
+        matrixCaption: 'Comparação de lojas, contas de equipe e recursos entre Free, Plus e Pro',
+        matrixFeatureCol: 'Recurso e limite',
+        matrixPerMonth: '/mês',
+        included: 'Incluído',
+        notIncluded: 'Não incluído',
+        groups: [
+            {
+                group: 'Capacidade de lojas e equipe',
+                rows: [
+                    {
+                        feature: 'Cota de lojas',
+                        detail: 'Importação de repasses Shopee, TikTok Shop e Tokopedia',
+                        free: '1 loja',
+                        plus: 'Até 3 lojas',
+                        pro: 'Ilimitadas',
+                    },
+                    {
+                        feature: 'Contas extras de equipe',
+                        detail: 'Perfis Estoque, Financeiro e Contador no mesmo espaço',
+                        free: '0 (somente dono)',
+                        plus: 'Até 3 contas',
+                        pro: 'Ilimitadas',
+                    },
+                    {
+                        feature: 'Importação CSV e cofre de fotos',
+                        detail: 'Envio de CSV, custos SKU e fotos de peso e etiqueta SHA-256',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                ],
+            },
+            {
+                group: 'Auditoria e autorização em 3 portas',
+                rows: [
+                    {
+                        feature: 'Verificação automática e Porta A',
+                        detail: 'Detecta diferenças > Rp 500 e gera PDF de contestação',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Simulador básico e mapa de zonas COD',
+                        detail: 'Teste descontos por SKU e veja devoluções COD por província',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Porta B: ajuste de preço e pausa COD',
+                        detail: 'Corrige preços de SKU no prejuízo e pausa COD em áreas de risco',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Triagem COD pré-envio + WhatsApp',
+                        detail: 'Filtra risco COD antes do envio com rascunho de confirmação',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Custos externos e leitura OCR',
+                        detail: 'Registra gastos fora do marketplace, combos e Tesseract OCR',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                ],
+            },
+            {
+                group: 'Imposto PMK 37/2025, mercado e alertas',
+                rows: [
+                    {
+                        feature: 'Trilha de auditoria SHA-256',
+                        detail: 'Histórico de cada cálculo e aprovação humana',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Porta C: trava fiscal PMK 37/2025',
+                        detail: 'Bloqueio da cota combinada Rp 500M entre lojas (somente dono)',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Envio e-Bupot e exportação Coretax DJP',
+                        detail: 'Conciliação de retenção PPh 22 e rascunho de declaração',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Comparador de preços concorrentes',
+                        detail: 'Consulta Google Shopping via SerpApi (cache 24 h)',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Alertas SLA <48 h',
+                        detail: 'Notificações via Telegram, e-mail Resend e Webhook',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                ],
+            },
+        ],
+        faqEyebrow: 'Perguntas frequentes',
+        faqTitle: 'FAQ de planos e pagamentos',
+        faqDesc: 'Respostas diretas sobre cobrança, cotas de equipe e ativação via Midtrans Snap.',
+        faqs: [
+            {
+                q: 'O plano Free exige cartão de crédito?',
+                a: 'Não. O plano Free custa Rp 0 para sempre para 1 loja sem cartão. Você também pode testar o Sandbox com 450 pedidos de exemplo.',
+            },
+            {
+                q: 'Qual é a vantagem do ciclo anual?',
+                a: 'A cobrança anual calcula 10 meses e economiza 2 meses. Plus sai por Rp 1.490.000/ano e Pro por Rp 3.490.000/ano.',
+            },
+            {
+                q: 'Como funciona a ativação após pagar via QRIS ou conta virtual?',
+                a: 'O pagamento acontece no popup Midtrans Snap. Assim que confirmado, o plano atualiza automaticamente ou pode ser sincronizado em Planos e faturamento.',
+            },
+            {
+                q: 'Cada membro da equipe precisa assinar um plano separado?',
+                a: 'Não. A assinatura ativa do proprietário cobre os perfis Estoque, Financeiro e Contador no mesmo espaço conforme o limite do plano.',
+            },
+            {
+                q: 'Posso mudar de plano quando a loja crescer?',
+                a: 'Sim. Você pode migrar de Free para Plus ou Pro a qualquer momento em Planos e faturamento, com registro na auditoria SHA-256.',
+            },
+        ],
+        ctaTitle: 'Quer testar antes de escolher o plano?',
+        ctaSubtitle: 'Experimente a verificação automática e as 3 portas usando 450 pedidos de exemplo.',
+        ctaLabel: 'Testar Sandbox',
+        ctaBusyLabel: 'Carregando...',
+        secondaryCtaLabel: 'Falar com a equipe',
+    },
+};

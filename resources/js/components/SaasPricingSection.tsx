@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import { usePricingContent } from '../i18n/pricingContent';
 import {
     checkoutSaasPlan,
     type BillingCycle,
@@ -8,7 +9,7 @@ import {
     type MidtransClientProp,
     type SaasPlanProp,
 } from '../lib/midtransSnap';
-import { PlanTierBadge, StatusBadge } from './StatusBadge';
+import { StatusBadge } from './StatusBadge';
 
 interface SaasPricingSectionProps {
     plans: SaasPlanProp[];
@@ -52,6 +53,7 @@ export function SaasPricingSection({
     onNotice,
     onError,
 }: SaasPricingSectionProps) {
+    const { section: copy } = usePricingContent();
     const [cycle, setCycle] = useState<BillingCycle>(initialCycle);
     const [busyTier, setBusyTier] = useState<SaasPlanProp['tier'] | null>(null);
     const [localNotice, setLocalNotice] = useState<string | null>(null);
@@ -93,7 +95,7 @@ export function SaasPricingSection({
                 onError: reportError,
             });
         } catch (err) {
-            reportError(err instanceof Error ? err.message : 'Gagal memulai pembayaran Midtrans.');
+            reportError(err instanceof Error ? err.message : copy.checkoutError);
         } finally {
             setBusyTier(null);
         }
@@ -105,8 +107,8 @@ export function SaasPricingSection({
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <div
                     role="group"
-                    aria-label="Pilih siklus langganan"
-                    className="inline-flex items-center rounded-full bg-[#E8DCC4]/80 border border-[#1F3D2B]/14 p-1"
+                    aria-label={copy.cycleAria}
+                    className="inline-flex items-center rounded-[10px] border border-[#1F3D2B]/18 bg-[#F4EFE4] p-1"
                 >
                     <button
                         type="button"
@@ -117,11 +119,11 @@ export function SaasPricingSection({
                         }}
                         className={
                             cycle === 'monthly'
-                                ? 'min-h-[44px] px-5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-label text-[13.5px] font-semibold transition-colors'
-                                : 'min-h-[44px] px-5 rounded-full text-[#1F3D2B] font-label text-[13.5px] font-medium hover:bg-white/50 transition-colors'
+                                ? 'min-h-[44px] cursor-pointer rounded-[8px] bg-[#1F3D2B] px-4 font-label text-[13.5px] font-semibold text-[#FAF8F3] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4A551F]'
+                                : 'min-h-[44px] cursor-pointer rounded-[8px] px-4 font-label text-[13.5px] font-medium text-[#1F3D2B] transition-colors duration-150 hover:bg-[#E8DCC4]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4A551F]'
                         }
                     >
-                        Bulanan
+                        {copy.monthly}
                     </button>
                     <button
                         type="button"
@@ -132,11 +134,11 @@ export function SaasPricingSection({
                         }}
                         className={
                             cycle === 'yearly'
-                                ? 'min-h-[44px] px-5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-label text-[13.5px] font-semibold transition-colors'
-                                : 'min-h-[44px] px-5 rounded-full text-[#1F3D2B] font-label text-[13.5px] font-medium hover:bg-white/50 transition-colors'
+                                ? 'min-h-[44px] cursor-pointer rounded-[8px] bg-[#1F3D2B] px-4 font-label text-[13.5px] font-semibold text-[#FAF8F3] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4A551F]'
+                                : 'min-h-[44px] cursor-pointer rounded-[8px] px-4 font-label text-[13.5px] font-medium text-[#1F3D2B] transition-colors duration-150 hover:bg-[#E8DCC4]/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4A551F]'
                         }
                     >
-                        Tahunan · Hemat 2 Bulan
+                        {copy.yearly}
                     </button>
                 </div>
 
@@ -147,9 +149,9 @@ export function SaasPricingSection({
                     >
                         {midtrans.configured
                             ? midtrans.isProduction
-                                ? 'Midtrans Snap Live'
-                                : 'Midtrans Snap Sandbox'
-                            : 'Midtrans Belum Dikonfigurasi'}
+                                ? copy.midtransLive
+                                : copy.midtransSandbox
+                            : copy.midtransUnconfigured}
                     </StatusBadge>
                 )}
             </div>
@@ -157,15 +159,15 @@ export function SaasPricingSection({
             {localNotice && (
                 <div
                     role="status"
-                    className="rounded-[16px] bg-[#EDF1DC] border border-[#4A551F]/25 px-4 py-3 flex items-center justify-between gap-3 font-body text-[13.5px] text-[#1F3D2B]"
+                    className="flex items-center justify-between gap-3 rounded-[10px] border border-[#4A551F]/25 bg-[#EDF1DC] px-4 py-3 font-body text-[13.5px] text-[#1F3D2B]"
                 >
                     <span>{localNotice}</span>
                     <button
                         type="button"
                         onClick={() => setLocalNotice(null)}
-                        className="font-label text-[12px] font-semibold text-[#4A551F] underline underline-offset-2 shrink-0"
+                        className="shrink-0 cursor-pointer font-label text-[12px] font-semibold text-[#4A551F] underline underline-offset-2"
                     >
-                        Tutup
+                        {copy.closeNotice}
                     </button>
                 </div>
             )}
@@ -173,21 +175,21 @@ export function SaasPricingSection({
             {localError && (
                 <div
                     role="alert"
-                    className="rounded-[16px] bg-[#F7E4E2] border border-[#9B2C26]/25 px-4 py-3 flex items-center justify-between gap-3 font-body text-[13.5px] text-[#7A1F1A]"
+                    className="flex items-center justify-between gap-3 rounded-[10px] border border-[#9B2C26]/25 bg-[#F7E4E2] px-4 py-3 font-body text-[13.5px] text-[#7A1F1A]"
                 >
                     <span>{localError}</span>
                     <button
                         type="button"
                         onClick={() => setLocalError(null)}
-                        className="font-label text-[12px] font-semibold text-[#7A1F1A] underline underline-offset-2 shrink-0"
+                        className="shrink-0 cursor-pointer font-label text-[12px] font-semibold text-[#7A1F1A] underline underline-offset-2"
                     >
-                        Tutup
+                        {copy.closeNotice}
                     </button>
                 </div>
             )}
 
-            {/* Tier Cards with Surface Hierarchy: Free (White), Plus (Sand), Pro (Forest) */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* Equal-gap Editorial Ledger Cards: Free (White), Plus (Sand), Pro (Forest Anchor) */}
+            <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[1fr_1fr_1.06fr]">
                 {plans.map((plan) => {
                     const isPro = plan.tier === 'pro';
                     const isPlus = plan.tier === 'plus';
@@ -199,61 +201,71 @@ export function SaasPricingSection({
                     const hasDiscount = Boolean(quote && quote.finalAmountIdr < activePrice);
                     const monthlyEquivalent =
                         cycle === 'yearly' && effectivePrice > 0 ? Math.round(effectivePrice / 12) : null;
-
-                    const cardClass = isPro
-                        ? `rounded-[24px] bg-[#1F3D2B] border border-[#1F3D2B] text-[#FAF8F3] credix-shadow p-6 flex flex-col justify-between gap-6 ${
-                              isHighlighted ? 'ring-2 ring-[#ACBD5E] ring-offset-2 ring-offset-[#FAF8F3]' : ''
-                          }`
-                        : isPlus
-                          ? `rounded-[24px] bg-[#E8DCC4]/80 border border-[#4A551F]/30 text-[#1F3D2B] p-6 flex flex-col justify-between gap-6 ${
-                                isHighlighted ? 'ring-2 ring-[#4A551F] ring-offset-2 ring-offset-[#FAF8F3]' : ''
-                            }`
-                          : `rounded-[24px] bg-white border border-[#1F3D2B]/14 text-[#1F3D2B] p-6 flex flex-col justify-between gap-6 ${
-                                isHighlighted ? 'ring-2 ring-[#4A551F] ring-offset-2 ring-offset-[#FAF8F3]' : ''
-                            }`;
-
+                    const localizedPlan = copy.plans[plan.tier];
                     const registerHref =
                         cycle === 'yearly' && plan.tier !== 'free'
                             ? `/register?plan=${plan.tier}&cycle=yearly`
                             : `/register?plan=${plan.tier}`;
 
                     return (
-                        <article key={plan.tier} className={cardClass}>
-                            <div className="flex flex-col gap-4">
-                                <div className="flex items-center justify-between gap-2 flex-wrap">
-                                    {isPro ? (
-                                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#ACBD5E]/45 bg-[#ACBD5E]/15 px-2.5 py-1 font-label text-[11.5px] font-semibold leading-none text-[#FAF8F3]">
-                                            <span
-                                                className="material-symbols-outlined text-[14px] text-[#C2D275]"
-                                                aria-hidden="true"
-                                            >
-                                                workspace_premium
-                                            </span>
-                                            <span>{plan.name}</span>
-                                        </span>
-                                    ) : (
-                                        <PlanTierBadge tier={plan.tier} />
-                                    )}
-
-                                    <div className="flex items-center gap-2">
-                                        {isHighlighted && (
-                                            <StatusBadge tone="accent" icon="bookmark">
-                                                Pilihan Anda
-                                            </StatusBadge>
-                                        )}
-                                        <span
-                                            className={
-                                                isPro
-                                                    ? 'font-label text-[12px] font-medium text-[#E8DCC4]'
-                                                    : 'font-label text-[12px] font-medium text-[#355240]'
-                                            }
+                        <article
+                            key={plan.tier}
+                            className={`flex flex-col justify-between gap-6 rounded-[16px] border p-6 sm:p-7 ${
+                                isPro
+                                    ? 'border-[#13261B] bg-[#1F3D2B] text-[#FAF8F3] shadow-[0_18px_38px_-22px_rgba(19,38,27,0.48)]'
+                                    : isPlus
+                                      ? 'border-[#1F3D2B]/18 bg-[#F2EBDC] text-[#1F3D2B]'
+                                      : 'border-[#1F3D2B]/16 bg-white text-[#1F3D2B]'
+                            } ${
+                                isHighlighted
+                                    ? isPro
+                                        ? 'ring-2 ring-[#ACBD5E] ring-offset-2 ring-offset-[#FAF8F3]'
+                                        : 'ring-2 ring-inset ring-[#1F3D2B]'
+                                    : ''
+                            }`}
+                        >
+                            <div className="flex flex-col gap-5">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                        <h3
+                                            className={`font-display text-[20px] font-bold tracking-[-0.015em] ${
+                                                isPro ? 'text-[#FAF8F3]' : 'text-[#1F3D2B]'
+                                            }`}
                                         >
-                                            {plan.maxStoresLabel}
-                                        </span>
+                                            {plan.name}
+                                        </h3>
+                                        <p
+                                            className={`mt-1 font-body text-[12.5px] font-medium ${
+                                                isPro ? 'text-[#E8DCC4]' : 'text-[#355240]'
+                                            }`}
+                                        >
+                                            {localizedPlan?.maxStoresLabel ?? plan.maxStoresLabel}
+                                        </p>
                                     </div>
+                                    {isHighlighted ? (
+                                        <span
+                                            className={`shrink-0 rounded-[6px] px-2 py-1 font-label text-[11px] font-semibold ${
+                                                isPro
+                                                    ? 'bg-[#ACBD5E] text-[#13261B]'
+                                                    : 'border border-[#1F3D2B]/25 bg-white text-[#1F3D2B]'
+                                            }`}
+                                        >
+                                            {copy.selectedBadge}
+                                        </span>
+                                    ) : isActive ? (
+                                        <span
+                                            className={`shrink-0 rounded-[6px] px-2 py-1 font-label text-[11px] font-semibold ${
+                                                isPro ? 'bg-[#ACBD5E] text-[#13261B]' : 'bg-[#1F3D2B] text-[#FAF8F3]'
+                                            }`}
+                                        >
+                                            {copy.activeBadge}
+                                        </span>
+                                    ) : null}
                                 </div>
 
-                                <div>
+                                <div
+                                    className={`border-y py-4 ${isPro ? 'border-[#E8DCC4]/18' : 'border-[#1F3D2B]/12'}`}
+                                >
                                     {hasDiscount && (
                                         <p
                                             className={
@@ -265,30 +277,26 @@ export function SaasPricingSection({
                                             {formatRupiah(activePrice)}
                                         </p>
                                     )}
-                                    <div className="flex items-baseline gap-1.5 flex-wrap">
+                                    <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
                                         <span
-                                            className={
-                                                isPro
-                                                    ? 'font-mono text-[30px] sm:text-[32px] font-bold text-[#FAF8F3] tabular-nums leading-none'
-                                                    : 'font-mono text-[30px] sm:text-[32px] font-bold text-[#1F3D2B] tabular-nums leading-none'
-                                            }
+                                            className={`font-mono text-[30px] font-bold leading-none tabular-nums sm:text-[34px] ${
+                                                isPro ? 'text-[#FAF8F3]' : 'text-[#1F3D2B]'
+                                            }`}
                                         >
                                             {formatRupiah(effectivePrice)}
                                         </span>
                                         <span
-                                            className={
-                                                isPro
-                                                    ? 'font-body text-[13px] text-[#E8DCC4]/90'
-                                                    : 'font-body text-[13px] text-[#355240]'
-                                            }
+                                            className={`font-body text-[13px] ${
+                                                isPro ? 'text-[#E8DCC4]' : 'text-[#355240]'
+                                            }`}
                                         >
                                             {effectivePrice === 0
                                                 ? plan.tier === 'free'
-                                                    ? 'Selamanya'
+                                                    ? copy.forever
                                                     : 'Gratis (Promo)'
                                                 : cycle === 'yearly'
-                                                  ? '/tahun'
-                                                  : '/bulan'}
+                                                  ? copy.perYear
+                                                  : copy.perMonth}
                                         </span>
                                     </div>
                                     {quote && (quote.prorateCreditIdr > 0 || quote.voucherDiscountIdr > 0) && (
@@ -313,55 +321,40 @@ export function SaasPricingSection({
                                     )}
                                     {monthlyEquivalent !== null && (
                                         <p
-                                            className={
-                                                isPro
-                                                    ? 'mt-1 font-mono text-[12px] text-[#C2D275] tabular-nums'
-                                                    : 'mt-1 font-mono text-[12px] text-[#4A551F] tabular-nums'
-                                            }
+                                            className={`mt-1.5 font-mono text-[12px] tabular-nums ${
+                                                isPro ? 'text-[#C2D275]' : 'text-[#4A551F]'
+                                            }`}
                                         >
-                                            Setara {formatRupiah(monthlyEquivalent)}/bln
+                                            {copy.monthlyEquiv.replace('{price}', formatRupiah(monthlyEquivalent))}
                                         </p>
                                     )}
+                                    <p
+                                        className={`mt-2.5 font-body text-[13.5px] leading-[1.5] ${
+                                            isPro ? 'text-[#E8DCC4]' : 'text-[#355240]'
+                                        }`}
+                                    >
+                                        {localizedPlan?.tagline ?? plan.tagline}
+                                    </p>
                                 </div>
 
-                                <p
-                                    className={
-                                        isPro
-                                            ? 'font-body text-[14px] leading-[1.5] text-[#E8DCC4]'
-                                            : 'font-body text-[14px] leading-[1.5] text-[#355240]'
-                                    }
-                                >
-                                    {plan.tagline}
-                                </p>
-
-                                <div
-                                    className={
-                                        isPro
-                                            ? 'border-t border-[#E8DCC4]/16 pt-4'
-                                            : 'border-t border-[#1F3D2B]/12 pt-4'
-                                    }
-                                >
-                                    <ul className="flex flex-col gap-2.5">
-                                        {plan.features.map((feature) => (
-                                            <li
-                                                key={feature}
-                                                className="flex items-start gap-2.5 font-body text-[13.5px] leading-[1.45]"
-                                            >
-                                                <span
-                                                    className={`material-symbols-outlined text-[18px] shrink-0 mt-0.5 ${
-                                                        isPro ? 'text-[#C2D275]' : 'text-[#4A551F]'
-                                                    }`}
-                                                    aria-hidden="true"
-                                                >
-                                                    check_circle
-                                                </span>
-                                                <span className={isPro ? 'text-[#FAF8F3]/95' : 'text-[#1F3D2B]'}>
-                                                    {feature}
-                                                </span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
+                                <ul className="flex flex-col gap-3">
+                                    {(localizedPlan?.features ?? plan.features).map((feature) => (
+                                        <li
+                                            key={feature}
+                                            className={`flex items-start gap-2.5 font-body text-[13.5px] leading-[1.45] ${
+                                                isPro ? 'text-[#FAF8F3]/95' : 'text-[#1F3D2B]'
+                                            }`}
+                                        >
+                                            <span
+                                                aria-hidden="true"
+                                                className={`mt-2 h-1.5 w-1.5 shrink-0 ${
+                                                    isPro ? 'bg-[#ACBD5E]' : 'bg-[#1F3D2B]'
+                                                }`}
+                                            />
+                                            <span>{feature}</span>
+                                        </li>
+                                    ))}
+                                </ul>
                             </div>
 
                             <div className="pt-2">
@@ -370,43 +363,38 @@ export function SaasPricingSection({
                                         href={registerHref}
                                         className={
                                             isPro
-                                                ? 'min-h-[46px] w-full rounded-full bg-[#ACBD5E] text-[#13261B] hover:bg-[#C2D275] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 transition-colors'
+                                                ? 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#ACBD5E] px-5 font-label text-[14px] font-semibold text-[#13261B] transition-colors duration-150 hover:bg-[#C2D275] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2D275]'
                                                 : isPlus
-                                                  ? 'min-h-[46px] w-full rounded-full bg-[#1F3D2B] text-[#FAF8F3] hover:bg-[#13261B] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 transition-colors'
-                                                  : 'min-h-[46px] w-full rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/25 text-[#1F3D2B] hover:bg-[#E8DCC4] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 transition-colors'
+                                                  ? 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#1F3D2B] px-5 font-label text-[14px] font-semibold text-[#FAF8F3] transition-colors duration-150 hover:bg-[#13261B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
+                                                  : 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] border border-[#1F3D2B]/28 bg-white px-5 font-label text-[14px] font-semibold text-[#1F3D2B] transition-colors duration-150 hover:bg-[#E8DCC4]/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
                                         }
                                     >
-                                        <span>
-                                            {plan.tier === 'free'
-                                                ? 'Daftar Paket Free'
-                                                : `Daftar & Aktifkan ${plan.name}`}
-                                        </span>
+                                        {plan.tier === 'free'
+                                            ? copy.registerFree
+                                            : copy.registerPlan.replace('{plan}', plan.name)}
                                     </Link>
                                 ) : isActive ? (
                                     <button
                                         type="button"
                                         disabled
-                                        className={
+                                        className={`inline-flex min-h-[46px] w-full cursor-not-allowed items-center justify-center rounded-[10px] border px-5 font-label text-[14px] font-semibold ${
                                             isPro
-                                                ? 'min-h-[46px] w-full rounded-full bg-white/14 border border-[#ACBD5E]/40 text-[#FAF8F3] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 cursor-default'
-                                                : 'min-h-[46px] w-full rounded-full bg-[#EDF1DC] border border-[#4A551F]/28 text-[#1F3D2B] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 cursor-default'
-                                        }
+                                                ? 'border-[#ACBD5E]/40 bg-white/10 text-[#FAF8F3]'
+                                                : 'border-[#1F3D2B]/18 bg-[#EDF1DC] text-[#1F3D2B]'
+                                        }`}
                                     >
-                                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                                            verified
-                                        </span>
-                                        <span>Paket Aktif Saat Ini</span>
+                                        {copy.currentPlanBtn}
                                     </button>
                                 ) : currentPlan === 'internal' ? (
                                     <Link
                                         href="/admin/users"
                                         className={
                                             isPro
-                                                ? 'min-h-[46px] w-full rounded-full bg-[#ACBD5E] text-[#13261B] hover:bg-[#C2D275] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 transition-colors'
-                                                : 'min-h-[46px] w-full rounded-full bg-[#1F3D2B] text-[#FAF8F3] hover:bg-[#13261B] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 transition-colors'
+                                                ? 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#ACBD5E] px-5 font-label text-[14px] font-semibold text-[#13261B] transition-colors duration-150 hover:bg-[#C2D275] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2D275]'
+                                                : 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#1F3D2B] px-5 font-label text-[14px] font-semibold text-[#FAF8F3] transition-colors duration-150 hover:bg-[#13261B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
                                         }
                                     >
-                                        <span>Kelola di Super Admin</span>
+                                        {copy.manageSuperAdmin}
                                     </Link>
                                 ) : canPurchase ? (
                                     <button
@@ -415,45 +403,40 @@ export function SaasPricingSection({
                                         onClick={() => void handleSelectPlan(plan.tier)}
                                         className={
                                             isPro
-                                                ? 'min-h-[46px] w-full rounded-full bg-[#ACBD5E] text-[#13261B] hover:bg-[#C2D275] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 transition-colors disabled:opacity-60'
+                                                ? 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#ACBD5E] px-5 font-label text-[14px] font-semibold text-[#13261B] transition-colors duration-150 hover:bg-[#C2D275] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2D275] disabled:cursor-not-allowed disabled:opacity-60'
                                                 : isPlus
-                                                  ? 'min-h-[46px] w-full rounded-full bg-[#1F3D2B] text-[#FAF8F3] hover:bg-[#13261B] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 transition-colors disabled:opacity-60'
-                                                  : 'min-h-[46px] w-full rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/25 text-[#1F3D2B] hover:bg-[#E8DCC4] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 transition-colors disabled:opacity-60'
+                                                  ? 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#1F3D2B] px-5 font-label text-[14px] font-semibold text-[#FAF8F3] transition-colors duration-150 hover:bg-[#13261B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] disabled:cursor-not-allowed disabled:opacity-60'
+                                                  : 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] border border-[#1F3D2B]/28 bg-white px-5 font-label text-[14px] font-semibold text-[#1F3D2B] transition-colors duration-150 hover:bg-[#E8DCC4]/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B] disabled:cursor-not-allowed disabled:opacity-60'
                                         }
                                     >
-                                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                                            {plan.tier === 'free' ? 'layers' : 'payments'}
-                                        </span>
-                                        <span>
-                                            {busyTier === plan.tier
-                                                ? 'Menghubungkan Midtrans...'
-                                                : plan.tier === 'free'
-                                                  ? 'Beralih ke Paket Free'
-                                                  : `Aktifkan ${plan.name} via Midtrans`}
-                                        </span>
+                                        {busyTier === plan.tier
+                                            ? copy.connectingMidtrans
+                                            : plan.tier === 'free'
+                                              ? copy.switchToFree
+                                              : copy.activatePlan.replace('{plan}', plan.name)}
                                     </button>
                                 ) : variant === 'public' ? (
                                     <Link
                                         href="/billing"
                                         className={
                                             isPro
-                                                ? 'min-h-[46px] w-full rounded-full bg-white/15 text-[#FAF8F3] hover:bg-white/25 font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 transition-colors'
-                                                : 'min-h-[46px] w-full rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/25 text-[#1F3D2B] hover:bg-[#E8DCC4] font-label text-[14px] font-semibold inline-flex items-center justify-center gap-2 px-5 transition-colors'
+                                                ? 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] border border-white/22 bg-white/12 px-5 font-label text-[14px] font-semibold text-[#FAF8F3] transition-colors duration-150 hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2D275]'
+                                                : 'inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center rounded-[10px] border border-[#1F3D2B]/28 bg-white px-5 font-label text-[14px] font-semibold text-[#1F3D2B] transition-colors duration-150 hover:bg-[#E8DCC4]/55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
                                         }
                                     >
-                                        <span>Lihat Paket Workspace</span>
+                                        {copy.viewWorkspacePlans}
                                     </Link>
                                 ) : (
                                     <button
                                         type="button"
                                         disabled
-                                        className={
+                                        className={`inline-flex min-h-[46px] w-full cursor-not-allowed items-center justify-center rounded-[10px] border px-5 font-label text-[13.5px] font-medium ${
                                             isPro
-                                                ? 'min-h-[46px] w-full rounded-full bg-white/10 text-[#E8DCC4]/80 font-label text-[13.5px] font-medium inline-flex items-center justify-center px-5 cursor-not-allowed'
-                                                : 'min-h-[46px] w-full rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 text-[#355240] font-label text-[13.5px] font-medium inline-flex items-center justify-center px-5 cursor-not-allowed'
-                                        }
+                                                ? 'border-white/14 bg-white/8 text-[#E8DCC4]/85'
+                                                : 'border-[#1F3D2B]/14 bg-[#FAF8F3] text-[#355240]'
+                                        }`}
                                     >
-                                        Dikelola Akun Owner
+                                        {copy.managedByOwner}
                                     </button>
                                 )}
                             </div>
@@ -463,25 +446,18 @@ export function SaasPricingSection({
             </div>
 
             {/* Supported Midtrans Payment Channels */}
-            <div className="rounded-[20px] bg-white border border-[#1F3D2B]/12 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                    <span className="material-symbols-outlined text-[20px] text-[#4A551F]" aria-hidden="true">
-                        verified_user
-                    </span>
-                    <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">
-                        Metode Pembayaran Midtrans
-                    </span>
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1F3D2B]/14 pt-4">
+                <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">{copy.paymentMethodsLabel}</span>
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                     {PAYMENT_CHANNELS.map((item) => (
                         <span
-                            key={item.label}
+                            key={item.icon}
                             className="inline-flex items-center gap-1.5 font-body text-[12.5px] text-[#355240]"
                         >
                             <span className="material-symbols-outlined text-[16px] text-[#4A551F]" aria-hidden="true">
                                 {item.icon}
                             </span>
-                            <span>{item.label}</span>
+                            <span>{item.icon === 'credit_card' ? copy.paymentCardLabel : item.label}</span>
                         </span>
                     ))}
                 </div>

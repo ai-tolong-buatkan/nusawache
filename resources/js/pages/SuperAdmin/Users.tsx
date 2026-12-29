@@ -1,5 +1,6 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ActionMenu, type ActionMenuItem } from '../../components/ActionMenu';
 import { DataTable, type DataTableColumn } from '../../components/DataTable';
@@ -58,23 +59,23 @@ interface SuperAdminUsersProps {
 type UserFilter = 'all' | 'production' | 'sandbox' | 'flagged';
 type TierFilter = 'all' | PlanTierDisplay;
 
-const ROLE_CHOICES: { value: AccountRole; label: string }[] = [
-    { value: 'owner', label: 'Owner · CEO UMKM' },
-    { value: 'finance_admin', label: 'Staf Keuangan' },
-    { value: 'warehouse_admin', label: 'Staf Gudang' },
-    { value: 'accountant', label: 'Akuntan Pajak' },
-    { value: 'super_admin', label: 'Super Admin' },
+const ROLE_CHOICES: { value: AccountRole; labelKey: string }[] = [
+    { value: 'owner', labelKey: 'backend.roleOwner' },
+    { value: 'finance_admin', labelKey: 'backend.roleFinance' },
+    { value: 'warehouse_admin', labelKey: 'backend.roleWarehouse' },
+    { value: 'accountant', labelKey: 'backend.roleAccountant' },
+    { value: 'super_admin', labelKey: 'adminUi.roleSuperAdminShort' },
 ];
 
-const SAAS_PLAN_CHOICES: { value: SaasPlanTier; label: string }[] = [
-    { value: 'free', label: 'Free · Paket Dasar' },
-    { value: 'plus', label: 'Plus · Paket Menengah' },
-    { value: 'pro', label: 'Pro · Paket Lengkap' },
+const SAAS_PLAN_CHOICES: { value: SaasPlanTier; labelKey: string }[] = [
+    { value: 'free', labelKey: 'adminUi.planFreeOpt' },
+    { value: 'plus', labelKey: 'adminUi.planPlusOpt' },
+    { value: 'pro', labelKey: 'adminUi.planProOpt' },
 ];
 
 const TAX_STATUS_CHOICES = [
-    { value: 'under_500m', label: 'UMKM Bebas PPh 22 (< Rp 500 Juta)' },
-    { value: 'pkp_over_500m', label: 'Wajib PPh 22 0,5% (> Rp 500 Juta)' },
+    { value: 'under_500m', labelKey: 'adminUi.taxUnder500' },
+    { value: 'pkp_over_500m', labelKey: 'adminUi.taxOver500' },
 ] as const;
 
 function defaultSaasPlanForRole(_role: AccountRole): SaasPlanTier {
@@ -102,6 +103,7 @@ function tierOf(account: PlatformUserRow): PlanTierDisplay {
 }
 
 export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps) {
+    const { t } = useTranslation();
     const page = usePage<SharedPageProps>();
     const currentUserId = page.props.auth?.user?.id ?? null;
 
@@ -120,7 +122,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
     const [selectedUser, setSelectedUser] = useState<PlatformUserRow | null>(null);
     const [suspendingUser, setSuspendingUser] = useState<PlatformUserRow | null>(null);
     const [deletingUser, setDeletingUser] = useState<PlatformUserRow | null>(null);
-    const [suspendReason, setSuspendReason] = useState('Dinonaktifkan oleh Super Admin melalui menu Kelola Akun.');
+    const [suspendReason, setSuspendReason] = useState(() => t('adminUi.defaultSuspendReason'));
     const [formPulse, setFormPulse] = useState(0);
 
     const createForm = useForm({
@@ -368,7 +370,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
     const columns: DataTableColumn<PlatformUserRow>[] = [
         {
             key: 'account',
-            header: 'Pengguna',
+            header: t('adminUi.colUser'),
             render: (account) => (
                 <div>
                     <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B]">{account.name}</p>
@@ -378,7 +380,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
         },
         {
             key: 'entity',
-            header: 'Usaha',
+            header: t('adminUi.colEntity'),
             render: (account) => (
                 <div className="flex flex-col items-start gap-1">
                     <span className="font-body text-[13px] text-[#1F3D2B]">{account.entityName}</span>
@@ -386,25 +388,25 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                         tone={account.isSandbox ? 'accent' : 'neutral'}
                         icon={account.isSandbox ? 'science' : 'storefront'}
                     >
-                        {account.isSandbox ? 'Sandbox' : `${account.storeCount} toko`}
+                        {account.isSandbox ? 'Sandbox' : t('adminUi.storesCount', { count: account.storeCount })}
                     </StatusBadge>
                 </div>
             ),
         },
         {
             key: 'status',
-            header: 'Status',
+            header: t('adminUi.colStatus'),
             render: (account) => (
                 <div className="flex flex-wrap gap-1.5">
                     <StatusBadge
                         tone={account.isActive ? 'ok' : 'danger'}
                         icon={account.isActive ? 'check_circle' : 'block'}
                     >
-                        {account.isActive ? 'Aktif' : 'Nonaktif'}
+                        {account.isActive ? t('security.activeBadge') : t('adminUi.suspendedShort')}
                     </StatusBadge>
                     {account.isLocked && (
                         <StatusBadge tone="warn" icon="lock">
-                            Terkunci
+                            {t('adminUi.lockedShort')}
                         </StatusBadge>
                     )}
                 </div>
@@ -412,7 +414,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
         },
         {
             key: 'tier',
-            header: 'Paket SaaS',
+            header: t('landing.pricingEyebrow'),
             render: (account) => {
                 const tier = tierOf(account);
                 const busy = updatingUserId === account.id;
@@ -422,7 +424,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                             <PlanTierBadge tier="internal" />
                             {typeof account.permissionsCount === 'number' && (
                                 <span className="font-mono text-[11px] text-[#355240] tabular-nums">
-                                    {account.permissionsCount} izin aktif
+                                    {t('adminUi.activePermsCount', { count: account.permissionsCount })}
                                 </span>
                             )}
                         </div>
@@ -434,7 +436,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                         <div className="inline-flex items-center gap-1.5">
                             <PlanTierBadge tier={tier} />
                             <select
-                                aria-label={`Ubah paket SaaS untuk ${account.name}`}
+                                aria-label={t('adminUi.changePlanAria', { email: account.email })}
                                 disabled={busy}
                                 value={tier}
                                 onChange={(event) => handleUserPlanUpdate(account.id, event.target.value)}
@@ -447,7 +449,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                         </div>
                         {typeof account.permissionsCount === 'number' && (
                             <span className="font-mono text-[11px] text-[#355240] tabular-nums">
-                                {account.permissionsCount} izin aktif
+                                {t('adminUi.activePermsCount', { count: account.permissionsCount })}
                             </span>
                         )}
                     </div>
@@ -456,13 +458,13 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
         },
         {
             key: 'role',
-            header: 'Peran',
+            header: t('adminUi.colRole'),
             render: (account) => {
                 const isSelf = account.id === currentUserId;
                 const busy = updatingUserId === account.id;
                 return (
                     <select
-                        aria-label={`Ubah peran untuk ${account.name}`}
+                        aria-label={t('adminUi.changeRoleAria', { email: account.email })}
                         disabled={busy || isSelf}
                         value={account.role}
                         onChange={(event) => handleUserRoleUpdate(account.id, event.target.value)}
@@ -470,7 +472,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                     >
                         {ROLE_CHOICES.map((choice) => (
                             <option key={choice.value} value={choice.value}>
-                                {choice.label}
+                                {t(choice.labelKey)}
                             </option>
                         ))}
                     </select>
@@ -479,7 +481,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
         },
         {
             key: 'actions',
-            header: 'Aksi',
+            header: t('adminUi.colActions'),
             align: 'right',
             render: (account) => {
                 const isSelf = account.id === currentUserId;
@@ -488,7 +490,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                 const menuItems: ActionMenuItem[] = [
                     {
                         key: 'detail',
-                        label: 'Lihat Detail',
+                        label: t('adminUi.actViewDetail'),
                         icon: 'visibility',
                         onSelect: () => setSelectedUser(account),
                     },
@@ -500,13 +502,13 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                     },
                     {
                         key: 'edit',
-                        label: 'Edit Akun',
+                        label: t('adminUi.actEdit'),
                         icon: 'edit',
                         onSelect: () => openEditModal(account),
                     },
                     {
                         key: 'reset-password',
-                        label: 'Reset Password',
+                        label: t('adminUi.actResetPw'),
                         icon: 'lock_reset',
                         onSelect: () => openResetPasswordModal(account),
                     },
@@ -515,7 +517,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                 if (account.isLocked || account.failedLoginAttempts > 0) {
                     menuItems.push({
                         key: 'unlock',
-                        label: 'Buka Kunci Login',
+                        label: t('adminUi.actUnlock'),
                         icon: 'lock_open',
                         tone: 'warn',
                         disabled: busy,
@@ -526,21 +528,19 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                 if (account.isActive) {
                     menuItems.push({
                         key: 'suspend',
-                        label: 'Nonaktifkan Akun',
+                        label: t('adminUi.actSuspend'),
                         icon: 'person_off',
                         tone: 'warn',
                         disabled: busy || isSelf,
                         onSelect: () => {
-                            setSuspendReason(
-                                account.suspendedReason ?? 'Dinonaktifkan oleh Super Admin melalui menu Kelola Akun.',
-                            );
+                            setSuspendReason(account.suspendedReason ?? t('adminUi.defaultSuspendReason'));
                             setSuspendingUser(account);
                         },
                     });
                 } else {
                     menuItems.push({
                         key: 'activate',
-                        label: 'Aktifkan Kembali',
+                        label: t('adminUi.actActivate'),
                         icon: 'check_circle',
                         disabled: busy,
                         onSelect: () => handleActivateUser(account),
@@ -549,7 +549,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                 menuItems.push({
                     key: 'delete',
-                    label: 'Hapus Akun',
+                    label: t('adminUi.actDelete'),
                     icon: 'delete',
                     tone: 'danger',
                     separatorBefore: true,
@@ -557,7 +557,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                     onSelect: () => setDeletingUser(account),
                 });
 
-                return <ActionMenu label={`Aksi akun ${account.name}`} items={menuItems} />;
+                return <ActionMenu label={t('adminUi.actionsAria', { email: account.email })} items={menuItems} />;
             },
         },
     ];
@@ -568,22 +568,22 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
         editForm.data.role === 'super_admin' ? 'internal' : editForm.data.plan_tier;
 
     return (
-        <AppShell activeNav="admin-users" breadcrumb="Kelola Akun">
+        <AppShell activeNav="admin-users" breadcrumb={t('adminUi.tabUsers')}>
             <SuperAdminSubnav active="users" />
 
             <PageHeader
                 icon="manage_accounts"
-                title="Kelola"
-                accent="Akun Pengguna"
-                subtitle="Tambah, ubah, atur paket SaaS (Free, Plus, Pro), bekukan sesi, atau hapus akun."
+                title={t('adminUi.usersTitle')}
+                accent={t('adminUi.usersAccent')}
+                subtitle={t('adminUi.usersSubtitle')}
                 badge={
                     <div className="flex flex-wrap gap-1.5">
                         <StatusBadge tone="ok" icon="check_circle">
-                            {summary.active} aktif
+                            {t('adminUi.activeCount', { count: summary.active })}
                         </StatusBadge>
                         {summary.suspended + summary.locked > 0 && (
                             <StatusBadge tone="danger" icon="gpp_maybe">
-                                {summary.suspended + summary.locked} bermasalah
+                                {t('adminUi.flaggedCount', { count: summary.suspended + summary.locked })}
                             </StatusBadge>
                         )}
                     </div>
@@ -597,23 +597,31 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                         <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                             person_add
                         </span>
-                        <span>Tambah Akun</span>
+                        <span>{t('adminUi.addAccountBtn')}</span>
                     </button>
                 }
             />
 
             <section className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
-                    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter tipe akun">
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('adminUi.userFilterAria')}>
                         {(
                             [
-                                { key: 'all', icon: 'group', label: `Semua (${summary.total})` },
-                                { key: 'production', icon: 'storefront', label: `Produksi (${summary.production})` },
-                                { key: 'sandbox', icon: 'science', label: `Sandbox (${summary.sandbox})` },
+                                { key: 'all', icon: 'group', label: t('adminUi.allCount', { count: summary.total }) },
+                                {
+                                    key: 'production',
+                                    icon: 'storefront',
+                                    label: t('adminUi.prodCount', { count: summary.production }),
+                                },
+                                {
+                                    key: 'sandbox',
+                                    icon: 'science',
+                                    label: t('adminUi.sandboxCount', { count: summary.sandbox }),
+                                },
                                 {
                                     key: 'flagged',
                                     icon: 'gpp_maybe',
-                                    label: `Bermasalah (${summary.suspended + summary.locked})`,
+                                    label: t('adminUi.flaggedCountCap', { count: summary.suspended + summary.locked }),
                                 },
                             ] as const
                         ).map((item) => {
@@ -644,7 +652,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                     <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                         <label htmlFor="user-tier-filter" className="sr-only">
-                            Filter paket akses
+                            {t('adminUi.tierFilterAria')}
                         </label>
                         <select
                             id="user-tier-filter"
@@ -655,7 +663,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                             }}
                             className="rounded-full border border-[#1F3D2B]/18 bg-[#FAF8F3] px-3.5 py-1.5 font-label text-[12.5px] text-[#1F3D2B]"
                         >
-                            <option value="all">Semua Paket</option>
+                            <option value="all">{t('adminUi.allPlans')}</option>
                             <option value="free">Free ({summary.free ?? 0})</option>
                             <option value="plus">Plus ({summary.plus ?? 0})</option>
                             <option value="pro">Pro ({summary.pro ?? 0})</option>
@@ -664,29 +672,29 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                         <input
                             type="search"
-                            aria-label="Cari nama, email, atau entitas"
+                            aria-label={t('adminUi.searchUserAria')}
                             value={search}
                             onChange={(event) => {
                                 setSearch(event.target.value);
                                 setTablePage(1);
                             }}
-                            placeholder="Cari nama, email, usaha..."
+                            placeholder={t('adminUi.searchUserPlaceholder')}
                             className="flex-1 sm:w-56 rounded-full border border-[#1F3D2B]/18 bg-[#FAF8F3] px-4 py-1.5 font-body text-[13px] text-[#1F3D2B]"
                         />
                     </div>
                 </div>
 
                 <DataTable
-                    caption="Daftar akun pengguna platform"
+                    caption={t('adminUi.usersCaption')}
                     columns={columns}
                     rows={filteredUsers}
                     rowKey={(account) => account.id}
                     page={tablePage}
                     pageSize={8}
                     onPageChange={setTablePage}
-                    itemLabel="akun"
+                    itemLabel={t('adminUi.accountItemLabel')}
                     emptyIcon="manage_accounts"
-                    emptyTitle="Tidak ada akun cocok dengan filter"
+                    emptyTitle={t('adminUi.usersEmpty')}
                 />
             </section>
 
@@ -695,15 +703,15 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                 open={createModalOpen}
                 onClose={() => setCreateModalOpen(false)}
                 icon="person_add"
-                title="Tambah Akun Baru"
-                subtitle="Buat akun pengguna baru beserta peran Spatie RBAC dan paket SaaS."
+                title={t('adminUi.createUserTitle')}
+                subtitle={t('adminUi.createUserSub')}
                 size="md"
             >
                 <form onSubmit={handleCreateSubmit} className="flex flex-col gap-3.5">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="flex flex-col gap-1">
                             <label htmlFor="create-user-name" className="font-label text-[12px] text-[#355240]">
-                                Nama Lengkap
+                                {t('security.fullNameLabel')}
                             </label>
                             <input
                                 id="create-user-name"
@@ -719,7 +727,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                         <div className="flex flex-col gap-1">
                             <label htmlFor="create-user-email" className="font-label text-[12px] text-[#355240]">
-                                Email Login
+                                {t('adminUi.loginEmailLabel')}
                             </label>
                             <input
                                 id="create-user-email"
@@ -735,7 +743,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                         <div className="flex flex-col gap-1">
                             <label htmlFor="create-user-role" className="font-label text-[12px] text-[#355240]">
-                                Peran RBAC
+                                {t('adminUi.rbacRoleLabel')}
                             </label>
                             <select
                                 id="create-user-role"
@@ -755,7 +763,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                             >
                                 {ROLE_CHOICES.map((choice) => (
                                     <option key={choice.value} value={choice.value}>
-                                        {choice.label}
+                                        {t(choice.labelKey)}
                                     </option>
                                 ))}
                             </select>
@@ -765,7 +773,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                         <div className="flex flex-col gap-1">
                             <div className="flex items-center justify-between gap-2">
                                 <label htmlFor="create-user-plan" className="font-label text-[12px] text-[#355240]">
-                                    Paket SaaS
+                                    {t('landing.pricingEyebrow')}
                                 </label>
                                 <PlanTierBadge tier={createDisplayedTier} />
                             </div>
@@ -787,7 +795,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 >
                                     {SAAS_PLAN_CHOICES.map((choice) => (
                                         <option key={choice.value} value={choice.value}>
-                                            {choice.label}
+                                            {t(choice.labelKey)}
                                         </option>
                                     ))}
                                 </select>
@@ -797,7 +805,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                         <div className="flex flex-col gap-1">
                             <label htmlFor="create-user-password" className="font-label text-[12px] text-[#355240]">
-                                Kata Sandi Awal
+                                {t('adminUi.initPasswordLabel')}
                             </label>
                             <input
                                 id="create-user-password"
@@ -805,7 +813,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 autoComplete="new-password"
                                 required
                                 minLength={8}
-                                placeholder="Minimal 8 karakter"
+                                placeholder={t('adminUi.min8Placeholder')}
                                 value={createForm.data.password}
                                 onChange={(e) => createForm.setData('password', e.target.value)}
                                 className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px]"
@@ -815,7 +823,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                         <div className="flex flex-col gap-1">
                             <label htmlFor="create-user-entity" className="font-label text-[12px] text-[#355240]">
-                                Nama Usaha / Entitas
+                                {t('adminUi.entityLabel')}
                             </label>
                             <input
                                 id="create-user-entity"
@@ -829,7 +837,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                         <div className="flex flex-col gap-1">
                             <label htmlFor="create-user-npwp" className="font-label text-[12px] text-[#355240]">
-                                NPWP 16 Digit (Opsional)
+                                {t('adminUi.npwpOptionalLabel')}
                             </label>
                             <input
                                 id="create-user-npwp"
@@ -844,7 +852,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                         <div className="flex flex-col gap-1">
                             <label htmlFor="create-user-tax" className="font-label text-[12px] text-[#355240]">
-                                Status Pajak PMK 37/2025
+                                {t('adminUi.taxStatusLabel')}
                             </label>
                             <select
                                 id="create-user-tax"
@@ -854,7 +862,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                             >
                                 {TAX_STATUS_CHOICES.map((opt) => (
                                     <option key={opt.value} value={opt.value}>
-                                        {opt.label}
+                                        {t(opt.labelKey)}
                                     </option>
                                 ))}
                             </select>
@@ -867,7 +875,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                             checked={createForm.data.is_active}
                             onChange={(e) => createForm.setData('is_active', e.target.checked)}
                         />
-                        <span>Langsung aktifkan akun agar dapat login</span>
+                        <span>{t('adminUi.activateImmediately')}</span>
                     </label>
 
                     <div className="flex justify-end gap-2 pt-2 border-t border-[#1F3D2B]/10">
@@ -876,14 +884,14 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                             onClick={() => setCreateModalOpen(false)}
                             className="credix-btn h-[40px] px-4 text-[12.5px]"
                         >
-                            Batal
+                            {t('security.cancel')}
                         </button>
                         <button
                             type="submit"
                             disabled={createForm.processing}
                             className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
                         >
-                            {createForm.processing ? 'Menyimpan...' : 'Buat Akun'}
+                            {createForm.processing ? t('security.saving') : t('adminUi.createUserBtn')}
                         </button>
                     </div>
                 </form>
@@ -894,7 +902,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                 open={Boolean(editingUser)}
                 onClose={() => setEditingUser(null)}
                 icon="edit"
-                title={editingUser ? `Edit Akun · ${editingUser.name}` : 'Edit Akun'}
+                title={editingUser ? t('adminUi.editUserTitle', { name: editingUser.name }) : t('adminUi.actEdit')}
                 subtitle={editingUser?.email}
                 size="md"
             >
@@ -903,7 +911,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="flex flex-col gap-1">
                                 <label htmlFor="edit-user-name" className="font-label text-[12px] text-[#355240]">
-                                    Nama Lengkap
+                                    {t('security.fullNameLabel')}
                                 </label>
                                 <input
                                     id="edit-user-name"
@@ -918,7 +926,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                             <div className="flex flex-col gap-1">
                                 <label htmlFor="edit-user-email" className="font-label text-[12px] text-[#355240]">
-                                    Email Login
+                                    {t('adminUi.loginEmailLabel')}
                                 </label>
                                 <input
                                     id="edit-user-email"
@@ -933,7 +941,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                             <div className="flex flex-col gap-1">
                                 <label htmlFor="edit-user-role" className="font-label text-[12px] text-[#355240]">
-                                    Peran RBAC
+                                    {t('adminUi.rbacRoleLabel')}
                                 </label>
                                 <select
                                     id="edit-user-role"
@@ -944,7 +952,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 >
                                     {ROLE_CHOICES.map((choice) => (
                                         <option key={choice.value} value={choice.value}>
-                                            {choice.label}
+                                            {t(choice.labelKey)}
                                         </option>
                                     ))}
                                 </select>
@@ -954,7 +962,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                             <div className="flex flex-col gap-1">
                                 <div className="flex items-center justify-between gap-2">
                                     <label htmlFor="edit-user-plan" className="font-label text-[12px] text-[#355240]">
-                                        Paket SaaS
+                                        {t('landing.pricingEyebrow')}
                                     </label>
                                     <PlanTierBadge tier={editDisplayedTier} />
                                 </div>
@@ -976,7 +984,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                     >
                                         {SAAS_PLAN_CHOICES.map((choice) => (
                                             <option key={choice.value} value={choice.value}>
-                                                {choice.label}
+                                                {t(choice.labelKey)}
                                             </option>
                                         ))}
                                     </select>
@@ -986,14 +994,14 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                             <div className="flex flex-col gap-1">
                                 <label htmlFor="edit-user-password" className="font-label text-[12px] text-[#355240]">
-                                    Sandi Baru (Opsional)
+                                    {t('adminUi.newPasswordOptLabel')}
                                 </label>
                                 <input
                                     id="edit-user-password"
                                     type="password"
                                     autoComplete="new-password"
                                     minLength={8}
-                                    placeholder="Kosongkan jika tetap"
+                                    placeholder={t('adminUi.keepEmptyPlaceholder')}
                                     value={editForm.data.password}
                                     onChange={(e) => editForm.setData('password', e.target.value)}
                                     className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px]"
@@ -1003,7 +1011,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                             <div className="flex flex-col gap-1">
                                 <label htmlFor="edit-user-entity" className="font-label text-[12px] text-[#355240]">
-                                    Nama Usaha / Entitas
+                                    {t('adminUi.entityLabel')}
                                 </label>
                                 <input
                                     id="edit-user-entity"
@@ -1016,7 +1024,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                             <div className="flex flex-col gap-1">
                                 <label htmlFor="edit-user-npwp" className="font-label text-[12px] text-[#355240]">
-                                    NPWP 16 Digit
+                                    {t('adminUi.npwpLabel')}
                                 </label>
                                 <input
                                     id="edit-user-npwp"
@@ -1030,7 +1038,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                             <div className="flex flex-col gap-1">
                                 <label htmlFor="edit-user-tax" className="font-label text-[12px] text-[#355240]">
-                                    Status Pajak PMK 37/2025
+                                    {t('adminUi.taxStatusLabel')}
                                 </label>
                                 <select
                                     id="edit-user-tax"
@@ -1040,7 +1048,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 >
                                     {TAX_STATUS_CHOICES.map((opt) => (
                                         <option key={opt.value} value={opt.value}>
-                                            {opt.label}
+                                            {t(opt.labelKey)}
                                         </option>
                                     ))}
                                 </select>
@@ -1054,7 +1062,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                     checked={editForm.data.is_active}
                                     onChange={(e) => editForm.setData('is_active', e.target.checked)}
                                 />
-                                <span>Akun berstatus aktif</span>
+                                <span>{t('adminUi.accountActiveCheck')}</span>
                             </label>
                         )}
 
@@ -1064,14 +1072,14 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 onClick={() => setEditingUser(null)}
                                 className="credix-btn h-[40px] px-4 text-[12.5px]"
                             >
-                                Batal
+                                {t('security.cancel')}
                             </button>
                             <button
                                 type="submit"
                                 disabled={editForm.processing}
                                 className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
                             >
-                                {editForm.processing ? 'Menyimpan...' : 'Simpan Perubahan'}
+                                {editForm.processing ? t('security.saving') : t('adminUi.saveChangesBtn')}
                             </button>
                         </div>
                     </form>
@@ -1101,7 +1109,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                     edit
                                 </span>
-                                <span>Edit Data Akun</span>
+                                <span>{t('adminUi.editAccountDataBtn')}</span>
                             </button>
                         </>
                     )
@@ -1111,32 +1119,36 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                     <div className="flex flex-col gap-4">
                         <div className="grid grid-cols-2 gap-3">
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                <p className="font-label text-[11px] text-[#355240]">Entitas Usaha</p>
+                                <p className="font-label text-[11px] text-[#355240]">{t('adminUi.entityShort')}</p>
                                 <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B] mt-0.5">
                                     {selectedUser.entityName}
                                 </p>
                             </div>
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3 flex flex-col items-start gap-1">
-                                <p className="font-label text-[11px] text-[#355240]">Paket SaaS</p>
+                                <p className="font-label text-[11px] text-[#355240]">{t('landing.pricingEyebrow')}</p>
                                 <PlanTierBadge tier={tierOf(selectedUser)} />
                             </div>
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                <p className="font-label text-[11px] text-[#355240]">Volume Data</p>
+                                <p className="font-label text-[11px] text-[#355240]">{t('adminUi.dataVolumeLabel')}</p>
                                 <p className="font-mono text-[13px] font-semibold text-[#1F3D2B] mt-0.5">
-                                    {selectedUser.storeCount} toko · {selectedUser.orderCount} pesanan
+                                    {t('adminUi.storeOrderSummary', {
+                                        stores: selectedUser.storeCount,
+                                        orders: selectedUser.orderCount,
+                                    })}
                                 </p>
                             </div>
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3">
-                                <p className="font-label text-[11px] text-[#355240]">NPWP &amp; Pajak</p>
+                                <p className="font-label text-[11px] text-[#355240]">{t('adminUi.npwpTaxLabel')}</p>
                                 <p className="font-mono text-[12px] text-[#1F3D2B] mt-0.5">
                                     {selectedUser.npwp16 || '-'} ·{' '}
                                     {selectedUser.taxStatus === 'pkp_over_500m' ? 'PKP >500Jt' : 'UMKM <500Jt'}
                                 </p>
                             </div>
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3 col-span-2">
-                                <p className="font-label text-[11px] text-[#355240]">Login &amp; IP Terakhir</p>
+                                <p className="font-label text-[11px] text-[#355240]">{t('adminUi.lastLoginIpLabel')}</p>
                                 <p className="font-mono text-[12px] text-[#1F3D2B] mt-0.5">
-                                    {selectedUser.lastLoginAt ?? 'Belum pernah'} · IP: {selectedUser.lastLoginIp ?? '-'}
+                                    {selectedUser.lastLoginAt ?? t('security.notRecorded')} · IP:{' '}
+                                    {selectedUser.lastLoginIp ?? '-'}
                                 </p>
                             </div>
                         </div>
@@ -1144,7 +1156,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                         {selectedUser.permissions && selectedUser.permissions.length > 0 && (
                             <div className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex flex-col gap-2">
                                 <p className="font-label text-[11.5px] uppercase text-[#4A551F]">
-                                    Izin Spatie Aktif ({selectedUser.permissions.length})
+                                    {t('adminUi.activeSpatiePerms', { count: selectedUser.permissions.length })}
                                 </p>
                                 <div className="flex flex-wrap gap-1.5">
                                     {selectedUser.permissions.map((perm) => (
@@ -1158,7 +1170,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
 
                         {!selectedUser.isActive && selectedUser.suspendedReason && (
                             <div className="rounded-[14px] bg-[#F7E4E2] border border-[#9B2C26]/25 px-3.5 py-2.5 text-[12.5px] text-[#7A1F1A]">
-                                <strong>Alasan nonaktif:</strong> {selectedUser.suspendedReason}
+                                <strong>{t('adminUi.suspendReasonPrefix')}</strong> {selectedUser.suspendedReason}
                             </div>
                         )}
                     </div>
@@ -1170,7 +1182,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                 open={Boolean(resettingPasswordUser)}
                 onClose={() => setResettingPasswordUser(null)}
                 icon="lock_reset"
-                title="Reset Password Akun"
+                title={t('adminUi.resetPwTitle')}
                 subtitle={
                     resettingPasswordUser ? `${resettingPasswordUser.name} (${resettingPasswordUser.email})` : undefined
                 }
@@ -1179,9 +1191,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                 {resettingPasswordUser && (
                     <form onSubmit={handleResetPasswordSubmit} className="flex flex-col gap-3.5">
                         <div className="flex items-center justify-between gap-2">
-                            <span className="font-body text-[12.5px] text-[#355240]">
-                                Buat sandi baru atau acak otomatis.
-                            </span>
+                            <span className="font-body text-[12.5px] text-[#355240]">{t('adminUi.resetPwHint')}</span>
                             <div className="inline-flex items-center gap-1.5">
                                 <button
                                     type="button"
@@ -1191,7 +1201,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                     <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                         casino
                                     </span>
-                                    <span>Acak Sandi</span>
+                                    <span>{t('adminUi.randomPwBtn')}</span>
                                 </button>
                                 {resetPasswordForm.data.password && (
                                     <button
@@ -1202,7 +1212,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                         <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                             content_copy
                                         </span>
-                                        <span>{copiedResetPassword ? 'Tersalin' : 'Salin'}</span>
+                                        <span>{copiedResetPassword ? t('security.copied') : t('security.copy')}</span>
                                     </button>
                                 )}
                             </div>
@@ -1211,14 +1221,14 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                         <div className="flex flex-col gap-1">
                             <div className="flex items-center justify-between">
                                 <label htmlFor="reset-user-password" className="font-label text-[12px] text-[#355240]">
-                                    Password Baru
+                                    {t('security.newPasswordLabel')}
                                 </label>
                                 <button
                                     type="button"
                                     onClick={() => setShowResetPassword((prev) => !prev)}
                                     className="font-label text-[11.5px] font-semibold text-[#4A551F] hover:underline"
                                 >
-                                    {showResetPassword ? 'Sembunyikan' : 'Tampilkan'}
+                                    {showResetPassword ? t('adminUi.hideText') : t('adminUi.showText')}
                                 </button>
                             </div>
                             <input
@@ -1227,7 +1237,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 autoComplete="new-password"
                                 required
                                 minLength={8}
-                                placeholder="Minimal 8 karakter"
+                                placeholder={t('adminUi.min8Placeholder')}
                                 value={resetPasswordForm.data.password}
                                 onChange={(e) => resetPasswordForm.setData('password', e.target.value)}
                                 className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px]"
@@ -1244,7 +1254,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 htmlFor="reset-user-password-confirm"
                                 className="font-label text-[12px] text-[#355240]"
                             >
-                                Konfirmasi Password Baru
+                                {t('security.confirmNewPasswordLabel')}
                             </label>
                             <input
                                 id="reset-user-password-confirm"
@@ -1252,7 +1262,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 autoComplete="new-password"
                                 required
                                 minLength={8}
-                                placeholder="Ulangi password baru"
+                                placeholder={t('adminUi.repeatPwPlaceholder')}
                                 value={resetPasswordForm.data.password_confirmation}
                                 onChange={(e) => resetPasswordForm.setData('password_confirmation', e.target.value)}
                                 className="rounded-[12px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[42px] font-mono text-[12.5px]"
@@ -1270,7 +1280,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 checked={resetPasswordForm.data.unlock_account}
                                 onChange={(e) => resetPasswordForm.setData('unlock_account', e.target.checked)}
                             />
-                            <span>Sekaligus buka kunci gagal login (jika terkunci)</span>
+                            <span>{t('adminUi.unlockOnResetLabel')}</span>
                         </label>
 
                         <div className="flex justify-end gap-2 pt-2 border-t border-[#1F3D2B]/10">
@@ -1279,14 +1289,14 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 onClick={() => setResettingPasswordUser(null)}
                                 className="credix-btn h-[40px] px-4 text-[12.5px]"
                             >
-                                Batal
+                                {t('security.cancel')}
                             </button>
                             <button
                                 type="submit"
                                 disabled={resetPasswordForm.processing}
                                 className="credix-btn-purple h-[40px] px-5 text-[12.5px]"
                             >
-                                {resetPasswordForm.processing ? 'Menyimpan...' : 'Simpan Password'}
+                                {resetPasswordForm.processing ? t('security.saving') : t('security.savePasswordBtn')}
                             </button>
                         </div>
                     </form>
@@ -1298,7 +1308,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                 open={Boolean(suspendingUser)}
                 onClose={() => setSuspendingUser(null)}
                 icon="person_off"
-                title="Nonaktifkan Akun"
+                title={t('adminUi.actSuspend')}
                 subtitle={suspendingUser ? `${suspendingUser.name} (${suspendingUser.email})` : undefined}
                 size="sm"
             >
@@ -1309,7 +1319,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 htmlFor="suspend-reason-input"
                                 className="font-label text-[12px] font-semibold text-[#355240]"
                             >
-                                Alasan Penonaktifan
+                                {t('adminUi.suspendReasonLabel')}
                             </label>
                             <input
                                 id="suspend-reason-input"
@@ -1327,14 +1337,14 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 onClick={() => setSuspendingUser(null)}
                                 className="credix-btn h-[40px] px-4 text-[12.5px]"
                             >
-                                Batal
+                                {t('security.cancel')}
                             </button>
                             <button
                                 type="submit"
                                 disabled={updatingUserId === suspendingUser.id}
                                 className="rounded-full bg-[#9B2C26] text-white px-5 h-[40px] font-label text-[12.5px] font-semibold hover:bg-[#7A1F1A] disabled:opacity-60"
                             >
-                                Nonaktifkan
+                                {t('adminUi.suspendConfirmBtn')}
                             </button>
                         </div>
                     </form>
@@ -1346,7 +1356,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                 open={Boolean(deletingUser)}
                 onClose={() => setDeletingUser(null)}
                 icon="delete_forever"
-                title="Hapus Akun Permanen"
+                title={t('adminUi.deleteUserTitle')}
                 subtitle={deletingUser ? `${deletingUser.name} (${deletingUser.email})` : undefined}
                 size="sm"
                 footer={
@@ -1357,7 +1367,7 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 onClick={() => setDeletingUser(null)}
                                 className="credix-btn h-[40px] px-4 text-[12.5px]"
                             >
-                                Batal
+                                {t('security.cancel')}
                             </button>
                             <button
                                 type="button"
@@ -1365,7 +1375,9 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                                 onClick={handleDeleteConfirm}
                                 className="rounded-full bg-[#9B2C26] text-white px-5 h-[40px] font-label text-[12.5px] font-semibold hover:bg-[#7A1F1A] disabled:opacity-60"
                             >
-                                {updatingUserId === deletingUser.id ? 'Menghapus...' : 'Ya, Hapus Permanen'}
+                                {updatingUserId === deletingUser.id
+                                    ? t('adminUi.deleting')
+                                    : t('adminUi.deleteConfirmBtn')}
                             </button>
                         </>
                     )
@@ -1374,8 +1386,11 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                 {deletingUser && (
                     <div className="flex flex-col gap-2.5 font-body text-[13.5px] text-[#355240]">
                         <p>
-                            Tindakan ini akan menghapus akun <strong>{deletingUser.name}</strong> beserta seluruh data
-                            toko ({deletingUser.storeCount} toko, {deletingUser.orderCount} pesanan) secara permanen.
+                            {t('adminUi.deleteWarning', {
+                                name: deletingUser.name,
+                                stores: deletingUser.storeCount,
+                                orders: deletingUser.orderCount,
+                            })}
                         </p>
                     </div>
                 )}

@@ -1,0 +1,232 @@
+import type { PricingContent } from '../pricingContent';
+
+export const PRICING_CONTENT_FR: PricingContent = {
+    section: {
+        cycleAria: 'Choisir le cycle de facturation',
+        monthly: 'Mensuel',
+        yearly: 'Annuel (2 mois offerts)',
+        midtransLive: 'Midtrans Snap en direct',
+        midtransSandbox: 'Midtrans Snap Sandbox',
+        midtransUnconfigured: 'Midtrans non configuré',
+        closeNotice: 'Fermer',
+        checkoutError: 'Impossible de démarrer le paiement Midtrans.',
+        selectedBadge: 'Sélectionné',
+        activeBadge: 'Actif',
+        forever: 'à vie',
+        perYear: '/an',
+        perMonth: '/mois',
+        monthlyEquiv: 'Équivaut à {price}/mois',
+        registerFree: 'Créer un compte Free',
+        registerPlan: 'S’inscrire et activer {plan}',
+        currentPlanBtn: 'Forfait actif actuel',
+        manageSuperAdmin: 'Gérer dans Super Admin',
+        connectingMidtrans: 'Connexion à Midtrans...',
+        switchToFree: 'Passer au forfait Free',
+        activatePlan: 'Activer {plan} via Midtrans',
+        viewWorkspacePlans: 'Voir les forfaits',
+        managedByOwner: 'Géré par le propriétaire',
+        paymentMethodsLabel: 'Moyens de paiement Midtrans',
+        paymentCardLabel: 'Carte bancaire / débit 3DS',
+        plans: {
+            free: {
+                maxStoresLabel: '1 boutique · 1 compte propriétaire',
+                tagline: 'Audit de base des versements et preuves photo SHA-256 pour nouvelles boutiques.',
+                features: [
+                    'Import CSV des versements et coffre photo SHA-256',
+                    'Contrôle automatique et Porte A (litige PDF)',
+                    'Simulateur de marge promo par SKU et carte COD',
+                    'Journal d’audit permanent haché SHA-256',
+                ],
+            },
+            plus: {
+                maxStoresLabel: 'Jusqu’à 3 boutiques · +3 comptes équipe',
+                tagline: 'Contrôle des marges SKU, filtrage COD WhatsApp et travail d’équipe.',
+                features: [
+                    'Tout Free avec litiges Porte A illimités',
+                    'Porte B : correction de prix SKU et pause COD régionale',
+                    'Filtrage COD avant expédition + brouillon WhatsApp',
+                    'Suivi des coûts externes + scan OCR de reçus',
+                    'Simulateur de packs promo et accès équipe (Entrepôt, Finance, Comptable)',
+                ],
+            },
+            pro: {
+                maxStoresLabel: 'Multi-boutiques · Équipe complète et comptable',
+                tagline: 'Conformité PPh 22 PMK 37/2025, Coretax DJP et veille des prix marché.',
+                features: [
+                    'Tout Plus sur l’ensemble des boutiques',
+                    'Porte C : feuille fiscale PMK 37/2025 et verrouillage Rp 500M',
+                    'Export CSV officiel Coretax DJP et lettre e-Bupot PPh 22',
+                    'Comparateur de prix concurrents (Google Shopping)',
+                    'Alertes SLA <48 h via Telegram, e-mail et Webhook',
+                ],
+            },
+        },
+    },
+    page: {
+        eyebrow: 'Forfaits SaaS Nusawache',
+        title: 'Des forfaits transparents pour chaque taille de boutique',
+        subtitle:
+            'Commencez gratuitement pour l’audit des versements, puis passez à Plus ou Pro pour gérer les marges en équipe et la conformité PPh 22 PMK 37/2025.',
+        assurances: [
+            {
+                title: 'Activation automatique via Midtrans',
+                desc: 'Dès validation du paiement QRIS, compte virtuel, portefeuille ou carte, votre forfait s’active immédiatement sans attente manuelle.',
+            },
+            {
+                title: 'Un forfait pour toute l’équipe',
+                desc: 'La mise à niveau du compte propriétaire couvre automatiquement les rôles Finance, Entrepôt et Comptable dans le même espace.',
+            },
+            {
+                title: 'Enregistré dans l’audit SHA-256',
+                desc: 'Chaque transaction et changement de forfait est consigné de façon permanente dans Forfaits et facturation et le journal d’audit.',
+            },
+        ],
+        matrixEyebrow: 'Comparaison des fonctionnalités',
+        matrixTitle: 'Détails d’accès Free, Plus et Pro',
+        matrixDesc:
+            'Chaque quota et porte de validation est appliqué directement par les règles de permissions serveur.',
+        matrixCaption: 'Comparaison des boutiques, comptes équipe et fonctionnalités entre Free, Plus et Pro',
+        matrixFeatureCol: 'Fonctionnalité et limite',
+        matrixPerMonth: '/mois',
+        included: 'Inclus',
+        notIncluded: 'Non inclus',
+        groups: [
+            {
+                group: 'Capacité boutiques et équipe',
+                rows: [
+                    {
+                        feature: 'Quota de boutiques',
+                        detail: 'Import des versements Shopee, TikTok Shop et Tokopedia',
+                        free: '1 boutique',
+                        plus: 'Jusqu’à 3 boutiques',
+                        pro: 'Illimité',
+                    },
+                    {
+                        feature: 'Comptes équipe supplémentaires',
+                        detail: 'Rôles Entrepôt, Finance et Comptable dans un même espace',
+                        free: '0 (propriétaire seul)',
+                        plus: 'Jusqu’à 3 comptes',
+                        pro: 'Illimité',
+                    },
+                    {
+                        feature: 'Import CSV et coffre photo',
+                        detail: 'Import des CSV, coûts SKU et photos poids/étiquette SHA-256',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                ],
+            },
+            {
+                group: 'Audit et autorisation à 3 portes',
+                rows: [
+                    {
+                        feature: 'Contrôle automatique et Porte A',
+                        detail: 'Détecte les écarts > Rp 500 et génère un PDF de litige',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Simulateur de marge et carte COD',
+                        detail: 'Teste les remises par SKU et affiche les retours COD par province',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Porte B : ajustement prix et pause COD',
+                        detail: 'Corrige les SKU déficitaires et suspend le COD en zone à risque',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Filtrage COD + brouillon WhatsApp',
+                        detail: 'Filtre le risque COD avant expédition avec message de confirmation',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Coûts externes et scan OCR',
+                        detail: 'Suivi hors plateforme, packs promo et Tesseract OCR',
+                        free: false,
+                        plus: true,
+                        pro: true,
+                    },
+                ],
+            },
+            {
+                group: 'Fiscalité PMK 37/2025, marché et alertes',
+                rows: [
+                    {
+                        feature: 'Journal d’audit SHA-256',
+                        detail: 'Historique de chaque calcul et validation humaine',
+                        free: true,
+                        plus: true,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Porte C : verrou fiscal PMK 37/2025',
+                        detail: 'Verrouillage du quota cumulé Rp 500M (propriétaire uniquement)',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Import e-Bupot et export Coretax DJP',
+                        detail: 'Rapprochement PPh 22 et brouillon d’attestation',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Comparateur de prix concurrents',
+                        detail: 'Prix Google Shopping via SerpApi (cache 24 h)',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                    {
+                        feature: 'Alertes SLA <48 h',
+                        detail: 'Notifications via Telegram, e-mail Resend et Webhook',
+                        free: false,
+                        plus: false,
+                        pro: true,
+                    },
+                ],
+            },
+        ],
+        faqEyebrow: 'Questions fréquentes',
+        faqTitle: 'FAQ forfaits et paiement',
+        faqDesc: 'Réponses rapides sur la facturation, les quotas équipe et l’activation Midtrans Snap.',
+        faqs: [
+            {
+                q: 'Le forfait Free nécessite-t-il une carte bancaire ?',
+                a: 'Non. Free reste à Rp 0 à vie pour 1 boutique sans carte bancaire. Vous pouvez aussi tester le Sandbox avec 450 commandes d’exemple.',
+            },
+            {
+                q: 'Quel est l’avantage du paiement annuel ?',
+                a: 'La facturation annuelle couvre 10 mois pour 12, soit 2 mois offerts. Plus revient à Rp 1.490.000/an et Pro à Rp 3.490.000/an.',
+            },
+            {
+                q: 'Comment se passe l’activation après un paiement QRIS ou compte virtuel ?',
+                a: 'Le règlement s’effectue via Midtrans Snap. Une fois vérifié, le forfait se met à jour automatiquement ou depuis Forfaits et facturation.',
+            },
+            {
+                q: 'Chaque membre de l’équipe doit-il acheter un forfait séparé ?',
+                a: 'Non. L’abonnement du propriétaire couvre les accès Entrepôt, Finance et Comptable dans le même espace selon le quota.',
+            },
+            {
+                q: 'Puis-je changer de forfait quand ma boutique grandit ?',
+                a: 'Oui. Vous pouvez passer de Free à Plus ou Pro à tout moment depuis Forfaits et facturation, avec trace SHA-256.',
+            },
+        ],
+        ctaTitle: 'Vous voulez tester avant de choisir ?',
+        ctaSubtitle: 'Essayez le contrôle automatique et les 3 portes avec 450 commandes d’exemple.',
+        ctaLabel: 'Essayer le Sandbox',
+        ctaBusyLabel: 'Chargement...',
+        secondaryCtaLabel: 'Contacter l’équipe',
+    },
+};

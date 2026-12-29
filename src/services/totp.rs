@@ -28,6 +28,17 @@ pub fn random_hex_32() -> laravel::Result<String> {
     Ok(hex::encode(random_bytes::<32>()?))
 }
 
+/// Generates an unbiased 6-digit numeric OTP using rejection sampling over CSPRNG bytes.
+pub fn generate_numeric_otp_6() -> laravel::Result<String> {
+    const LIMIT: u32 = 4_294_000_000;
+    loop {
+        let val = u32::from_le_bytes(random_bytes::<4>()?);
+        if val < LIMIT {
+            return Ok(format!("{:06}", val % 1_000_000));
+        }
+    }
+}
+
 /// RFC 4648 Base32 encoding without padding (standard for authenticator apps).
 pub fn base32_encode(data: &[u8]) -> String {
     let mut out = String::with_capacity((data.len() * 8).div_ceil(5));
@@ -271,5 +282,14 @@ mod tests {
             consume_recovery_code(&plain[0].to_ascii_lowercase().replace('-', ""), &hashes).expect("should match");
         assert_eq!(next.len(), RECOVERY_CODE_COUNT - 1);
         assert!(consume_recovery_code(&plain[0], &next).is_none());
+    }
+
+    #[test]
+    fn numeric_otp_has_six_ascii_digits() {
+        for _ in 0..16 {
+            let otp = generate_numeric_otp_6().expect("otp");
+            assert_eq!(otp.len(), 6);
+            assert!(otp.bytes().all(|b| b.is_ascii_digit()));
+        }
     }
 }

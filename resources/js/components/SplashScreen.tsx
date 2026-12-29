@@ -134,13 +134,13 @@ export function SplashScreen({ onDone }: SplashScreenProps) {
         }
         doneTimerRef.current = window.setTimeout(() => {
             onDone();
-        }, 320);
+        }, 840);
     }, [onDone]);
 
     useEffect(() => {
         const exitTimer = window.setTimeout(() => {
             triggerExit();
-        }, 650);
+        }, 2200);
 
         return () => {
             window.clearTimeout(exitTimer);
@@ -199,7 +199,7 @@ export function SplashScreen({ onDone }: SplashScreenProps) {
                                     item.accent ? 'text-[#ACBD5E]' : 'text-[#FAF8F3]'
                                 } ${phase === 'exit' ? 'nw-splash-letter-exit' : ''}`}
                                 style={{
-                                    animationDelay: phase === 'exit' ? `${idx * 24}ms` : `${110 + idx * 52}ms`,
+                                    animationDelay: phase === 'exit' ? `${idx * 35}ms` : `${200 + idx * 75}ms`,
                                 }}
                             >
                                 {item.char}

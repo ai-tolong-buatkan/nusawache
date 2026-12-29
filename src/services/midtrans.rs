@@ -287,6 +287,16 @@ pub async fn fetch_transaction_status(cfg: &MidtransConfig, order_code: &str) ->
         return Err("MIDTRANS_SERVER_KEY belum dikonfigurasi pada server.".into());
     };
 
+    let order_code = order_code.trim();
+    if order_code.is_empty()
+        || order_code.len() > 64
+        || !order_code
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Kode transaksi tidak valid.".into());
+    }
+
     let url = cfg.core_status_url(order_code);
     let resp = client::get(&url)
         .basic_auth(server_key, "")

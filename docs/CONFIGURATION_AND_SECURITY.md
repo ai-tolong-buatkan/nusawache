@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/OpenTelemetry-Opsional-4338CA?style=flat-square&amp;labelColor=1F3D2B&amp;logo=opentelemetry&amp;logoColor=white" alt="OpenTelemetry" />
 </p>
 
-Dokumen ini mencakup seluruh variabel di `.env.example` dan `src/config/services.rs`, langkah koneksi layanan eksternal, mekanisme keamanan yang benar-benar aktif di kode, checklist deploy produksi, dan daftar 32 pengujian otomatis.
+Dokumen ini mencakup seluruh variabel di `.env.example` dan `src/config/services.rs`, langkah koneksi layanan eksternal, mekanisme keamanan yang benar-benar aktif di kode, checklist deploy produksi, dan daftar 56 pengujian otomatis.
 
 Jangan pernah memasukkan file `.env` ke Git. File `.env` sudah masuk `.gitignore`.
 
@@ -79,6 +79,8 @@ Jangan pernah memasukkan file `.env` ke Git. File `.env` sudah masuk `.gitignore
 | `SHOPEE_PARTNER_ID`, `SHOPEE_PARTNER_KEY`, `SHOPEE_API_BASE_URL` | Opsional | Bila kosong, memakai simulator lokal HMAC-SHA256 |
 | `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET`, `TIKTOK_SHOP_API_BASE_URL` | Opsional | Bila kosong, memakai simulator lokal HMAC-SHA256 |
 | `SERPAPI_API_KEY` | Opsional | Pembanding harga pasar Google Shopping pada `/analytics` (cache `24` jam, rate limit `15`/menit per workspace) |
+| `MIDTRANS_MERCHANT_ID`, `MIDTRANS_CLIENT_KEY`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_IS_PRODUCTION` | Opsional | Checkout SaaS `/billing` via Midtrans Snap dan verifikasi webhook SHA-512 pada `POST /api/midtrans/notification` (`MIDTRANS_IS_PRODUCTION=false` untuk Sandbox) |
+| `SUPER_ADMIN_NAME`, `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_PASSWORD` | Opsional (`db:seed`) | Kredensial akun pemilik platform awal untuk `database/seeders/super_admin.rs` (ganti nilainya di produksi, jangan memakai nilai default contoh) |
 
 ### E. Variabel bawaan framework (tidak dipakai alur inti Nusawache)
 
@@ -223,21 +225,42 @@ location / {
 
 ---
 
-## 5. Daftar 39 pengujian otomatis (`cargo test`)
+## 5. Daftar 56 pengujian otomatis (`cargo test`)
 
-Unit test (`src/services/totp.rs`, `sanitize.rs`, `market_price.rs`, 6 tes):
-- `rfc6238_sha1_test_vectors_match`
-- `base32_roundtrip_and_replay_guard_work`
-- `recovery_codes_are_single_use`
-- `sanitizers_block_crlf_unsafe_urls_and_traversal`
-- `upload_magic_bytes_reject_html_and_svg_scripts`
-- `parses_prices_strips_unsafe_links_and_computes_stats`
+Unit test (`src/services/{email,market_price,midtrans,sanitize,totp}.rs`, 10 tes):
+- `formats_wib_time_and_device_summary_cleanly` (`email.rs`)
+- `email_shell_escapes_and_includes_brand_icons_and_copyright` (`email.rs`)
+- `parses_prices_strips_unsafe_links_and_computes_stats` (`market_price.rs`)
+- `verifies_midtrans_sha512_signature_and_maps_statuses` (`midtrans.rs`)
+- `resolves_plan_catalog_prices` (`midtrans.rs`)
+- `rfc6238_sha1_test_vectors_match` (`totp.rs`)
+- `base32_roundtrip_and_replay_guard_work` (`totp.rs`)
+- `recovery_codes_are_single_use` (`totp.rs`)
+- `sanitizers_block_crlf_unsafe_urls_and_traversal` (`sanitize.rs`)
+- `upload_magic_bytes_reject_html_and_svg_scripts` (`sanitize.rs`)
 
 API test (`tests/api.rs`, 1 tes):
 - `the_api_reports_laravels_version`
 
-Route dan page test (`tests/welcome.rs`, 4 tes):
+Billing & SaaS test (`tests/billing.rs`, 5 tes):
+- `public_pricing_and_landing_expose_saas_catalog_and_register_funnel`
+- `owner_can_checkout_via_midtrans_snap_and_staff_cannot_purchase`
+- `pull_sync_settles_subscription_and_upgrades_workspace_owner_and_team`
+- `midtrans_webhook_verifies_sha512_signature_and_amount_idempotently`
+- `spatie_enforces_free_plus_and_pro_tier_boundaries_and_dynamic_super_admin_overrides`
+
+Super Admin & RBAC test (`tests/super_admin.rs`, 7 tes):
+- `only_super_admin_can_access_admin_console`
+- `seeder_creates_spatie_rbac_and_super_admin_portal_login_works`
+- `account_security_middleware_blocks_suspended_locked_and_revoked_permissions`
+- `maintenance_mode_blocks_public_and_umkm_with_503_while_super_admin_bypasses`
+- `umkm_accounts_cannot_escalate_to_super_admin_or_switch_outside_sandbox`
+- `super_admin_manages_user_roles_but_cannot_approve_merchant_hitl_gates`
+- `super_admin_can_create_update_and_delete_user_accounts_with_spatie_sync`
+
+Route dan page test (`tests/welcome.rs`, 5 tes):
 - `public_pages_render_expected_inertia_components`
+- `seo_head_metadata_schemas_sitemap_and_noindex_rules_work`
 - `contact_form_submits_and_redirects_back_with_confirmation`
 - `guests_are_redirected_from_workspace_pages`
 - `authenticated_users_can_view_all_workspace_pages`

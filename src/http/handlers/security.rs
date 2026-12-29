@@ -1,3 +1,4 @@
+use laravel::auth::social::Provider;
 use laravel::auth::{Auth, Authenticated, RememberToken};
 use laravel::cache;
 use laravel::crypt;
@@ -15,7 +16,8 @@ use crate::config::services::NusawacheIntegrations;
 use crate::http::handlers::{auth as auth_handler, dashboard};
 use crate::models::{EmailVerificationToken, PasswordResetToken, User};
 use crate::services::crypto::sha256_hex;
-use crate::services::{audit, email, totp};
+use crate::services::sanitize::ThrottleState;
+use crate::services::{audit, email, sanitize, totp};
 
 pub const PENDING_2FA_USER_KEY: &str = "pending_2fa_user_id";
 pub const PENDING_2FA_REMEMBER_KEY: &str = "pending_2fa_remember";
@@ -28,14 +30,93 @@ const RESET_EMAIL_COOLDOWN_SECS: i64 = 60;
 const RESET_IP_WINDOW_SECS: i64 = 900;
 const MAX_RESET_IP_REQUESTS: u32 = 10;
 const MAX_2FA_FAILS: u32 = 5;
-const LOCKOUT_2FA_SECS: i64 = 60;
+const LOCKOUT_2FA_SECS: i64 = PENDING_2FA_TTL_SECS;
 const MAX_REAUTH_FAILS: u32 = 5;
 const LOCKOUT_REAUTH_SECS: i64 = 60;
+const VERIFY_TOKEN_IP_MAX_PER_MIN: u32 = 15;
+const CONFIRM_2FA_MAX_PER_MIN: u32 = 10;
+const SECURITY_OTP_TTL_SECS: i64 = 600;
+const SECURITY_OTP_COOLDOWN_SECS: i64 = 60;
+const SECURITY_OTP_MAX_REQ_PER_15M: u32 = 5;
+const SECURITY_OTP_MAX_FAILS: u32 = 5;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-struct ChallengeThrottleState {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct EmailOtpChallenge {
+    target_email: String,
+    otp_hash: String,
+    expires_at: i64,
     fails: u32,
-    locked_until: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PasswordOtpChallenge {
+    otp_hash: String,
+    expires_at: i64,
+    fails: u32,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UpdateProfileInput {
+    #[validate(required, max_length(120))]
+    pub name: String,
+    #[serde(default)]
+    pub entity_name: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct RequestEmailChangeOtpInput {
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(190))]
+    pub new_email: String,
+    #[serde(default)]
+    pub password: String,
+    #[serde(default)]
+    pub code: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ConfirmEmailChangeOtpInput {
+    #[validate(required, max_length(16))]
+    pub otp: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ConfirmPasswordOtpInput {
+    #[validate(required, max_length(16))]
+    pub otp: String,
+    #[serde(default)]
+    pub current_password: String,
+    #[validate(required, min_length(8))]
+    pub password: Password,
+    #[validate(required, min_length(8))]
+    pub password_confirmation: Password,
+}
+
+fn email_otp_key(user_id: u64) -> String {
+    format!("nw_email_otp_{user_id}")
+}
+
+fn password_otp_key(user_id: u64) -> String {
+    format!("nw_pw_otp_{user_id}")
+}
+
+fn otp_delivery_toast(delivery: &str, target: &str) -> String {
+    if email::is_sent(delivery) {
+        format!("Kode OTP 6 digit telah dikirim ke {target} (berlaku 10 menit).")
+    } else if delivery == "logged_local" {
+        "Kode OTP dicatat secara lokal karena layanan email belum aktif.".into()
+    } else {
+        format!("Pengiriman email OTP belum berhasil ({delivery}). Periksa konfigurasi provider email.")
+    }
+}
+
+fn clean_numeric_otp(raw: &str) -> Option<String> {
+    let digits: String = raw.chars().filter(|c| c.is_ascii_digit()).collect();
+    (digits.len() == 6).then_some(digits)
 }
 
 #[laravel::input]
@@ -82,9 +163,12 @@ pub struct ResetPasswordInput {
     pub password_confirmation: Password,
 }
 
-fn challenge_throttle_key(user_id: u64, ip: &str) -> String {
-    let raw = format!("2fa|{user_id}|{}", ip.trim());
-    format!("nw_2fa_guard_{}", sha256_hex(raw.as_bytes()))
+pub async fn revoke_user_sessions(user_id: u64) {
+    let _ = table("sessions").filter(col("user_id").eq(user_id)).delete().await;
+}
+
+fn challenge_throttle_key(user_id: u64) -> String {
+    format!("nw_2fa_user_{user_id}")
 }
 
 fn reauth_throttle_key(user_id: u64, ip: &str) -> String {
@@ -141,7 +225,7 @@ pub async fn notify_new_login(user: &User, method: &str, request: &Request) {
         &format!("NEW_LOGIN_ALERT · {method} · {delivery}"),
         "AUTH-LOGIN",
         &json!({ "email": user.email, "method": method, "ip": ip, "delivery": delivery }),
-        if delivery == "resend:sent" { "Terkirim" } else { "Lokal" },
+        if email::is_sent(&delivery) { "Terkirim" } else { "Lokal" },
     )
     .await;
 }
@@ -203,7 +287,7 @@ pub async fn issue_verification_email(user: &User, request: &Request) -> laravel
         &format!("EMAIL_VERIFY_SENT · {delivery}"),
         "AUTH-EMAIL",
         &json!({ "email": user.email, "delivery": delivery }),
-        if delivery == "resend:sent" { "Terkirim" } else { "Lokal" },
+        if email::is_sent(&delivery) { "Terkirim" } else { "Lokal" },
     )
     .await;
 
@@ -225,7 +309,7 @@ fn decrypt_user_totp_secret(user: &User) -> Option<String> {
 async fn record_reauth_failure(
     user: &User,
     guard_key: &str,
-    mut state: ChallengeThrottleState,
+    mut state: ThrottleState,
     now_sec: i64,
     field: &'static str,
     base_msg: &str,
@@ -261,7 +345,7 @@ async fn record_reauth_failure(
 async fn verify_reauth(user: &mut User, input: &ReauthActionInput, client_ip: &str) -> Result<(), InvalidInput> {
     let now_sec = laravel::now().timestamp().as_second();
     let guard_key = reauth_throttle_key(user.id, client_ip);
-    let mut state = cache::get::<ChallengeThrottleState>(&guard_key)
+    let mut state = cache::get::<ThrottleState>(&guard_key)
         .await
         .ok()
         .flatten()
@@ -278,7 +362,7 @@ async fn verify_reauth(user: &mut User, input: &ReauthActionInput, client_ip: &s
         ));
     }
     if state.locked_until > 0 && state.locked_until <= now_sec {
-        state = ChallengeThrottleState::default();
+        state = ThrottleState::default();
     }
 
     if user.has_password() && !input.password.is_empty() {
@@ -346,10 +430,7 @@ async fn verify_reauth(user: &mut User, input: &ReauthActionInput, client_ip: &s
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let cfg = laravel::config();
     let integrations = cfg.section::<NusawacheIntegrations>();
-    let resend_configured = integrations
-        .resend_api_key
-        .as_deref()
-        .is_some_and(|v| !v.trim().is_empty());
+    let resend_configured = integrations.has_email_provider();
 
     let two_factor_enabled = user.has_two_factor();
     let (pending_setup_secret, pending_setup_uri) = if !two_factor_enabled {
@@ -365,6 +446,17 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
     };
 
     let recovery_remaining = recovery_hashes_of(&user).len();
+    let now_sec = laravel::now().timestamp().as_second();
+    let pending_email_otp = cache::get::<EmailOtpChallenge>(&email_otp_key(user.id))
+        .await
+        .ok()
+        .flatten()
+        .filter(|c| c.expires_at > now_sec);
+    let pending_pw_otp = cache::get::<PasswordOtpChallenge>(&password_otp_key(user.id))
+        .await
+        .ok()
+        .flatten()
+        .filter(|c| c.expires_at > now_sec);
     let session_encrypted = std::env::var("SESSION_ENCRYPT")
         .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "true" | "1" | "yes"))
         .unwrap_or(false);
@@ -373,6 +465,10 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
         "Security/Index",
         props! {
             account => json!({
+                "name": user.name,
+                "entityName": user.entity_name,
+                "roleLabel": user.role_label(),
+                "canEditEntity": user.can_manage_team(),
                 "email": user.email,
                 "provider": user.provider.as_ref().map(|p| p.to_string()),
                 "hasPassword": user.has_password(),
@@ -381,6 +477,8 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
                 "twoFactorEnabled": two_factor_enabled,
                 "twoFactorConfirmedAt": user.two_factor_confirmed_at.map(|t| t.to_string()),
                 "recoveryCodesRemaining": recovery_remaining,
+                "lastLoginAt": user.last_login_at.map(|t| t.to_string()),
+                "lastLoginIp": user.last_login_ip,
                 "isSandbox": user.is_sandbox,
             }),
             pendingTwoFactor => json!({
@@ -388,14 +486,566 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
                 "secret": pending_setup_secret,
                 "otpauthUri": pending_setup_uri,
             }),
+            pendingEmailChange => json!({
+                "active": pending_email_otp.is_some(),
+                "targetEmailHint": pending_email_otp.as_ref().map(|c| mask_email(&c.target_email)),
+                "expiresInSecs": pending_email_otp.as_ref().map(|c| (c.expires_at - now_sec).max(1)).unwrap_or(0),
+            }),
+            pendingPasswordOtp => json!({
+                "active": pending_pw_otp.is_some(),
+                "expiresInSecs": pending_pw_otp.as_ref().map(|c| (c.expires_at - now_sec).max(1)).unwrap_or(0),
+            }),
             posture => json!({
                 "sessionEncrypted": session_encrypted,
                 "bcryptRounds": std::env::var("BCRYPT_ROUNDS").ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(12),
                 "resendConfigured": resend_configured,
                 "httpsEnforced": cfg.app.url.starts_with("https://"),
+                "idleTimeoutMinutes": crate::http::middleware::IDLE_TIMEOUT_SECS / 60,
             }),
         },
     ))
+}
+
+pub async fn update_profile(
+    Authenticated(mut user): Authenticated<User>,
+    Valid(input): Valid<UpdateProfileInput>,
+) -> laravel::Result<Redirect> {
+    if user.is_sandbox {
+        return Err(laravel::abort_with(
+            422,
+            "Akun Sandbox bersama tidak dapat mengubah profil, email, atau kata sandi.",
+        ));
+    }
+
+    let next_name = input.name.trim();
+    if next_name.chars().count() < 2 {
+        return Err(InvalidInput::new()
+            .with("name", "Nama lengkap minimal 2 karakter.")
+            .into());
+    }
+
+    let next_entity = if user.can_manage_team() {
+        let trimmed = input.entity_name.trim();
+        if !trimmed.is_empty() && trimmed.chars().count() < 2 {
+            return Err(InvalidInput::new()
+                .with("entity_name", "Nama toko atau usaha minimal 2 karakter.")
+                .into());
+        }
+        if trimmed.is_empty() {
+            user.entity_name.clone()
+        } else {
+            trimmed.chars().take(120).collect()
+        }
+    } else {
+        user.entity_name.clone()
+    };
+
+    update!(user {
+        name: next_name.to_string(),
+        entity_name: next_entity,
+    })
+    .await?;
+
+    let _ = audit::record(
+        user.owner_id(),
+        "HUMAN",
+        &user.name,
+        "security",
+        "PROFILE_UPDATED",
+        "ACCOUNT-PROFILE",
+        &json!({ "name": user.name, "entity_name": user.entity_name }),
+        "Tersimpan",
+    )
+    .await;
+
+    inertia::flash("toast", "Profil akun berhasil diperbarui.")?;
+    Ok(Redirect::back())
+}
+
+pub async fn request_email_change_otp(
+    Authenticated(mut user): Authenticated<User>,
+    input: ValidRequest<RequestEmailChangeOtpInput>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+    if user.is_sandbox {
+        return Err(laravel::abort_with(
+            422,
+            "Akun Sandbox bersama tidak dapat mengganti alamat email.",
+        ));
+    }
+    if user.provider.is_some() && !user.has_password() {
+        return Err(InvalidInput::new()
+            .with(
+                "new_email",
+                "Atur kata sandi akun terlebih dahulu pada kartu Kata Sandi sebelum mengganti email login Google.",
+            )
+            .into());
+    }
+
+    let next_email = form.new_email.trim().to_ascii_lowercase();
+    if next_email == user.email.trim().to_ascii_lowercase() {
+        return Err(InvalidInput::new()
+            .with("new_email", "Alamat email baru harus berbeda dari email saat ini.")
+            .into());
+    }
+
+    let existing = User::query()
+        .filter(User::email.eq(&next_email) & User::id.ne(user.id))
+        .first()
+        .await?;
+    if existing.is_some() {
+        return Err(InvalidInput::new()
+            .with("new_email", "Alamat email tersebut sudah digunakan oleh akun lain.")
+            .into());
+    }
+
+    let reauth = ReauthActionInput {
+        password: form.password,
+        code: form.code,
+    };
+    if let Err(err) = verify_reauth(&mut user, &reauth, &request.ip_network()).await {
+        return Err(err.into());
+    }
+
+    let now_sec = laravel::now().timestamp().as_second();
+    let cd_key = format!("nw_email_otp_cd_{}", user.id);
+    if let Ok(Some(allowed_at)) = cache::get::<i64>(&cd_key).await
+        && allowed_at > now_sec
+    {
+        return Err(InvalidInput::new()
+            .with(
+                "new_email",
+                format!("Tunggu {} detik sebelum meminta kode OTP baru.", allowed_at - now_sec),
+            )
+            .into());
+    }
+    let rl_key = format!("nw_rl_email_otp_{}", user.id);
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, SECURITY_OTP_MAX_REQ_PER_15M, 900).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak permintaan OTP ganti email. Tunggu {wait_secs} detik."),
+        ));
+    }
+
+    let otp = totp::generate_numeric_otp_6()?;
+    let challenge = EmailOtpChallenge {
+        target_email: next_email.clone(),
+        otp_hash: sha256_hex(otp.as_bytes()),
+        expires_at: now_sec + SECURITY_OTP_TTL_SECS,
+        fails: 0,
+    };
+    let _ = cache::put(&email_otp_key(user.id), &challenge, SECURITY_OTP_TTL_SECS.seconds()).await;
+    let _ = cache::put(
+        &cd_key,
+        &(now_sec + SECURITY_OTP_COOLDOWN_SECS),
+        SECURITY_OTP_COOLDOWN_SECS.seconds(),
+    )
+    .await;
+
+    let security_url = format!("{}/security", verification_origin(&request));
+    let delivery = email::send_security_otp_email(
+        &next_email,
+        &user.name,
+        "Konfirmasi ganti alamat email",
+        &otp,
+        "masukkan kode OTP berikut untuk mengonfirmasi pemindahan email akun Nusawache Anda.",
+        &security_url,
+    )
+    .await;
+    let masked = mask_email(&next_email);
+    let _ = email::send_security_notice_email(
+        &user.email,
+        &user.name,
+        "Permintaan ganti email akun",
+        &format!("ada permintaan untuk memindahkan email akun Nusawache Anda ke {masked}. Jika bukan Anda, segera ganti kata sandi dan periksa 2FA."),
+        &security_url,
+    )
+    .await;
+
+    let _ = audit::record(
+        user.owner_id(),
+        "SECURITY",
+        &user.name,
+        "security",
+        "EMAIL_CHANGE_OTP_SENT",
+        "ACCOUNT-EMAIL",
+        &json!({ "target_hint": masked, "delivery": delivery }),
+        if email::is_sent(&delivery) { "Terkirim" } else { "Lokal" },
+    )
+    .await;
+
+    inertia::flash("toast", otp_delivery_toast(&delivery, &masked))?;
+    Ok(Redirect::back())
+}
+
+pub async fn confirm_email_change_otp(
+    Authenticated(mut user): Authenticated<User>,
+    input: ValidRequest<ConfirmEmailChangeOtpInput>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+    if user.is_sandbox {
+        return Err(laravel::abort_with(
+            422,
+            "Akun Sandbox bersama tidak dapat mengganti alamat email.",
+        ));
+    }
+
+    let now_sec = laravel::now().timestamp().as_second();
+    let key = email_otp_key(user.id);
+    let Some(mut challenge) = cache::get::<EmailOtpChallenge>(&key).await.ok().flatten() else {
+        return Err(InvalidInput::new()
+            .with(
+                "otp",
+                "Permintaan ganti email belum ada atau sudah kedaluwarsa. Minta kode OTP baru.",
+            )
+            .into());
+    };
+    if challenge.expires_at <= now_sec {
+        let _ = cache::forget(&key).await;
+        return Err(InvalidInput::new()
+            .with(
+                "otp",
+                "Kode OTP sudah kedaluwarsa (batas 10 menit). Minta kode OTP baru.",
+            )
+            .into());
+    }
+
+    let Some(otp) = clean_numeric_otp(&form.otp) else {
+        return Err(InvalidInput::new()
+            .with("otp", "Masukkan 6 digit angka kode OTP.")
+            .into());
+    };
+
+    let candidate_hash = sha256_hex(otp.as_bytes());
+    if !totp::constant_time_eq(candidate_hash.as_bytes(), challenge.otp_hash.as_bytes()) {
+        challenge.fails = challenge.fails.saturating_add(1);
+        if challenge.fails >= SECURITY_OTP_MAX_FAILS {
+            let _ = cache::forget(&key).await;
+            return Err(InvalidInput::new()
+                .with(
+                    "otp",
+                    "Kode OTP salah 5/5. Permintaan dibatalkan; silakan minta kode baru.",
+                )
+                .into());
+        }
+        let rem = SECURITY_OTP_MAX_FAILS - challenge.fails;
+        let ttl = (challenge.expires_at - now_sec).max(1);
+        let _ = cache::put(&key, &challenge, ttl.seconds()).await;
+        return Err(InvalidInput::new()
+            .with("otp", format!("Kode OTP tidak cocok. Sisa {rem} percobaan."))
+            .into());
+    }
+
+    let _ = cache::forget(&key).await;
+
+    let taken = User::query()
+        .filter(User::email.eq(&challenge.target_email) & User::id.ne(user.id))
+        .first()
+        .await?;
+    if taken.is_some() {
+        return Err(InvalidInput::new()
+            .with("otp", "Alamat email baru tersebut sudah terdaftar pada akun lain.")
+            .into());
+    }
+
+    let old_email = user.email.clone();
+    let new_email = challenge.target_email;
+    update!(user {
+        email: new_email.clone(),
+        email_verified_at: Some(laravel::now()),
+        provider: None::<Provider>,
+        provider_id: None::<String>,
+    })
+    .await?;
+
+    EmailVerificationToken::query()
+        .filter(EmailVerificationToken::user_id.eq(user.id))
+        .delete()
+        .await?;
+
+    let security_url = format!("{}/security", verification_origin(&request));
+    let _ = email::send_security_notice_email(
+        &old_email,
+        &user.name,
+        "Email akun berhasil dipindahkan",
+        &format!("email akun Nusawache Anda telah dipindahkan ke {}. Jika bukan Anda, segera hubungi dukungan dan amankan akun.", mask_email(&new_email)),
+        &security_url,
+    )
+    .await;
+    let _ = email::send_security_notice_email(
+        &new_email,
+        &user.name,
+        "Alamat email baru aktif",
+        "alamat email ini sekarang aktif dan terverifikasi untuk akun toko Nusawache Anda.",
+        &security_url,
+    )
+    .await;
+
+    let _ = audit::record(
+        user.owner_id(),
+        "SECURITY",
+        &user.name,
+        "security",
+        "EMAIL_CHANGED",
+        "ACCOUNT-EMAIL",
+        &json!({ "old_hint": mask_email(&old_email), "new_hint": mask_email(&new_email) }),
+        "Diperbarui",
+    )
+    .await;
+
+    inertia::flash(
+        "toast",
+        format!("Alamat email akun berhasil dipindahkan ke {new_email}."),
+    )?;
+    Ok(Redirect::back())
+}
+
+pub async fn cancel_email_change_otp(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+    let _ = cache::forget(&email_otp_key(user.id)).await;
+    inertia::flash("toast", "Permintaan ganti email dibatalkan.")?;
+    Ok(Redirect::back())
+}
+
+pub async fn request_password_otp(
+    Authenticated(user): Authenticated<User>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    if user.is_sandbox {
+        return Err(laravel::abort_with(
+            422,
+            "Akun Sandbox bersama tidak dapat mengatur atau mengganti kata sandi.",
+        ));
+    }
+
+    let now_sec = laravel::now().timestamp().as_second();
+    let cd_key = format!("nw_pw_otp_cd_{}", user.id);
+    if let Ok(Some(allowed_at)) = cache::get::<i64>(&cd_key).await
+        && allowed_at > now_sec
+    {
+        return Err(InvalidInput::new()
+            .with(
+                "otp",
+                format!("Tunggu {} detik sebelum meminta kode OTP baru.", allowed_at - now_sec),
+            )
+            .into());
+    }
+    let rl_key = format!("nw_rl_pw_otp_{}", user.id);
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, SECURITY_OTP_MAX_REQ_PER_15M, 900).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak permintaan OTP kata sandi. Tunggu {wait_secs} detik."),
+        ));
+    }
+
+    let otp = totp::generate_numeric_otp_6()?;
+    let challenge = PasswordOtpChallenge {
+        otp_hash: sha256_hex(otp.as_bytes()),
+        expires_at: now_sec + SECURITY_OTP_TTL_SECS,
+        fails: 0,
+    };
+    let _ = cache::put(&password_otp_key(user.id), &challenge, SECURITY_OTP_TTL_SECS.seconds()).await;
+    let _ = cache::put(
+        &cd_key,
+        &(now_sec + SECURITY_OTP_COOLDOWN_SECS),
+        SECURITY_OTP_COOLDOWN_SECS.seconds(),
+    )
+    .await;
+
+    let security_url = format!("{}/security", verification_origin(&request));
+    let purpose = if user.has_password() {
+        "Konfirmasi ganti kata sandi"
+    } else {
+        "Konfirmasi buat kata sandi baru"
+    };
+    let delivery = email::send_security_otp_email(
+        &user.email,
+        &user.name,
+        purpose,
+        &otp,
+        "masukkan kode OTP berikut untuk mengonfirmasi perubahan kata sandi akun Nusawache Anda.",
+        &security_url,
+    )
+    .await;
+
+    let _ = audit::record(
+        user.owner_id(),
+        "SECURITY",
+        &user.name,
+        "security",
+        "PASSWORD_CHANGE_OTP_SENT",
+        "ACCOUNT-PASSWORD",
+        &json!({ "email_hint": mask_email(&user.email), "delivery": delivery }),
+        if email::is_sent(&delivery) { "Terkirim" } else { "Lokal" },
+    )
+    .await;
+
+    inertia::flash("toast", otp_delivery_toast(&delivery, &mask_email(&user.email)))?;
+    Ok(Redirect::back())
+}
+
+pub async fn confirm_password_otp(
+    auth: Auth<User>,
+    Authenticated(mut user): Authenticated<User>,
+    input: ValidRequest<ConfirmPasswordOtpInput>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+    if user.is_sandbox {
+        return Err(laravel::abort_with(
+            422,
+            "Akun Sandbox bersama tidak dapat mengatur atau mengganti kata sandi.",
+        ));
+    }
+    if form.password.as_str() != form.password_confirmation.as_str() {
+        return Err(InvalidInput::new()
+            .with("password_confirmation", "Konfirmasi kata sandi baru tidak cocok.")
+            .into());
+    }
+
+    let now_sec = laravel::now().timestamp().as_second();
+    let key = password_otp_key(user.id);
+    let Some(mut challenge) = cache::get::<PasswordOtpChallenge>(&key).await.ok().flatten() else {
+        return Err(InvalidInput::new()
+            .with(
+                "otp",
+                "Permintaan OTP kata sandi belum ada atau sudah kedaluwarsa. Kirim kode OTP terlebih dahulu.",
+            )
+            .into());
+    };
+    if challenge.expires_at <= now_sec {
+        let _ = cache::forget(&key).await;
+        return Err(InvalidInput::new()
+            .with(
+                "otp",
+                "Kode OTP sudah kedaluwarsa (batas 10 menit). Minta kode OTP baru.",
+            )
+            .into());
+    }
+
+    if user.has_password() {
+        if form.current_password.is_empty() {
+            return Err(InvalidInput::new()
+                .with("current_password", "Masukkan kata sandi saat ini.")
+                .into());
+        }
+        let reauth = ReauthActionInput {
+            password: form.current_password,
+            code: String::new(),
+        };
+        if let Err(err) = verify_reauth(&mut user, &reauth, &request.ip_network()).await {
+            let mapped = err
+                .errors()
+                .get("password")
+                .and_then(|v| v.first())
+                .cloned()
+                .unwrap_or_else(|| "Kata sandi saat ini tidak cocok.".into());
+            return Err(InvalidInput::new().with("current_password", mapped).into());
+        }
+    }
+
+    let Some(otp) = clean_numeric_otp(&form.otp) else {
+        return Err(InvalidInput::new()
+            .with("otp", "Masukkan 6 digit angka kode OTP.")
+            .into());
+    };
+    let candidate_hash = sha256_hex(otp.as_bytes());
+    if !totp::constant_time_eq(candidate_hash.as_bytes(), challenge.otp_hash.as_bytes()) {
+        challenge.fails = challenge.fails.saturating_add(1);
+        if challenge.fails >= SECURITY_OTP_MAX_FAILS {
+            let _ = cache::forget(&key).await;
+            return Err(InvalidInput::new()
+                .with(
+                    "otp",
+                    "Kode OTP salah 5/5. Permintaan dibatalkan; silakan minta kode baru.",
+                )
+                .into());
+        }
+        let rem = SECURITY_OTP_MAX_FAILS - challenge.fails;
+        let ttl = (challenge.expires_at - now_sec).max(1);
+        let _ = cache::put(&key, &challenge, ttl.seconds()).await;
+        return Err(InvalidInput::new()
+            .with("otp", format!("Kode OTP tidak cocok. Sisa {rem} percobaan."))
+            .into());
+    }
+
+    let _ = cache::forget(&key).await;
+    let new_hash = hash::make(form.password.as_str()).await?;
+    let verified_at = user.email_verified_at.unwrap_or_else(|| laravel::now().into());
+    update!(user {
+        password: Some(new_hash),
+        remember_token: None::<RememberToken>,
+        email_verified_at: Some(verified_at),
+    })
+    .await?;
+
+    let security_url = format!("{}/security", verification_origin(&request));
+    let _ = email::send_security_notice_email(
+        &user.email,
+        &user.name,
+        "Kata sandi akun diperbarui",
+        "kata sandi akun Nusawache Anda baru saja diubah dan seluruh sesi aktif lain telah dikeluarkan.",
+        &security_url,
+    )
+    .await;
+
+    let _ = audit::record(
+        user.owner_id(),
+        "SECURITY",
+        &user.name,
+        "security",
+        "PASSWORD_CHANGED",
+        "ACCOUNT-PASSWORD",
+        &json!({ "email_hint": mask_email(&user.email) }),
+        "Diperbarui",
+    )
+    .await;
+
+    revoke_user_sessions(user.id).await;
+    let _ = auth.logout().await;
+    inertia::flash(
+        "toast",
+        "Kata sandi berhasil diperbarui. Silakan masuk ulang dengan kata sandi baru Anda.",
+    )?;
+    Ok(redirect!(auth_handler::show_login).with(
+        "status",
+        "Kata sandi berhasil diperbarui. Silakan masuk ulang dengan kata sandi baru Anda.",
+    ))
+}
+
+pub async fn cancel_password_otp(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
+    let _ = cache::forget(&password_otp_key(user.id)).await;
+    inertia::flash("toast", "Permintaan OTP kata sandi dibatalkan.")?;
+    Ok(Redirect::back())
+}
+
+pub async fn revoke_all_sessions(
+    auth: Auth<User>,
+    Authenticated(user): Authenticated<User>,
+) -> laravel::Result<Redirect> {
+    if user.is_sandbox {
+        return Err(laravel::abort_with(
+            422,
+            "Akun Sandbox bersama tidak dapat mengeluarkan sesi pengguna lain.",
+        ));
+    }
+
+    revoke_user_sessions(user.id).await;
+    let _ = auth.logout().await;
+
+    let _ = audit::record(
+        user.owner_id(),
+        "SECURITY",
+        &user.name,
+        "security",
+        "SESSIONS_REVOKED_ALL",
+        "ACCOUNT-SESSION",
+        &json!({ "email_hint": mask_email(&user.email) }),
+        "Dihentikan",
+    )
+    .await;
+
+    inertia::flash("toast", "Seluruh sesi aktif telah dikeluarkan. Silakan masuk kembali.")?;
+    Ok(redirect!(auth_handler::show_login)
+        .with("status", "Seluruh sesi aktif telah dikeluarkan. Silakan masuk kembali."))
 }
 
 pub async fn begin_two_factor(Authenticated(mut user): Authenticated<User>) -> laravel::Result<Redirect> {
@@ -443,6 +1093,13 @@ pub async fn confirm_two_factor(
 ) -> laravel::Result<Redirect> {
     if user.has_two_factor() {
         return Err(laravel::abort_with(422, "2FA sudah dikonfirmasi sebelumnya."));
+    }
+    let rl_key = format!("nw_rl_2fa_confirm_{}", user.id);
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, CONFIRM_2FA_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak percobaan konfirmasi 2FA. Tunggu {wait_secs} detik."),
+        ));
     }
     let Some(secret) = decrypt_user_totp_secret(&user) else {
         return Err(InvalidInput::new()
@@ -593,7 +1250,7 @@ pub async fn resend_verification(
     let _ = cache::put(&cooldown_key, &next_allowed, EMAIL_RESEND_COOLDOWN_SECS.seconds()).await;
 
     let delivery = issue_verification_email(&user, &request).await?;
-    if delivery == "resend:sent" {
+    if email::is_sent(&delivery) {
         inertia::flash("toast", format!("Tautan verifikasi dikirim ke {}.", user.email))?;
     } else if delivery == "logged_local" {
         inertia::flash(
@@ -603,7 +1260,7 @@ pub async fn resend_verification(
     } else {
         inertia::flash(
             "toast",
-            format!("Pengiriman email verifikasi belum berhasil ({delivery}). Periksa konfigurasi Resend."),
+            format!("Pengiriman email verifikasi belum berhasil ({delivery}). Periksa konfigurasi provider email."),
         )?;
     }
 
@@ -611,6 +1268,14 @@ pub async fn resend_verification(
 }
 
 pub async fn verify_email(Params(token): Params<String>, request: Request) -> laravel::Result<Redirect> {
+    let rl_key = format!("nw_rl_verify_ip_{}", sha256_hex(request.ip_network().as_bytes()));
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, VERIFY_TOKEN_IP_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak percobaan verifikasi email. Tunggu {wait_secs} detik."),
+        ));
+    }
+
     let trimmed = token.trim();
     if trimmed.len() < 32 {
         inertia::flash("toast", "Tautan verifikasi email tidak valid.")?;
@@ -642,6 +1307,19 @@ pub async fn verify_email(Params(token): Params<String>, request: Request) -> la
         });
     }
 
+    let consumed = EmailVerificationToken::query()
+        .filter(EmailVerificationToken::id.eq(record.id))
+        .delete()
+        .await?;
+    if consumed == 0 {
+        inertia::flash("toast", "Tautan verifikasi sudah dipakai atau tidak ditemukan.")?;
+        return Ok(if is_signed_in {
+            Redirect::to("/security")
+        } else {
+            redirect!(auth_handler::show_login)
+        });
+    }
+
     if let Some(mut user) = User::first_where(User::id.eq(record.user_id)).await? {
         update!(user {
             email_verified_at: Some(laravel::now()),
@@ -664,11 +1342,6 @@ pub async fn verify_email(Params(token): Params<String>, request: Request) -> la
             "Terverifikasi",
         )
         .await;
-    } else {
-        EmailVerificationToken::query()
-            .filter(EmailVerificationToken::id.eq(record.id))
-            .delete()
-            .await?;
     }
 
     inertia::flash("toast", "Alamat email Anda berhasil diverifikasi.")?;
@@ -735,8 +1408,8 @@ pub async fn verify_two_factor_challenge(
     }
     let remember = session.get::<bool>(PENDING_2FA_REMEMBER_KEY).unwrap_or(false);
 
-    let guard_key = challenge_throttle_key(user_id, &request.ip_network());
-    let mut state = cache::get::<ChallengeThrottleState>(&guard_key)
+    let guard_key = challenge_throttle_key(user_id);
+    let mut state = cache::get::<ThrottleState>(&guard_key)
         .await
         .ok()
         .flatten()
@@ -752,7 +1425,7 @@ pub async fn verify_two_factor_challenge(
             .into());
     }
     if state.locked_until > 0 && state.locked_until <= now_sec {
-        state = ChallengeThrottleState::default();
+        state = ThrottleState::default();
     }
 
     let Some(mut user) = User::first_where(User::id.eq(user_id)).await? else {
@@ -805,11 +1478,12 @@ pub async fn verify_two_factor_challenge(
         if state.fails >= MAX_2FA_FAILS {
             state.locked_until = now_sec + LOCKOUT_2FA_SECS;
             let _ = cache::put(&guard_key, &state, (LOCKOUT_2FA_SECS + 60).seconds()).await;
+            clear_pending_two_factor_challenge(&request);
             return Err(InvalidInput::new()
                 .with(
                     "code",
                     format!(
-                        "Kode 2FA salah {MAX_2FA_FAILS}/{MAX_2FA_FAILS}. Tunggu {LOCKOUT_2FA_SECS} detik sebelum mencoba lagi."
+                        "Kode 2FA salah {MAX_2FA_FAILS}/{MAX_2FA_FAILS}. Sesi verifikasi direset; tunggu {LOCKOUT_2FA_SECS} detik lalu masuk ulang."
                     ),
                 )
                 .into());
@@ -826,7 +1500,8 @@ pub async fn verify_two_factor_challenge(
 
     let _ = cache::forget(&guard_key).await;
     clear_pending_two_factor_challenge(&request);
-    auth.login(&user).remember(remember).await?;
+    let is_super_admin = user.is_super_admin();
+    auth_handler::finalize_authenticated_login(&auth, &request, &mut user, remember, is_super_admin).await?;
     notify_new_login(
         &user,
         if use_recovery {
@@ -845,6 +1520,9 @@ pub async fn verify_two_factor_challenge(
             "Verifikasi 2FA berhasil. Selamat datang kembali di Nusawache."
         },
     )?;
+    if user.is_super_admin() {
+        return Ok(Redirect::intended(crate::http::handlers::super_admin::index, ()));
+    }
     Ok(Redirect::intended(dashboard::show, ()))
 }
 
@@ -863,7 +1541,7 @@ pub async fn send_reset_link(input: ValidRequest<ForgotPasswordInput>) -> larave
     let now_sec = laravel::now().timestamp().as_second();
     let ip_key = reset_ip_guard_key(&request.ip_network());
 
-    let mut ip_state = cache::get::<ChallengeThrottleState>(&ip_key)
+    let mut ip_state = cache::get::<ThrottleState>(&ip_key)
         .await
         .ok()
         .flatten()
@@ -878,7 +1556,7 @@ pub async fn send_reset_link(input: ValidRequest<ForgotPasswordInput>) -> larave
             .into());
     }
     if ip_state.locked_until > 0 && ip_state.locked_until <= now_sec {
-        ip_state = ChallengeThrottleState::default();
+        ip_state = ThrottleState::default();
     }
     ip_state.fails = ip_state.fails.saturating_add(1);
     if ip_state.fails > MAX_RESET_IP_REQUESTS {
@@ -939,7 +1617,7 @@ pub async fn send_reset_link(input: ValidRequest<ForgotPasswordInput>) -> larave
             &format!("PASSWORD_RESET_REQUESTED · {delivery}"),
             "AUTH-RESET",
             &json!({ "email": user.email, "delivery": delivery }),
-            if delivery == "resend:sent" { "Terkirim" } else { "Lokal" },
+            if email::is_sent(&delivery) { "Terkirim" } else { "Lokal" },
         )
         .await;
     }
@@ -981,6 +1659,13 @@ pub async fn show_reset_password(Params(token): Params<String>) -> laravel::Resu
 
 pub async fn reset_password(input: ValidRequest<ResetPasswordInput>) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
+    let rl_key = format!("nw_rl_pwreset_ip_{}", sha256_hex(request.ip_network().as_bytes()));
+    if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, VERIFY_TOKEN_IP_MAX_PER_MIN, 60).await {
+        return Err(laravel::abort_with(
+            429,
+            format!("Terlalu banyak percobaan atur ulang kata sandi. Tunggu {wait_secs} detik."),
+        ));
+    }
     if form.password.as_str() != form.password_confirmation.as_str() {
         return Err(InvalidInput::new()
             .with("password_confirmation", "Konfirmasi kata sandi tidak cocok.")
@@ -1027,6 +1712,19 @@ pub async fn reset_password(input: ValidRequest<ResetPasswordInput>) -> laravel:
             .into());
     };
 
+    let consumed = PasswordResetToken::query()
+        .filter(PasswordResetToken::id.eq(record.id))
+        .delete()
+        .await?;
+    if consumed == 0 {
+        return Err(InvalidInput::new()
+            .with(
+                "token",
+                "Tautan reset sudah dipakai atau tidak ditemukan. Silakan minta tautan baru.",
+            )
+            .into());
+    }
+
     let new_hash = hash::make(form.password.as_str()).await?;
     let verified_at = user.email_verified_at.unwrap_or_else(|| laravel::now().into());
 
@@ -1043,7 +1741,7 @@ pub async fn reset_password(input: ValidRequest<ResetPasswordInput>) -> laravel:
         .await?;
 
     auth_handler::clear_login_guard(&user.email, &request.ip_network()).await;
-    let _ = table("sessions").filter(col("user_id").eq(user.id)).delete().await;
+    revoke_user_sessions(user.id).await;
 
     let _ = audit::record(
         user.owner_id(),

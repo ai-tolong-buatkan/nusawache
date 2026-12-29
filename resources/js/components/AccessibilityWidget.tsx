@@ -18,6 +18,7 @@ import {
     splitIntoChunks,
     type SpeechQueueItem,
     type StudioVoiceId,
+    type TtsFailureReason,
 } from '../lib/speechReader';
 
 type ColorMode = 'default' | 'high-contrast' | 'grayscale' | 'warm';
@@ -131,6 +132,15 @@ function applyTextScale(scalePct: number) {
 
     for (const el of nodes) {
         if (el.closest('[data-nw-a11y-ui="true"]') || el.classList.contains('material-symbols-outlined')) {
+            continue;
+        }
+
+        // RotatingWord nodes swap keys dynamically and inherit their parent's scaled font-size cleanly.
+        if (el.closest('.nw-rotate-slot')) {
+            if (el.dataset.nwOrigFs) {
+                el.style.fontSize = '';
+                delete el.dataset.nwOrigFs;
+            }
             continue;
         }
 
@@ -282,6 +292,8 @@ export function AccessibilityWidget() {
     const [clickToRead, setClickToRead] = useState(false);
     const [speechState, setSpeechState] = useState<SpeechState>('idle');
     const [speechEngine, setSpeechEngine] = useState<SpeechEngine>('idle');
+    const [fallbackReason, setFallbackReason] = useState<TtsFailureReason>('device');
+    const [activeLocale, setActiveLocale] = useState<SupportedLocale>('id');
     const [dockRight, setDockRight] = useState<boolean>(() =>
         typeof window !== 'undefined' ? isAuthenticatedAppPath(window.location.pathname) : false,
     );
@@ -289,6 +301,8 @@ export function AccessibilityWidget() {
     const pageLocale = normalizeLocale(i18n.resolvedLanguage || i18n.language);
     const targetLocale: SupportedLocale = prefs.voiceLang === 'auto' ? pageLocale : prefs.voiceLang;
     const activeSpeechTag = getSpeechLangTag(targetLocale);
+    const statusLangTag =
+        speechState === 'idle' && speechEngine === 'idle' ? activeSpeechTag : getSpeechLangTag(activeLocale);
 
     const triggerRef = useRef<HTMLButtonElement | null>(null);
     const panelRef = useRef<HTMLDivElement | null>(null);
@@ -300,9 +314,13 @@ export function AccessibilityWidget() {
     const queueRef = useRef<SpeechQueueItem[]>([]);
     const queueIdxRef = useRef<number>(0);
     const sessionRef = useRef<number>(0);
+    const rateRef = useRef<number>(prefs.speechRate);
+    const pausedRef = useRef<boolean>(false);
+    const activeLocaleRef = useRef<SupportedLocale>(targetLocale);
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const objectUrlRef = useRef<string | null>(null);
     const fetchAbortRef = useRef<AbortController | null>(null);
+    const prefetchAbortRef = useRef<AbortController | null>(null);
     const usingAudioApiRef = useRef<boolean>(false);
 
     const activeCount = useMemo(
@@ -314,6 +332,10 @@ export function AccessibilityWidget() {
         if (fetchAbortRef.current) {
             fetchAbortRef.current.abort();
             fetchAbortRef.current = null;
+        }
+        if (prefetchAbortRef.current) {
+            prefetchAbortRef.current.abort();
+            prefetchAbortRef.current = null;
         }
         if (audioRef.current) {
             audioRef.current.onended = null;
@@ -331,6 +353,7 @@ export function AccessibilityWidget() {
 
     const stopSpeech = useCallback(() => {
         sessionRef.current += 1;
+        pausedRef.current = false;
         queueRef.current = [];
         queueIdxRef.current = 0;
         releaseAudio();
@@ -344,18 +367,25 @@ export function AccessibilityWidget() {
         clearSpeechHighlight();
         setSpeechState('idle');
         setSpeechEngine('idle');
+        setFallbackReason('device');
     }, [releaseAudio]);
 
     const speakFallbackFrom = useCallback(
         (
             items: SpeechQueueItem[],
             startIdx: number,
-            rate: number,
             voiceId: StudioVoiceId,
             localeCode: SupportedLocale,
             sessionId: number,
+            reason: TtsFailureReason = 'device',
         ) => {
-            if (!isSpeechSupported() || sessionId !== sessionRef.current) {
+            if (sessionId !== sessionRef.current) {
+                return;
+            }
+            if (!isSpeechSupported()) {
+                clearSpeechHighlight();
+                setSpeechState('idle');
+                setSpeechEngine('idle');
                 return;
             }
             if (startIdx >= items.length) {
@@ -366,11 +396,17 @@ export function AccessibilityWidget() {
 
             const entry = items[startIdx];
             queueIdxRef.current = startIdx;
+            setFallbackReason(reason);
+            if (pausedRef.current) {
+                setSpeechState('paused');
+                setSpeechEngine('browser');
+                return;
+            }
             const profile = getVoiceProfile(voiceId);
             const langTag = getSpeechLangTag(localeCode);
             const utterance = new SpeechSynthesisUtterance(entry.text);
             utterance.lang = langTag;
-            utterance.rate = Math.max(0.65, Math.min(1.6, rate * profile.fallbackRateMult));
+            utterance.rate = Math.max(0.65, Math.min(1.6, rateRef.current * profile.fallbackRateMult));
             utterance.pitch = profile.fallbackPitch;
             const voice = pickVoiceForLang(langTag, profile.gender);
             if (voice) {
@@ -390,7 +426,7 @@ export function AccessibilityWidget() {
                 if (sessionId !== sessionRef.current) {
                     return;
                 }
-                speakFallbackFrom(items, startIdx + 1, rate, voiceId, localeCode, sessionId);
+                speakFallbackFrom(items, startIdx + 1, voiceId, localeCode, sessionId, reason);
             };
             utterance.onerror = (event) => {
                 if (sessionId !== sessionRef.current) {
@@ -399,7 +435,7 @@ export function AccessibilityWidget() {
                 if (event.error === 'interrupted' || event.error === 'canceled') {
                     return;
                 }
-                speakFallbackFrom(items, startIdx + 1, rate, voiceId, localeCode, sessionId);
+                speakFallbackFrom(items, startIdx + 1, voiceId, localeCode, sessionId, reason);
             };
 
             try {
@@ -416,7 +452,6 @@ export function AccessibilityWidget() {
         async (
             items: SpeechQueueItem[],
             startIdx: number,
-            rate: number,
             voiceId: StudioVoiceId,
             localeCode: SupportedLocale,
             sessionId: number,
@@ -434,12 +469,12 @@ export function AccessibilityWidget() {
             const entry = items[startIdx];
             queueIdxRef.current = startIdx;
 
-            setSpeechState('speaking');
+            setSpeechState(pausedRef.current ? 'paused' : 'speaking');
             setSpeechHighlight(entry.el, true);
 
             const controller = new AbortController();
             fetchAbortRef.current = controller;
-            const blob = await fetchTtsAudioBlob(entry.text, localeCode, voiceId, controller.signal);
+            const { blob, reason } = await fetchTtsAudioBlob(entry.text, localeCode, voiceId, controller.signal);
             if (sessionId !== sessionRef.current) {
                 return;
             }
@@ -448,45 +483,59 @@ export function AccessibilityWidget() {
             if (!blob) {
                 // Graceful fallback to OS Web Speech API with distinct gender/pitch/rate per selected voice.
                 usingAudioApiRef.current = false;
-                speakFallbackFrom(items, startIdx, rate, voiceId, localeCode, sessionId);
+                const failReason = reason ?? 'device';
+                if (pausedRef.current) {
+                    setFallbackReason(failReason);
+                    setSpeechState('paused');
+                    setSpeechEngine('browser');
+                    return;
+                }
+                speakFallbackFrom(items, startIdx, voiceId, localeCode, sessionId, failReason);
                 return;
             }
 
             setSpeechEngine('studio');
+            // Release prior audio and prefetch before queueing the next chunk's AbortController.
+            releaseAudio();
 
-            // Prefetch the very next chunk silently so paragraphs flow without delay.
-            if (startIdx + 1 < items.length) {
-                void fetchTtsAudioBlob(items[startIdx + 1].text, localeCode, voiceId);
+            if (!pausedRef.current && startIdx + 1 < items.length) {
+                const prefetchCtrl = new AbortController();
+                prefetchAbortRef.current = prefetchCtrl;
+                void fetchTtsAudioBlob(items[startIdx + 1].text, localeCode, voiceId, prefetchCtrl.signal);
             }
 
-            releaseAudio();
             usingAudioApiRef.current = true;
             const url = URL.createObjectURL(blob);
             objectUrlRef.current = url;
             const audio = new Audio(url);
-            audio.playbackRate = rate;
+            audio.playbackRate = rateRef.current;
             audioRef.current = audio;
 
             audio.onended = () => {
                 if (sessionId !== sessionRef.current) {
                     return;
                 }
-                void speakQueueFrom(items, startIdx + 1, rate, voiceId, localeCode, sessionId);
+                void speakQueueFrom(items, startIdx + 1, voiceId, localeCode, sessionId);
             };
             audio.onerror = () => {
                 if (sessionId !== sessionRef.current) {
                     return;
                 }
                 releaseAudio();
-                speakFallbackFrom(items, startIdx, rate, voiceId, localeCode, sessionId);
+                speakFallbackFrom(items, startIdx, voiceId, localeCode, sessionId, 'device');
             };
+
+            if (pausedRef.current) {
+                setSpeechState('paused');
+                return;
+            }
 
             try {
                 await audio.play();
             } catch {
                 if (sessionId === sessionRef.current) {
                     releaseAudio();
-                    speakFallbackFrom(items, startIdx, rate, voiceId, localeCode, sessionId);
+                    speakFallbackFrom(items, startIdx, voiceId, localeCode, sessionId, 'device');
                 }
             }
         },
@@ -500,11 +549,15 @@ export function AccessibilityWidget() {
             }
             stopSpeech();
             const nextSession = sessionRef.current;
+            const chosenLocale = overrideLocale ?? targetLocale;
+            pausedRef.current = false;
+            activeLocaleRef.current = chosenLocale;
+            setActiveLocale(chosenLocale);
             queueRef.current = items;
             queueIdxRef.current = 0;
-            void speakQueueFrom(items, 0, prefs.speechRate, prefs.voiceId, overrideLocale ?? targetLocale, nextSession);
+            void speakQueueFrom(items, 0, prefs.voiceId, chosenLocale, nextSession);
         },
-        [prefs.speechRate, prefs.voiceId, speakQueueFrom, stopSpeech, targetLocale],
+        [prefs.voiceId, speakQueueFrom, stopSpeech, targetLocale],
     );
 
     const handlePreviewVoice = useCallback(() => {
@@ -515,32 +568,40 @@ export function AccessibilityWidget() {
     const handleReadPage = useCallback(() => {
         const items = collectMainReadableQueue();
         if (items.length > 0) {
-            startSpeechQueue(items);
+            startSpeechQueue(items, pageLocale);
         }
-    }, [startSpeechQueue]);
+    }, [pageLocale, startSpeechQueue]);
 
     const handleTogglePauseResume = useCallback(() => {
-        if (usingAudioApiRef.current && audioRef.current) {
-            if (speechState === 'speaking') {
+        if (speechState === 'speaking') {
+            pausedRef.current = true;
+            setSpeechState('paused');
+            if (usingAudioApiRef.current && audioRef.current) {
                 audioRef.current.pause();
-                setSpeechState('paused');
-            } else if (speechState === 'paused') {
-                void audioRef.current.play();
-                setSpeechState('speaking');
+            } else if (isSpeechSupported()) {
+                window.speechSynthesis.pause();
             }
             return;
         }
-        if (!isSpeechSupported()) {
-            return;
-        }
-        if (speechState === 'speaking') {
-            window.speechSynthesis.pause();
-            setSpeechState('paused');
-        } else if (speechState === 'paused') {
-            window.speechSynthesis.resume();
+        if (speechState === 'paused') {
+            pausedRef.current = false;
             setSpeechState('speaking');
+            if (usingAudioApiRef.current && audioRef.current) {
+                audioRef.current.playbackRate = rateRef.current;
+                void audioRef.current.play();
+            } else if (isSpeechSupported() && window.speechSynthesis.paused) {
+                window.speechSynthesis.resume();
+            } else if (queueRef.current.length > 0) {
+                void speakQueueFrom(
+                    queueRef.current,
+                    queueIdxRef.current,
+                    prefs.voiceId,
+                    activeLocaleRef.current,
+                    sessionRef.current,
+                );
+            }
         }
-    }, [speechState]);
+    }, [prefs.voiceId, speakQueueFrom, speechState]);
 
     const closePanel = useCallback((returnFocus = true) => {
         setOpen(false);
@@ -576,6 +637,7 @@ export function AccessibilityWidget() {
         window.dispatchEvent(new Event('nw-a11y-motion-change'));
 
         applyTextScale(prefs.textScale);
+        rateRef.current = prefs.speechRate;
     }, [prefs]);
 
     // Preload OS voices list and stop speech automatically when language switches or widget unmounts.
@@ -601,8 +663,12 @@ export function AccessibilityWidget() {
             if (!target || target.closest('[data-nw-a11y-ui="true"]')) {
                 return;
             }
+            // Skip links and submit buttons so normal navigation does not trigger canceled TTS calls.
+            if (target.closest('a[href], button[type="submit"]')) {
+                return;
+            }
             const readable = target.closest<HTMLElement>(
-                'h1, h2, h3, h4, h5, h6, p, li, blockquote, figcaption, button, a, label, td, th',
+                'h1, h2, h3, h4, h5, h6, p, li, blockquote, figcaption, button, label, td, th',
             );
             if (!readable) {
                 return;
@@ -612,12 +678,12 @@ export function AccessibilityWidget() {
                 return;
             }
             const items = splitIntoChunks(text).map((chunk) => ({ el: readable, text: chunk }));
-            startSpeechQueue(items);
+            startSpeechQueue(items, pageLocale);
         };
 
         document.addEventListener('click', onClick, true);
         return () => document.removeEventListener('click', onClick, true);
-    }, [clickToRead, startSpeechQueue]);
+    }, [clickToRead, pageLocale, startSpeechQueue]);
 
     // Re-apply text scale, update dock corner, and stop speech whenever Inertia finishes navigating.
     useEffect(() => {
@@ -1204,6 +1270,7 @@ export function AccessibilityWidget() {
                                                     type="button"
                                                     aria-pressed={active}
                                                     onClick={() => {
+                                                        rateRef.current = rate;
                                                         setPrefs((prev) => ({ ...prev, speechRate: rate }));
                                                         if (audioRef.current) {
                                                             audioRef.current.playbackRate = rate;
@@ -1225,14 +1292,18 @@ export function AccessibilityWidget() {
                                 <p className="font-body text-[11.5px] text-[#355240] px-1">
                                     {speechState === 'speaking'
                                         ? speechEngine === 'browser'
-                                            ? t('a11y.voiceEngineFallback')
+                                            ? fallbackReason === 'quota'
+                                                ? t('a11y.voiceEngineFallback')
+                                                : t('a11y.voiceEngineDevice')
                                             : t('a11y.voiceSpeaking')
                                         : speechState === 'paused'
                                           ? t('a11y.voicePaused')
                                           : speechEngine === 'browser'
-                                            ? t('a11y.voiceEngineFallback')
+                                            ? fallbackReason === 'quota'
+                                                ? t('a11y.voiceEngineFallback')
+                                                : t('a11y.voiceEngineDevice')
                                             : t('a11y.voiceReady')}{' '}
-                                    ({prefs.voiceId} · {activeSpeechTag})
+                                    ({prefs.voiceId} · {statusLangTag})
                                 </p>
                             </>
                         </section>

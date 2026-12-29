@@ -36,16 +36,17 @@ impl inertia::Middleware for HandleInertiaRequests {
                         "sales.ingest" | "agent.run" | "tax.export" | "tax.coretax"
                     )
                 });
+            let pending_filter = ApprovalGate::user_id.eq(owner_id) & ApprovalGate::status.eq("pending");
+            let count = ApprovalGate::query().filter(pending_filter.clone()).count().await?;
             let gates = ApprovalGate::query()
-                .filter(ApprovalGate::user_id.eq(owner_id) & ApprovalGate::status.eq("pending"))
+                .filter(pending_filter)
                 .order_by(ApprovalGate::gate_code.asc())
+                .limit(3)
                 .get()
                 .await?;
-            let count = gates.len();
             let now = laravel::now();
             let preview: Vec<_> = gates
                 .into_iter()
-                .take(3)
                 .map(|g| {
                     let sla_hours = g
                         .sla_deadline_at
@@ -90,7 +91,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             )
         } else {
             (
-                0usize,
+                0u64,
                 Vec::new(),
                 0u64,
                 Vec::new(),
@@ -102,6 +103,19 @@ impl inertia::Middleware for HandleInertiaRequests {
             )
         };
 
+        let safe_user = user.as_ref().map(|u| {
+            json!({
+                "id": u.id,
+                "name": u.name,
+                "email": u.email,
+                "email_verified_at": u.email_verified_at,
+                "avatar_url": u.avatar_url,
+                "role": u.role,
+                "entity_name": u.entity_name,
+                "is_sandbox": u.is_sandbox,
+            })
+        });
+
         let permission_tiers = crate::models::permission_tier_map().await.unwrap_or_default();
         let site_settings = get_site_server_settings().await;
         let maintenance_snapshot = get_maintenance_state_for_request(request).await;
@@ -109,7 +123,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         Ok(props! {
             name => site_settings.site_name.clone(),
             auth => json!({
-                "user": user,
+                "user": safe_user,
                 "permissions": permissions,
                 "rolePermissions": role_permissions,
                 "userAllowedPermissions": user_allowed_permissions,

@@ -1,5 +1,6 @@
 import { Link, useForm } from '@inertiajs/react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { FeatureGate } from '../../components/FeatureGate';
 import { Modal } from '../../components/Modal';
@@ -7,6 +8,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { StatCard } from '../../components/StatCard';
 import { StatusBadge, type BadgeTone } from '../../components/StatusBadge';
 import { AGENT_STEPS } from '../../data/nusawacheStatic';
+import { translateBackendText } from '../../i18n/backendMapper';
 import { AppShell } from '../../layouts/AppShell';
 
 interface RunStep {
@@ -62,35 +64,43 @@ const CHECK_MODES = [
     {
         id: 'payout',
         icon: 'receipt_long',
-        title: 'Selisih Pencairan',
-        caption: 'Potongan admin, ongkir retur COD, dan klaim selisih.',
-        prompt: 'Periksa seluruh pencairan Desember, dahulukan klaim sisa waktu di bawah 48 jam, lalu berhenti di 3 gerbang persetujuan pemilik.',
+        titleKey: 'agent.modePayoutTitle',
+        captionKey: 'agent.modePayoutSub',
+        promptKey: 'agent.modePayoutPrompt',
     },
     {
         id: 'tax',
         icon: 'account_balance',
-        title: 'Pajak PMK 37/2025',
-        caption: 'Kuota omzet Rp 500 juta dan selisih e-Bupot PPh 22.',
-        prompt: 'Hitung gabungan omzet lintas toko terhadap batas bebas PPh 22 Rp 500 juta, cocokkan e-Bupot, lalu berhenti di 3 gerbang persetujuan pemilik.',
+        titleKey: 'agent.modeTaxTitle',
+        captionKey: 'agent.modeTaxSub',
+        promptKey: 'agent.modeTaxPrompt',
     },
     {
         id: 'margin',
         icon: 'trending_down',
-        title: 'SKU Rugi & COD',
-        caption: 'Produk margin minus akibat promo, afiliasi, dan retur.',
-        prompt: 'Cari SKU yang sedang merugi akibat promo dan retur COD, lalu siapkan usulan harga baru di Gerbang B dan berhenti di 3 gerbang persetujuan pemilik.',
+        titleKey: 'agent.modeMarginTitle',
+        captionKey: 'agent.modeMarginSub',
+        promptKey: 'agent.modeMarginPrompt',
     },
 ] as const;
 
-const STEP_LABELS: Record<string, { label: string; icon: string }> = {
-    ingest_settlement_files: { label: 'Membaca Data Transaksi', icon: 'upload_file' },
-    run_payout_forensics: { label: 'Cek Selisih Pencairan', icon: 'receipt_long' },
-    audit_pmk37_tax: { label: 'Cek Pajak PMK 37/2025', icon: 'account_balance' },
-    detect_bleeding_skus: { label: 'Hitung Margin Produk', icon: 'trending_down' },
-    compute_cod_heatmap: { label: 'Peta Wilayah Retur COD', icon: 'local_shipping' },
-    prepare_approval_gates: { label: 'Siapkan 3 Gerbang Izin', icon: 'verified_user' },
-    hitl_gate_checkpoint: { label: 'Siapkan 3 Gerbang Izin', icon: 'verified_user' },
-    adaptive_replan: { label: 'Hitung Ulang Usulan', icon: 'refresh' },
+const STEP_LABELS: Record<string, { labelKey: string; icon: string }> = {
+    ingest_settlement_files: { labelKey: 'agent.stepIngest', icon: 'upload_file' },
+    run_payout_forensics: { labelKey: 'agent.stepForensics', icon: 'receipt_long' },
+    audit_pmk37_tax: { labelKey: 'agent.stepTax', icon: 'account_balance' },
+    detect_bleeding_skus: { labelKey: 'agent.stepMargin', icon: 'trending_down' },
+    compute_cod_heatmap: { labelKey: 'agent.stepCod', icon: 'local_shipping' },
+    prepare_approval_gates: { labelKey: 'agent.stepGates', icon: 'verified_user' },
+    hitl_gate_checkpoint: { labelKey: 'agent.stepGates', icon: 'verified_user' },
+    adaptive_replan: { labelKey: 'agent.stepReplan', icon: 'refresh' },
+};
+
+const STAGE_LABEL_KEYS: Record<string, string> = {
+    '1': 'agent.stage1',
+    '2': 'agent.stage2',
+    '3': 'agent.stage3',
+    '4': 'agent.stage4',
+    '5': 'agent.stage5',
 };
 
 function formatSummaryRupiah(text: string): string {
@@ -124,14 +134,14 @@ function findingBadgeTone(tone: FindingCardProp['tone']): BadgeTone {
     return 'accent';
 }
 
-function stepBadge(status: string): { label: string; tone: BadgeTone; icon: string } {
+function stepBadge(status: string, t: (key: string) => string): { label: string; tone: BadgeTone; icon: string } {
     if (status === 'ok') {
-        return { label: 'Selesai', tone: 'ok', icon: 'check_circle' };
+        return { label: t('agent.stepDone'), tone: 'ok', icon: 'check_circle' };
     }
     if (status === 'paused') {
-        return { label: 'Menunggu Izin', tone: 'accent', icon: 'pending_actions' };
+        return { label: t('agent.stepWaiting'), tone: 'accent', icon: 'pending_actions' };
     }
-    return { label: 'Perlu Cek', tone: 'warn', icon: 'warning' };
+    return { label: t('agent.stepCheck'), tone: 'warn', icon: 'warning' };
 }
 
 export default function AgentIndex({
@@ -143,6 +153,7 @@ export default function AgentIndex({
     canRunAgent,
     canViewFinancials,
 }: AgentProps) {
+    const { t } = useTranslation();
     const [selectedModeId, setSelectedModeId] = useState<string>('payout');
     const [techModalOpen, setTechModalOpen] = useState(false);
     const [selectedStep, setSelectedStep] = useState<RunStep | null>(null);
@@ -173,7 +184,7 @@ export default function AgentIndex({
 
     if (!canViewFinancials) {
         return (
-            <AppShell activeNav="agent" breadcrumb="Cek Toko Otomatis">
+            <AppShell activeNav="agent" breadcrumb={t('agent.breadcrumb')}>
                 <section className="rounded-[24px] bg-white border border-[#1F3D2B]/12 p-6 sm:p-8 flex flex-col gap-4 max-w-[700px]">
                     <div className="flex items-start gap-3.5">
                         <div className="w-11 h-11 rounded-[14px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
@@ -183,18 +194,16 @@ export default function AgentIndex({
                         </div>
                         <div>
                             <StatusBadge tone="accent" icon="inventory_2">
-                                Akses Tim Gudang
+                                {t('agent.warehouseBadge')}
                             </StatusBadge>
                             <h1 className="font-display text-[24px] font-bold text-[#1F3D2B] mt-2">
-                                Pemeriksaan Keuangan Khusus Pemilik &amp; Keuangan
+                                {t('agent.restrictedTitle')}
                             </h1>
-                            <p className="font-body text-[13.5px] text-[#355240] mt-1">
-                                Gunakan menu Impor &amp; Vault untuk foto timbangan dan cek retur COD.
-                            </p>
+                            <p className="font-body text-[13.5px] text-[#355240] mt-1">{t('agent.restrictedSub')}</p>
                         </div>
                     </div>
                     <Link href="/ingest" className="credix-btn-solid w-fit">
-                        Buka Impor &amp; Vault
+                        {t('agent.openIngestBtn')}
                     </Link>
                 </section>
             </AppShell>
@@ -263,21 +272,21 @@ export default function AgentIndex({
 
     const statusLabel =
         latestRun?.status === 'completed'
-            ? 'Semua gerbang disetujui'
+            ? t('agent.statusCompleted')
             : latestRun?.status === 'awaiting_approval'
-              ? 'Menunggu izin di 3 gerbang'
-              : 'Siap diperiksa';
+              ? t('agent.statusAwaiting')
+              : t('agent.statusReady');
 
     return (
-        <AppShell activeNav="agent" breadcrumb="Cek Toko Otomatis">
+        <AppShell activeNav="agent" breadcrumb={t('agent.breadcrumb')}>
             <PageHeader
                 icon="fact_check"
-                title="Cek Toko"
-                accent="Otomatis"
-                subtitle="Audit selisih dana cair, pajak PMK 37/2025, dan margin SKU."
+                title={t('agent.title')}
+                accent={t('agent.accent')}
+                subtitle={t('agent.subtitle')}
                 badge={
                     <StatusBadge tone="accent" icon="memory">
-                        {aiEngineMode === 'gemini_live' ? 'Gemini Aktif' : 'Mesin Lokal'}
+                        {aiEngineMode === 'gemini_live' ? t('agent.geminiActive') : t('agent.localEngine')}
                     </StatusBadge>
                 }
                 actions={
@@ -289,13 +298,13 @@ export default function AgentIndex({
                         <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                             tune
                         </span>
-                        <span>Log &amp; Instruksi</span>
+                        <span>{t('agent.logInstructionsBtn')}</span>
                     </button>
                 }
             />
 
             {/* 5-Stage Visual Icon Stepper */}
-            <section aria-label="Alur pemeriksaan otomatis" className="credix-card rounded-[20px] px-4 py-3.5">
+            <section aria-label={t('agent.flowAria')} className="credix-card rounded-[20px] px-4 py-3.5">
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                     {AGENT_STEPS.map((item, idx) => (
                         <div
@@ -315,10 +324,12 @@ export default function AgentIndex({
                             </div>
                             <div className="min-w-0">
                                 <span className="block font-mono text-[10.5px] font-bold text-[#4A551F] leading-none">
-                                    Tahap {item.step}
+                                    {t('agent.stageLabel', { num: item.step })}
                                 </span>
                                 <span className="block font-label text-[12.5px] font-semibold text-[#1F3D2B] truncate mt-0.5">
-                                    {item.label}
+                                    {STAGE_LABEL_KEYS[String(item.step)]
+                                        ? t(STAGE_LABEL_KEYS[String(item.step)])
+                                        : item.label}
                                 </span>
                             </div>
                         </div>
@@ -329,7 +340,7 @@ export default function AgentIndex({
             {/* 4 Scannable Finding Cards */}
             {findingsCards.length > 0 && (
                 <section
-                    aria-label="Ringkasan temuan toko"
+                    aria-label={t('agent.findingsAria')}
                     className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
                 >
                     {findingsCards.map((card, idx) => (
@@ -337,10 +348,14 @@ export default function AgentIndex({
                             key={card.id}
                             tone="sand"
                             icon={FINDING_ICONS[idx] ?? 'insights'}
-                            label={card.title}
-                            value={card.metric}
-                            badge={<StatusBadge tone={findingBadgeTone(card.tone)}>{card.badge}</StatusBadge>}
-                            hint={card.ctaLabel}
+                            label={translateBackendText(card.title, t)}
+                            value={translateBackendText(card.metric, t)}
+                            badge={
+                                <StatusBadge tone={findingBadgeTone(card.tone)}>
+                                    {translateBackendText(card.badge, t)}
+                                </StatusBadge>
+                            }
+                            hint={translateBackendText(card.ctaLabel, t)}
                             href={card.href}
                         />
                     ))}
@@ -367,16 +382,16 @@ export default function AgentIndex({
                                                 checklist_rtl
                                             </span>
                                             <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                                Pilih Fokus Audit
+                                                {t('agent.focusTitle')}
                                             </h2>
                                         </div>
-                                        <StatusBadge tone="accent">1 Klik</StatusBadge>
+                                        <StatusBadge tone="accent">{t('agent.oneClick')}</StatusBadge>
                                     </div>
 
                                     <div
                                         className="flex flex-col gap-2.5"
                                         role="radiogroup"
-                                        aria-label="Fokus pemeriksaan toko"
+                                        aria-label={t('agent.focusAria')}
                                     >
                                         {CHECK_MODES.map((mode) => {
                                             const selected = selectedModeId === mode.id;
@@ -386,7 +401,7 @@ export default function AgentIndex({
                                                     type="button"
                                                     role="radio"
                                                     aria-checked={selected}
-                                                    onClick={() => handleSelectMode(mode.id, mode.prompt)}
+                                                    onClick={() => handleSelectMode(mode.id, t(mode.promptKey))}
                                                     className={
                                                         selected
                                                             ? 'rounded-[16px] bg-[#EDF1DC] border border-[#4A551F]/45 px-4 py-3 text-left flex items-center gap-3 transition-colors'
@@ -409,10 +424,10 @@ export default function AgentIndex({
                                                     </div>
                                                     <div className="min-w-0">
                                                         <p className="font-title text-[14px] font-semibold text-[#1F3D2B]">
-                                                            {mode.title}
+                                                            {t(mode.titleKey)}
                                                         </p>
                                                         <p className="font-body text-[12px] text-[#355240] truncate">
-                                                            {mode.caption}
+                                                            {t(mode.captionKey)}
                                                         </p>
                                                     </div>
                                                 </button>
@@ -434,7 +449,7 @@ export default function AgentIndex({
                                                 onChange={(e) => form.setData('platform', e.target.value)}
                                                 className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px] text-[#1F3D2B]"
                                             >
-                                                <option value="all">Semua Kanal</option>
+                                                <option value="all">{t('agent.allChannels')}</option>
                                                 <option value="shopee">Shopee</option>
                                                 <option value="tiktok">TikTok Shop</option>
                                                 <option value="tokopedia">Tokopedia</option>
@@ -445,7 +460,7 @@ export default function AgentIndex({
                                                 htmlFor="agent-period-filter"
                                                 className="font-label text-[12px] text-[#355240]"
                                             >
-                                                Periode
+                                                {t('agent.periodLabel')}
                                             </label>
                                             <select
                                                 id="agent-period-filter"
@@ -453,7 +468,7 @@ export default function AgentIndex({
                                                 onChange={(e) => form.setData('period_month', e.target.value)}
                                                 className="rounded-[12px] bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3 min-h-[42px] font-label text-[13px] text-[#1F3D2B]"
                                             >
-                                                <option value="all">Semua Periode</option>
+                                                <option value="all">{t('agent.allPeriods')}</option>
                                                 {availablePeriods.map((period) => (
                                                     <option key={period} value={period}>
                                                         {period}
@@ -467,7 +482,7 @@ export default function AgentIndex({
                                 <div className="flex flex-col gap-3 pt-3 border-t border-[#1F3D2B]/12">
                                     {!effectiveCanRun && (
                                         <StatusBadge tone="warn" icon="lock" className="w-fit">
-                                            Mode baca saja (khusus Pemilik / Keuangan)
+                                            {t('agent.readOnlyBadge')}
                                         </StatusBadge>
                                     )}
                                     <label className="flex items-center gap-2.5 font-body text-[12.5px] text-[#355240]">
@@ -476,7 +491,7 @@ export default function AgentIndex({
                                             checked={form.data.lock_ledger_only}
                                             onChange={(event) => form.setData('lock_ledger_only', event.target.checked)}
                                         />
-                                        <span>Gunakan angka murni mutasi tersimpan</span>
+                                        <span>{t('agent.ledgerOnlyLabel')}</span>
                                     </label>
                                     <button
                                         type="submit"
@@ -487,7 +502,7 @@ export default function AgentIndex({
                                         <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                                             fact_check
                                         </span>
-                                        <span>{form.processing ? 'Memeriksa...' : 'Periksa Toko Sekarang'}</span>
+                                        <span>{form.processing ? t('agent.runningBtn') : t('agent.runBtn')}</span>
                                     </button>
                                 </div>
                             </form>
@@ -503,10 +518,12 @@ export default function AgentIndex({
                                         </span>
                                         <div>
                                             <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                                Hasil Pemeriksaan Terakhir
+                                                {t('agent.latestTitle')}
                                             </h2>
                                             <p className="font-body text-[12.5px] text-[#355240]">
-                                                {latestRun ? `${latestRun.orders_audited} pesanan · ` : ''}
+                                                {latestRun
+                                                    ? `${t('backend.kpiOrdersCount', { count: latestRun.orders_audited })} · `
+                                                    : ''}
                                                 {statusLabel}
                                             </p>
                                         </div>
@@ -518,7 +535,7 @@ export default function AgentIndex({
                                         <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                             verified_user
                                         </span>
-                                        <span>Kotak Persetujuan</span>
+                                        <span>{t('agent.approvalsBtn')}</span>
                                     </Link>
                                 </div>
 
@@ -532,18 +549,14 @@ export default function AgentIndex({
                                                 hourglass_empty
                                             </span>
                                             <p className="font-body text-[13.5px] text-[#355240]">
-                                                {streaming
-                                                    ? 'Memuat ulang langkah pemeriksaan...'
-                                                    : 'Klik Periksa Toko Sekarang untuk memulai audit.'}
+                                                {streaming ? t('agent.streamingHint') : t('agent.emptyRunHint')}
                                             </p>
                                         </div>
                                     ) : (
                                         liveSteps.map((entry) => {
-                                            const badge = stepBadge(entry.status);
-                                            const meta = STEP_LABELS[entry.tool_name] ?? {
-                                                label: 'Pemeriksaan Data',
-                                                icon: 'fact_check',
-                                            };
+                                            const badge = stepBadge(entry.status, t);
+                                            const meta = STEP_LABELS[entry.tool_name];
+                                            const stepLabel = meta ? t(meta.labelKey) : t('agent.stepDefault');
                                             return (
                                                 <div
                                                     key={entry.id}
@@ -555,15 +568,17 @@ export default function AgentIndex({
                                                                 className="material-symbols-outlined text-[17px]"
                                                                 aria-hidden="true"
                                                             >
-                                                                {meta.icon}
+                                                                {meta?.icon ?? 'fact_check'}
                                                             </span>
                                                         </div>
                                                         <div className="min-w-0">
                                                             <p className="font-title text-[14px] font-semibold text-[#1F3D2B]">
-                                                                {meta.label}
+                                                                {stepLabel}
                                                             </p>
                                                             <p className="font-body text-[12.5px] text-[#355240] truncate">
-                                                                {formatSummaryRupiah(entry.summary)}
+                                                                {formatSummaryRupiah(
+                                                                    translateBackendText(entry.summary, t),
+                                                                )}
                                                             </p>
                                                         </div>
                                                     </div>
@@ -575,7 +590,9 @@ export default function AgentIndex({
                                                         {(entry.input_json || entry.output_json) && (
                                                             <button
                                                                 type="button"
-                                                                aria-label={`Lihat detail teknis ${meta.label}`}
+                                                                aria-label={t('agent.stepDetailAria', {
+                                                                    title: stepLabel,
+                                                                })}
                                                                 onClick={() => setSelectedStep(entry)}
                                                                 className="w-8 h-8 rounded-full border border-[#1F3D2B]/14 bg-[#FAF8F3] inline-flex items-center justify-center text-[#355240] hover:bg-[#E8DCC4] hover:text-[#1F3D2B] transition-colors"
                                                             >
@@ -601,7 +618,7 @@ export default function AgentIndex({
                                     >
                                         verified_user
                                     </span>
-                                    <span>Semua perubahan harga dan dokumen tetap menunggu izin Anda.</span>
+                                    <span>{t('agent.hitlNote')}</span>
                                 </div>
                             </div>
                         </section>
@@ -614,14 +631,14 @@ export default function AgentIndex({
                 open={techModalOpen}
                 onClose={() => setTechModalOpen(false)}
                 icon="tune"
-                title="Instruksi Kustom & Log Sesi"
-                subtitle={latestRun ? `${latestRun.run_code} · SHA-256 ${latestRun.short_hash}` : 'Belum ada sesi'}
+                title={t('agent.techModalTitle')}
+                subtitle={latestRun ? `${latestRun.run_code} · SHA-256 ${latestRun.short_hash}` : t('agent.noSession')}
                 size="lg"
             >
                 <div className="flex flex-col gap-4">
                     <div className="flex flex-col gap-1.5">
                         <label htmlFor="agent-goal" className="font-label text-[12.5px] font-semibold text-[#1F3D2B]">
-                            Instruksi Pemeriksaan Manual
+                            {t('agent.customPromptLabel')}
                         </label>
                         <textarea
                             id="agent-goal"
@@ -646,7 +663,7 @@ export default function AgentIndex({
                                 <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                     replay
                                 </span>
-                                <span>{streaming ? 'Memutar Stream...' : 'Putar Ulang Stream SSE'}</span>
+                                <span>{streaming ? t('agent.replaying') : t('agent.replayBtn')}</span>
                             </button>
                             <span className="font-mono text-[11.5px] text-[#355240]" title={latestRun.trace_sha256}>
                                 Hash: {latestRun.short_hash}
@@ -656,7 +673,7 @@ export default function AgentIndex({
 
                     <div className="bg-[#13261B] text-[#FAF8F3] rounded-[16px] p-4 font-mono text-[11.5px] overflow-x-auto">
                         <div className="flex items-center justify-between text-[#ACBD5E] border-b border-[#E8DCC4]/15 pb-2 mb-2">
-                            <span>Ringkasan Sesi JSON</span>
+                            <span>{t('agent.summaryJsonTitle')}</span>
                             <span>{latestRun?.run_code ?? '-'}</span>
                         </div>
                         <pre className="leading-relaxed text-[#E8DCC4]/92 max-h-60 overflow-auto">
@@ -671,7 +688,13 @@ export default function AgentIndex({
                 open={Boolean(selectedStep)}
                 onClose={() => setSelectedStep(null)}
                 icon="code"
-                title={selectedStep ? (STEP_LABELS[selectedStep.tool_name]?.label ?? selectedStep.tool_name) : ''}
+                title={
+                    selectedStep
+                        ? STEP_LABELS[selectedStep.tool_name]
+                            ? t(STEP_LABELS[selectedStep.tool_name].labelKey)
+                            : selectedStep.tool_name
+                        : ''
+                }
                 subtitle={selectedStep ? `${selectedStep.tool_name}() · ${selectedStep.latency_ms} ms` : undefined}
                 size="lg"
             >

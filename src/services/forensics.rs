@@ -225,6 +225,22 @@ pub async fn run_payout_forensics_filtered(
     period_filter: Option<&str>,
 ) -> laravel::Result<PayoutForensicsReport> {
     let owner_id = user.owner_id();
+    let all_rows = SettlementRow::query()
+        .filter(SettlementRow::user_id.eq(owner_id))
+        .order_by(SettlementRow::settled_at.desc())
+        .get()
+        .await?;
+    run_payout_forensics_from_rows(user, persist_updates, platform_filter, period_filter, &all_rows).await
+}
+
+pub async fn run_payout_forensics_from_rows(
+    user: &User,
+    persist_updates: bool,
+    platform_filter: Option<&str>,
+    period_filter: Option<&str>,
+    all_rows: &[SettlementRow],
+) -> laravel::Result<PayoutForensicsReport> {
+    let owner_id = user.owner_id();
     let stores = Store::query().filter(Store::user_id.eq(owner_id)).get().await?;
     let store_fee_map: HashMap<u64, i32> = stores.iter().map(|s| (s.id, s.contract_fee_bps)).collect();
 
@@ -240,14 +256,8 @@ pub async fn run_payout_forensics_filtered(
         .unwrap_or(PAYOUT_GAP_THRESHOLD_IDR)
         .max(PAYOUT_GAP_THRESHOLD_IDR);
 
-    let all_rows = SettlementRow::query()
-        .filter(SettlementRow::user_id.eq(owner_id))
-        .order_by(SettlementRow::settled_at.desc())
-        .get()
-        .await?;
-
-    let rows: Vec<SettlementRow> = all_rows
-        .into_iter()
+    let mut rows: Vec<SettlementRow> = all_rows
+        .iter()
         .filter(|r| {
             let plat_ok = platform_filter
                 .filter(|p| !p.is_empty() && *p != "all")
@@ -257,7 +267,9 @@ pub async fn run_payout_forensics_filtered(
                 .is_none_or(|m| r.period_month == m);
             plat_ok && period_ok
         })
+        .cloned()
         .collect();
+    rows.sort_by_key(|r| std::cmp::Reverse(r.settled_at.as_second()));
     let total_orders = rows.len();
 
     let evidences = EvidenceItem::query()
@@ -395,11 +407,16 @@ pub async fn run_payout_forensics_filtered(
 
 pub async fn audit_pmk37_tax(user: &User) -> laravel::Result<TaxAuditReport> {
     let owner_id = user.owner_id();
-    let stores = Store::query().filter(Store::user_id.eq(owner_id)).get().await?;
     let rows = SettlementRow::query()
         .filter(SettlementRow::user_id.eq(owner_id))
         .get()
         .await?;
+    audit_pmk37_tax_from_rows(user, &rows).await
+}
+
+pub async fn audit_pmk37_tax_from_rows(user: &User, rows: &[SettlementRow]) -> laravel::Result<TaxAuditReport> {
+    let owner_id = user.owner_id();
+    let stores = Store::query().filter(Store::user_id.eq(owner_id)).get().await?;
     let bupot_rows = TaxBupotRow::query()
         .filter(TaxBupotRow::user_id.eq(owner_id))
         .get()
@@ -477,7 +494,7 @@ pub async fn audit_pmk37_tax(user: &User) -> laravel::Result<TaxAuditReport> {
         }
     }
 
-    for row in &rows {
+    for row in rows {
         let key = row.order_code.trim().to_uppercase();
         if seen_orders.contains(&key) || row.pph22_withheld_idr <= 0 {
             continue;
@@ -542,6 +559,15 @@ pub async fn detect_bleeding_skus(user: &User) -> laravel::Result<BleedingSkuRep
         .filter(SettlementRow::user_id.eq(owner_id))
         .get()
         .await?;
+    detect_bleeding_skus_from_rows(user, &rows, &sku_costs).await
+}
+
+pub async fn detect_bleeding_skus_from_rows(
+    user: &User,
+    rows: &[SettlementRow],
+    sku_costs: &[SkuCost],
+) -> laravel::Result<BleedingSkuReport> {
+    let owner_id = user.owner_id();
     let active_rules = StoreRule::query()
         .filter(StoreRule::user_id.eq(owner_id) & StoreRule::active.eq(true))
         .get()
@@ -557,7 +583,7 @@ pub async fn detect_bleeding_skus(user: &User) -> laravel::Result<BleedingSkuRep
         .filter_map(|r| r.value_text.trim().replace(',', ".").parse::<f64>().ok())
         .reduce(f64::min);
 
-    let cod_heatmap = compute_cod_heatmap(&rows);
+    let cod_heatmap = compute_cod_heatmap(rows);
     let urgent_regions: Vec<String> = cod_heatmap
         .iter()
         .filter(|r| r.tone == "urgent")
@@ -565,7 +591,7 @@ pub async fn detect_bleeding_skus(user: &User) -> laravel::Result<BleedingSkuRep
         .collect();
 
     let mut by_sku: HashMap<String, Vec<&SettlementRow>> = HashMap::new();
-    for row in &rows {
+    for row in rows {
         by_sku.entry(row.sku_code.clone()).or_default().push(row);
     }
 
@@ -658,9 +684,9 @@ pub async fn detect_bleeding_skus(user: &User) -> laravel::Result<BleedingSkuRep
 
         skus.push(SkuUnitEconomics {
             sku_id: cost.id,
-            sku_code: cost.sku_code,
-            sku_name: cost.sku_name,
-            category: cost.category,
+            sku_code: cost.sku_code.clone(),
+            sku_name: cost.sku_name.clone(),
+            category: cost.category.clone(),
             units_sold,
             gross_idr,
             actual_payout_idr: total_payout,

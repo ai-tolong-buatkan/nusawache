@@ -2,9 +2,10 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::services::NusawacheIntegrations;
-use crate::http::handlers::{midtrans_notifications, sandbox_api, system};
+use crate::http::handlers::{discovery, midtrans_notifications, sandbox_api, system};
 
 pub fn routes(route: &mut Router) {
+    route.get("/public/catalog", discovery::public_catalog);
     route.get("/system-status", system::status);
     route.get("/version", async || {
         let app_cfg = laravel::config();

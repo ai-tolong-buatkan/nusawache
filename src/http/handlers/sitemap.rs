@@ -1,17 +1,7 @@
 use laravel::http::{Response, StatusCode};
 use laravel::prelude::*;
 
-use crate::http::handlers::blog;
-
-fn public_base_url() -> String {
-    let app_cfg = laravel::config();
-    let configured = app_cfg.app.url.trim_end_matches('/');
-    if configured.is_empty() || configured.contains("localhost") || configured.contains("127.0.0.1") {
-        "https://nusawache.web.id".to_owned()
-    } else {
-        configured.to_owned()
-    }
-}
+use crate::http::handlers::{blog, discovery};
 
 fn xml_escape(raw: &str) -> String {
     raw.replace('&', "&amp;")
@@ -22,16 +12,16 @@ fn xml_escape(raw: &str) -> String {
 }
 
 pub async fn show() -> Response {
-    let base = public_base_url();
+    let base = discovery::public_base_url();
     let static_entries: &[(&str, &str, &str, &str)] = &[
-        ("/", "2026-12-27", "weekly", "1.0"),
-        ("/features", "2026-12-27", "monthly", "0.9"),
+        ("/", "2026-12-28", "weekly", "1.0"),
+        ("/features", "2026-12-28", "monthly", "0.9"),
         ("/pricing", "2026-12-28", "monthly", "0.9"),
-        ("/about", "2026-12-27", "monthly", "0.8"),
-        ("/blog", "2026-12-27", "weekly", "0.9"),
-        ("/contact", "2026-12-27", "monthly", "0.8"),
-        ("/contact?page=2", "2026-12-27", "monthly", "0.7"),
-        ("/contact?page=3", "2026-12-27", "monthly", "0.7"),
+        ("/about", "2026-12-28", "monthly", "0.8"),
+        ("/blog", "2026-12-28", "weekly", "0.9"),
+        ("/contact", "2026-12-28", "monthly", "0.8"),
+        ("/contact?page=2", "2026-12-28", "monthly", "0.7"),
+        ("/contact?page=3", "2026-12-28", "monthly", "0.7"),
         ("/login", "2026-12-27", "monthly", "0.5"),
         ("/register", "2026-12-27", "monthly", "0.6"),
     ];

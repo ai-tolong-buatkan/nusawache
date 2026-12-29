@@ -6,6 +6,7 @@ pub mod auth;
 pub mod billing;
 pub mod blog;
 pub mod dashboard;
+pub mod discovery;
 pub mod ingest;
 pub mod landing;
 pub mod maintenance;

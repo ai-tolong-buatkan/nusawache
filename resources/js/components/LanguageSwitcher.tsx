@@ -97,7 +97,7 @@ export function LanguageSwitcher({ variant = 'nav-solid', onSelect }: LanguageSw
         <div ref={containerRef} className="relative inline-block">
             <button
                 type="button"
-                aria-label={`${t('common.chooseLanguage')} (${current.nativeName})`}
+                aria-label={`${current.short} - ${t('common.chooseLanguage')} (${current.nativeName})`}
                 aria-haspopup="menu"
                 aria-expanded={open}
                 aria-controls={menuId}

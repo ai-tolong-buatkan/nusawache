@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import type { SaasPlanTier, SharedPageProps } from '../layouts/AppShell';
 import { PlanTierBadge, StatusBadge } from './StatusBadge';
@@ -101,6 +102,7 @@ export function FeatureGate({
     className = '',
     children,
 }: FeatureGateProps) {
+    const { t } = useTranslation();
     const page = usePage<SharedPageProps>();
     const userRole = page.props.auth?.user?.role;
     const access = useFeatureAccess({ permission, minTier });
@@ -153,7 +155,6 @@ export function FeatureGate({
                             <p className="font-body text-[12.5px] text-[#355240]">{lockDescription}</p>
                         </div>
                     </div>
-
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <StatusBadge tone={access.lockReason === 'admin_denied' ? 'danger' : 'warn'} icon="lock">
                             Nonaktif
@@ -167,7 +168,7 @@ export function FeatureGate({
                                 <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                                     upgrade
                                 </span>
-                                <span>Upgrade ke {tierLabel}</span>
+                                <span>{t('common.upgradePlan')}</span>
                             </Link>
                         )}
                     </div>

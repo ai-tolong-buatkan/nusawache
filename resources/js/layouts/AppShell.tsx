@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { NusawacheLogo } from '../components/NusawacheLogo';
 import { PlanTierBadge, type PlanTierDisplay } from '../components/StatusBadge';
+import { translateBackendText } from '../i18n/backendMapper';
 
 export type NavKey =
     | 'dashboard'
@@ -110,10 +111,9 @@ interface AppShellProps {
 
 const ROLE_OPTIONS: {
     value: SharedUser['role'];
-    labelKey?: string;
-    label?: string;
+    labelKey: string;
 }[] = [
-    { value: 'super_admin', label: 'Super Admin · Pemilik Website' },
+    { value: 'super_admin', labelKey: 'app.superAdminRole' },
     { value: 'owner', labelKey: 'landing.roleOwner' },
     { value: 'finance_admin', labelKey: 'landing.roleFinance' },
     { value: 'warehouse_admin', labelKey: 'landing.roleWarehouse' },
@@ -165,7 +165,6 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     const badgeCount = pendingCount ?? page.props.pendingGatesCount ?? 0;
     const previewQueue = page.props.pendingGatesPreview ?? [];
     const storeCount = page.props.storeCount ?? 0;
-    const engineMode = page.props.aiEngineMode ?? 'deterministic_fallback';
     const maintenanceMode = page.props.maintenanceMode ?? null;
     const platformConfig = page.props.platformConfig ?? null;
     const flashToast = typeof page.flash?.toast === 'string' ? page.flash.toast : null;
@@ -181,33 +180,29 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                 ? 'plus'
                 : 'free');
     const activeRoleOption = ROLE_OPTIONS.find((item) => item.value === user?.role);
-    const activeRoleLabel = activeRoleOption
-        ? activeRoleOption.labelKey
-            ? t(activeRoleOption.labelKey)
-            : (activeRoleOption.label ?? '')
-        : t('landing.roleOwner');
+    const activeRoleLabel = activeRoleOption ? t(activeRoleOption.labelKey) : t('landing.roleOwner');
     const navGroups: typeof NAV_GROUPS = isSuperAdmin
         ? [
               {
-                  label: 'Super Admin',
+                  labelKey: 'app.superAdminNavGroup',
                   items: [
                       {
                           key: 'admin',
                           href: '/admin',
                           icon: 'admin_panel_settings',
-                          label: 'Ringkasan',
+                          labelKey: 'app.adminSummary',
                       },
                       {
                           key: 'admin-users',
                           href: '/admin/users',
                           icon: 'manage_accounts',
-                          label: 'Kelola Akun',
+                          labelKey: 'app.adminUsers',
                       },
                       {
                           key: 'admin-rbac',
                           href: '/admin/rbac',
                           icon: 'key',
-                          label: 'Atur Hak Akses',
+                          labelKey: 'app.adminRbac',
                       },
                       {
                           key: 'admin-features',
@@ -231,7 +226,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                           key: 'admin-audits',
                           href: '/admin/audits',
                           icon: 'policy',
-                          label: 'Log Keamanan',
+                          labelKey: 'app.adminAudits',
                       },
                   ],
               },
@@ -259,13 +254,87 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [mobileMenuOpen, notifOpen]);
 
-    const handleRoleChange = (nextRole: string) => {
-        if (isSandbox) {
-            router.patch('/sandbox/role', { role: nextRole }, { preserveScroll: true });
+    const userId = user?.id ?? null;
+
+    useEffect(() => {
+        if (userId === null) {
             return;
         }
-        if (isSuperAdmin) {
-            router.post('/sandbox/enter', { role: nextRole });
+
+        const IDLE_LIMIT_MS = 60 * 60 * 1000 + 3_000;
+        const THROTTLE_MS = 15_000;
+        const STORAGE_KEY = 'nw_last_active_at';
+        let timerId: number | null = null;
+        let lastWritten = 0;
+
+        const readLastActive = () => {
+            try {
+                const parsed = Number(window.localStorage.getItem(STORAGE_KEY));
+                return Number.isFinite(parsed) && parsed > 0 ? parsed : Date.now();
+            } catch {
+                return lastWritten || Date.now();
+            }
+        };
+
+        const writeLastActive = (now: number) => {
+            lastWritten = now;
+            try {
+                window.localStorage.setItem(STORAGE_KEY, String(now));
+            } catch {
+                // ignore storage restrictions in private browsing
+            }
+        };
+
+        const scheduleCheck = () => {
+            if (timerId !== null) {
+                window.clearTimeout(timerId);
+            }
+            const remaining = IDLE_LIMIT_MS - (Date.now() - readLastActive());
+            if (remaining <= 0) {
+                window.location.reload();
+                return;
+            }
+            timerId = window.setTimeout(scheduleCheck, remaining);
+        };
+
+        const recordActivity = () => {
+            const now = Date.now();
+            if (now - lastWritten < THROTTLE_MS) {
+                return;
+            }
+            writeLastActive(now);
+            scheduleCheck();
+        };
+
+        const handleVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                scheduleCheck();
+            }
+        };
+
+        writeLastActive(Date.now());
+        scheduleCheck();
+
+        const events: (keyof WindowEventMap)[] = ['pointerdown', 'keydown', 'scroll', 'mousemove', 'touchstart'];
+        for (const eventName of events) {
+            window.addEventListener(eventName, recordActivity, { passive: true });
+        }
+        document.addEventListener('visibilitychange', handleVisibility);
+
+        return () => {
+            if (timerId !== null) {
+                window.clearTimeout(timerId);
+            }
+            for (const eventName of events) {
+                window.removeEventListener(eventName, recordActivity);
+            }
+            document.removeEventListener('visibilitychange', handleVisibility);
+        };
+    }, [userId]);
+
+    const handleRoleChange = (nextRole: string) => {
+        if (isSandbox && !isSuperAdmin) {
+            router.patch('/sandbox/role', { role: nextRole }, { preserveScroll: true });
         }
     };
 
@@ -289,8 +358,8 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
 
     const renderSidebarContent = (onNavigate?: () => void) => (
         <>
-            <div className="flex flex-col gap-6">
-                <Link href="/" onClick={onNavigate} className="px-1">
+            <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-6">
+                <Link href="/" onClick={onNavigate} className="px-1 shrink-0">
                     <NusawacheLogo variant="adaptive" />
                 </Link>
 
@@ -341,11 +410,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                 </nav>
             </div>
 
-            <div className="flex flex-col gap-3">
-                <p className="px-2 font-body text-[12px] font-medium text-[#4A551F] truncate">
-                    {engineMode === 'gemini_live' ? t('common.connectedGemini') : t('common.simulationMode')}
-                </p>
-
+            <div className="mt-auto shrink-0 pt-3 flex flex-col gap-3">
                 <div className="rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-3 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                         {user?.avatar_url ? (
@@ -372,7 +437,9 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                                 <PlanTierBadge tier={resolvedAccessTier} />
                                 <span className="font-mono text-[10.5px] text-[#355240] truncate">
-                                    {isSuperAdmin ? 'Platform' : t('app.activeStores', { count: storeCount })}
+                                    {isSuperAdmin
+                                        ? t('app.platformScope')
+                                        : t('app.activeStores', { count: storeCount })}
                                 </span>
                                 {user?.role === 'owner' &&
                                     page.props.auth?.planTier &&
@@ -408,7 +475,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
         <div className="bg-[#E8DCC4] text-[#1F3D2B] font-body antialiased min-h-dvh">
             <div className="min-h-dvh flex">
                 {/* Desktop Left Rail matching Landing HeroSandboxPreview */}
-                <aside className="hidden lg:flex w-[244px] shrink-0 min-h-dvh bg-[#E8DCC4] flex-col justify-between p-5 sticky top-0 h-dvh">
+                <aside className="hidden lg:flex w-[244px] shrink-0 bg-[#E8DCC4] flex-col p-5 pb-4 sticky top-0 h-dvh lg:h-[calc(100dvh/var(--app-scale,1))] overflow-hidden">
                     {renderSidebarContent()}
                 </aside>
 
@@ -421,20 +488,20 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             onClick={() => setMobileMenuOpen(false)}
                         />
                         <aside
-                            aria-label="Menu navigasi seluler"
-                            className="relative w-[268px] max-w-[85vw] h-full bg-[#E8DCC4] border-r border-[#1F3D2B]/14 flex flex-col justify-between p-5 z-10"
+                            aria-label={t('app.mobileNavAria')}
+                            className="relative w-[268px] max-w-[85vw] h-full bg-[#E8DCC4] border-e border-[#1F3D2B]/14 flex flex-col p-5 pb-4 z-10 overflow-hidden"
                         >
                             <button
                                 type="button"
-                                aria-label="Tutup menu navigasi"
+                                aria-label={t('app.closeMobileMenuAria')}
                                 onClick={() => setMobileMenuOpen(false)}
-                                className="self-end mb-2 w-10 h-10 rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 inline-flex items-center justify-center text-[#1F3D2B]"
+                                className="self-end mb-2 w-10 h-10 rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 inline-flex items-center justify-center text-[#1F3D2B] shrink-0"
                             >
                                 <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                                     close
                                 </span>
                             </button>
-                            <div className="flex-1 flex flex-col justify-between min-h-0">
+                            <div className="flex-1 flex flex-col min-h-0">
                                 {renderSidebarContent(() => setMobileMenuOpen(false))}
                             </div>
                         </aside>
@@ -442,13 +509,13 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                 )}
 
                 {/* Rounded Alabaster Inner Workspace Stage */}
-                <div className="flex-1 min-w-0 overflow-x-clip flex flex-col gap-5 bg-[#FAF8F3] lg:my-3 lg:mr-3 lg:rounded-[28px] lg:border lg:border-[#1F3D2B]/12 p-4 sm:p-6 lg:p-7 pb-20 lg:pb-20">
+                <div className="flex-1 min-w-0 overflow-x-clip flex flex-col gap-5 bg-[#FAF8F3] lg:my-3 lg:me-3 lg:rounded-[28px] lg:border lg:border-[#1F3D2B]/12 p-4 sm:p-6 lg:p-7 pb-20 lg:pb-20">
                     {/* Top Workspace Bar */}
                     <header className="min-h-14 sticky top-3 z-30 rounded-full bg-white border border-[#1F3D2B]/12 px-4 sm:px-5 py-2 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(31,61,43,0.04)]">
                         <div className="flex items-center gap-2 font-label text-[13px] text-[#355240] min-w-0">
                             <button
                                 type="button"
-                                aria-label="Buka menu navigasi"
+                                aria-label={t('app.openMobileMenuAria')}
                                 aria-expanded={mobileMenuOpen}
                                 onClick={() => setMobileMenuOpen(true)}
                                 className="lg:hidden w-9 h-9 rounded-full bg-[#E8DCC4]/75 inline-flex items-center justify-center text-[#1F3D2B] shrink-0"
@@ -480,18 +547,14 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                     >
                                         {SANDBOX_ROLE_OPTIONS.map((item) => (
                                             <option key={item.value} value={item.value}>
-                                                {item.labelKey ? t(item.labelKey) : item.label}
+                                                {t(item.labelKey)}
                                             </option>
                                         ))}
                                     </select>
                                 </>
                             ) : (
                                 <span
-                                    title={
-                                        isSuperAdmin
-                                            ? 'Portal khusus Super Admin (Pemilik Website)'
-                                            : 'Akun utama UMKM berstatus tetap (1 UMKM = 1 akun Owner/CEO)'
-                                    }
+                                    title={isSuperAdmin ? t('app.platformOwner') : t('app.ownerAccountTitle')}
                                     className="rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B]"
                                 >
                                     {activeRoleLabel}
@@ -524,7 +587,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                         {badgeCount > 0 && (
                                             <span
                                                 aria-hidden="true"
-                                                className="w-2 h-2 rounded-full bg-[#9B2C26] absolute top-1.5 right-1.5"
+                                                className="w-2 h-2 rounded-full bg-[#9B2C26] absolute top-1.5 end-1.5"
                                             />
                                         )}
                                     </button>
@@ -556,10 +619,11 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                                         className="rounded-[14px] bg-[#FAF8F3] border border-[#1F3D2B]/10 p-2.5 flex flex-col gap-0.5 hover:border-[#ACBD5E] transition-colors"
                                                     >
                                                         <span className="font-label text-[12.5px] font-semibold text-[#1F3D2B] truncate">
-                                                            {gate.title}
+                                                            {translateBackendText(gate.title, t)}
                                                         </span>
                                                         <span className="font-body text-[12px] text-[#355240]">
-                                                            {gate.detail} · {gate.sla}
+                                                            {translateBackendText(gate.detail, t)} ·{' '}
+                                                            {translateBackendText(gate.sla, t)}
                                                         </span>
                                                     </Link>
                                                 ))
@@ -602,16 +666,13 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             role="status"
                             className="rounded-[16px] bg-[#F7EEDB] border border-[#855718]/28 px-5 py-3 flex flex-wrap items-center justify-between gap-3 font-body text-[13.5px] text-[#613E0E]"
                         >
-                            <span>
-                                Mode Maintenance Website sedang AKTIF (pengunjung &amp; akun UMKM dialihkan ke halaman
-                                503). Anda tetap dapat mengakses platform sebagai Super Admin.
-                            </span>
+                            <span>{t('app.maintenanceBanner')}</span>
                             {activeNav !== 'admin-settings' && (
                                 <Link
                                     href="/admin/settings"
                                     className="font-label text-[12.5px] font-semibold underline underline-offset-2"
                                 >
-                                    Kelola Maintenance
+                                    {t('app.manageMaintenance')}
                                 </Link>
                             )}
                         </div>
@@ -666,14 +727,14 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                 className="rounded-[16px] bg-[#F7EEDB] border border-[#855718]/28 px-5 py-3 flex flex-wrap items-center justify-between gap-3 font-body text-[13.5px] text-[#613E0E]"
                             >
                                 <span>
-                                    Alamat email <strong>{user.email}</strong> belum diverifikasi. Konfirmasi agar
-                                    pemulihan akun dan peringatan penting tetap aman.
+                                    {t('app.verifyEmailPrefix')} <strong>{user.email}</strong>{' '}
+                                    {t('app.verifyEmailSuffix')}
                                 </span>
                                 <Link
                                     href="/security"
                                     className="inline-flex min-h-[36px] items-center rounded-full bg-[#1F3D2B] px-4 font-label text-[12.5px] font-semibold text-[#FAF8F3] hover:bg-[#13261B] shrink-0"
                                 >
-                                    Verifikasi di Keamanan
+                                    {t('app.verifyEmailCta')}
                                 </Link>
                             </div>
                         )}
@@ -683,13 +744,13 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             role="status"
                             className="rounded-[16px] bg-[#EDF1DC] border border-[#4A551F]/22 px-5 py-3 flex items-center justify-between gap-3 font-body text-[13.5px] text-[#1F3D2B]"
                         >
-                            <span>{activeToast}</span>
+                            <span>{translateBackendText(activeToast, t)}</span>
                             <button
                                 type="button"
                                 onClick={() => setDismissedToast(activeToast)}
                                 className="font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2 shrink-0"
                             >
-                                Tutup
+                                {t('common.close')}
                             </button>
                         </div>
                     )}

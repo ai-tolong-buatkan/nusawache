@@ -91,7 +91,7 @@ sudo mysql -e "GRANT ALL PRIVILEGES ON ai_tolong_buatkan.* TO 'nusawache'@'127.0
    SESSION_ENCRYPT=true
    ```
    Lakukan URL-encoding bila password database mengandung karakter khusus (`@`, `#`, `/`, `%`, `:`).
-3. Buat `APP_KEY` dan jalankan 22 migrasi:
+3. Buat `APP_KEY` dan jalankan 31 migrasi:
    ```bash
    cargo run -- key:generate
    # Untuk mesin development / demo (menyertakan akun demo & 450 pesanan Sandbox):
@@ -211,7 +211,7 @@ curl -fsS http://127.0.0.1:8000/api/system-status
 curl -fsS http://127.0.0.1:8000/api/version
 ```
 
-Menjalankan seluruh pemeriksaan kualitas dan 32 tes otomatis:
+Menjalankan seluruh pemeriksaan kualitas dan 56 tes otomatis:
 
 ```bash
 npm run check:fix && npm run types:check && npm run build

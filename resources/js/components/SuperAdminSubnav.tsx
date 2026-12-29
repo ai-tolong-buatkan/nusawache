@@ -1,21 +1,53 @@
 import { Link } from '@inertiajs/react';
+import { useTranslation } from 'react-i18next';
 
 export type SuperAdminTab = 'index' | 'users' | 'rbac' | 'features' | 'subscriptions' | 'settings' | 'audits';
 
-const TABS: { key: SuperAdminTab; href: string; icon: string; label: string }[] = [
-    { key: 'index', href: '/admin', icon: 'admin_panel_settings', label: 'Ringkasan' },
-    { key: 'users', href: '/admin/users', icon: 'manage_accounts', label: 'Kelola Akun' },
-    { key: 'rbac', href: '/admin/rbac', icon: 'key', label: 'Hak Akses & SaaS' },
-    { key: 'features', href: '/admin/features', icon: 'tune', label: 'Atur Fitur User' },
-    { key: 'subscriptions', href: '/admin/subscriptions', icon: 'payments', label: 'Transaksi SaaS' },
-    { key: 'settings', href: '/admin/settings', icon: 'settings', label: 'Konfigurasi' },
-    { key: 'audits', href: '/admin/audits', icon: 'policy', label: 'Log Keamanan' },
+const TABS: { key: SuperAdminTab; href: string; icon: string; labelKey: string; fallback: string }[] = [
+    {
+        key: 'index',
+        href: '/admin',
+        icon: 'admin_panel_settings',
+        labelKey: 'adminUi.tabSummary',
+        fallback: 'Ringkasan',
+    },
+    {
+        key: 'users',
+        href: '/admin/users',
+        icon: 'manage_accounts',
+        labelKey: 'adminUi.tabUsers',
+        fallback: 'Kelola Akun',
+    },
+    { key: 'rbac', href: '/admin/rbac', icon: 'key', labelKey: 'adminUi.tabRbac', fallback: 'Hak Akses & SaaS' },
+    {
+        key: 'features',
+        href: '/admin/features',
+        icon: 'tune',
+        labelKey: 'adminUi.tabFeatures',
+        fallback: 'Atur Fitur User',
+    },
+    {
+        key: 'subscriptions',
+        href: '/admin/subscriptions',
+        icon: 'payments',
+        labelKey: 'adminUi.tabSubscriptions',
+        fallback: 'Transaksi SaaS',
+    },
+    {
+        key: 'settings',
+        href: '/admin/settings',
+        icon: 'settings',
+        labelKey: 'adminUi.tabSettings',
+        fallback: 'Konfigurasi',
+    },
+    { key: 'audits', href: '/admin/audits', icon: 'policy', labelKey: 'adminUi.tabAudits', fallback: 'Log Keamanan' },
 ];
 
 export function SuperAdminSubnav({ active }: { active: SuperAdminTab }) {
+    const { t } = useTranslation();
     return (
         <nav
-            aria-label="Menu Konsol Super Admin"
+            aria-label={t('adminUi.subnavAria')}
             className="rounded-full bg-white border border-[#1F3D2B]/12 p-1.5 inline-flex items-center gap-1 overflow-x-auto max-w-full"
         >
             {TABS.map((tab) => {
@@ -39,7 +71,7 @@ export function SuperAdminSubnav({ active }: { active: SuperAdminTab }) {
                         >
                             {tab.icon}
                         </span>
-                        <span>{tab.label}</span>
+                        <span>{t(tab.labelKey, tab.fallback)}</span>
                     </Link>
                 );
             })}

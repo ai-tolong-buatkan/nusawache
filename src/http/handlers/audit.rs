@@ -66,6 +66,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     let packs = DisputePack::query()
         .filter(DisputePack::user_id.eq(owner_id))
         .order_by(DisputePack::id.desc())
+        .limit(200)
         .get()
         .await?;
     let logs = AuditLog::query()
@@ -192,6 +193,15 @@ pub async fn update_pack_status(
         .filter(|s| !s.is_empty())
         .map(|s| s.chars().take(500).collect::<String>());
 
+    if input
+        .recovered_amount_idr
+        .is_some_and(|v| !(0..=10_000_000_000).contains(&v))
+    {
+        return Err(laravel::abort_with(
+            422,
+            "Nominal dana cair harus antara Rp 0 dan Rp 10.000.000.000.",
+        ));
+    }
     let owner_id = user.owner_id();
     let mut pack = DisputePack::query()
         .filter(DisputePack::id.eq(id) & DisputePack::user_id.eq(owner_id))
