@@ -230,4 +230,12 @@ impl MidtransConfig {
             format!("https://api.sandbox.midtrans.com/v2/{order_code}/status")
         }
     }
+
+    pub fn core_cancel_url(&self, order_code: &str) -> String {
+        if self.is_production {
+            format!("https://api.midtrans.com/v2/{order_code}/cancel")
+        } else {
+            format!("https://api.sandbox.midtrans.com/v2/{order_code}/cancel")
+        }
+    }
 }

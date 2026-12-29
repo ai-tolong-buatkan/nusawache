@@ -10,8 +10,9 @@ use serde_json::json;
 
 use crate::config::services::NusawacheIntegrations;
 use crate::models::{
-    CodReturnInspection, CodRiskReview, EvidenceItem, OperatingExpense, PromoProposal, ROLE_ACCOUNTANT,
-    ROLE_FINANCE_ADMIN, ROLE_WAREHOUSE_ADMIN, SettlementRow, SkuCost, StoreRule, User, sync_user_role_pivot,
+    CodReturnInspection, CodRiskReview, EvidenceItem, ModelHasPermission, ModelHasRole, OperatingExpense,
+    PromoProposal, ROLE_ACCOUNTANT, ROLE_FINANCE_ADMIN, ROLE_WAREHOUSE_ADMIN, SettlementRow, SkuCost, StoreRule, User,
+    sync_user_role_pivot,
 };
 use crate::services::audit;
 use crate::services::crypto::{format_idr, sha256_hex};
@@ -160,21 +161,19 @@ pub async fn scan_ocr(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<OcrScanInput>,
 ) -> laravel::Result<Json<OcrExtractionResult>> {
-    if !user.can_upload_evidence() && !user.can_view_financials() {
-        return Err(laravel::abort_with(
-            403,
-            "Peran Anda tidak diizinkan menggunakan pemindai OCR.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "ocr.scan", "Pemindai OCR").await?;
 
     let mode = match input.mode.as_deref() {
         Some("receipt") => "receipt",
         _ => "evidence",
     };
-    if mode == "receipt" && !user.can_ingest_csv() {
+    if mode == "receipt"
+        && !crate::models::user_has_permission(&user, "ops.manage").await?
+        && !crate::models::user_has_permission(&user, "sales.ingest").await?
+    {
         return Err(laravel::abort_with(
             403,
-            "Pemindaian nota biaya operasional khusus Pemilik Toko atau Admin Keuangan.",
+            "Pemindaian nota biaya operasional memerlukan izin Spatie `ops.manage` atau `sales.ingest`.",
         ));
     }
 
@@ -200,12 +199,7 @@ pub async fn verify_ocr_text(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<OcrVerifyTextInput>,
 ) -> laravel::Result<Json<OcrExtractionResult>> {
-    if !user.can_upload_evidence() && !user.can_view_financials() {
-        return Err(laravel::abort_with(
-            403,
-            "Peran Anda tidak diizinkan memverifikasi teks OCR.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "ocr.scan", "Verifikasi Teks OCR").await?;
 
     let mode = match input.mode.as_deref() {
         Some("receipt") => "receipt",
@@ -225,12 +219,7 @@ pub async fn store_return_inspection(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<StoreReturnInspectionInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_upload_evidence() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Admin Gudang, Admin Keuangan, atau Pemilik Toko yang dapat mencatat cek fisik retur COD.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "vault.upload", "Cek Fisik Retur COD").await?;
 
     let cond = input.physical_condition.trim().to_ascii_lowercase();
     if !ALLOWED_RETURN_CONDITIONS.contains(&cond.as_str()) {
@@ -376,12 +365,7 @@ pub async fn decide_return_inspection(
     Params(id): Params<u64>,
     Valid(input): Valid<DecideItemInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_ingest_csv() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Pemilik Toko atau Admin Keuangan yang dapat memverifikasi klaim retur COD.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "ops.manage", "Verifikasi Klaim Retur COD").await?;
 
     let owner_id = user.owner_id();
     let mut item = CodReturnInspection::query()
@@ -441,12 +425,7 @@ pub async fn store_operating_expense(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<StoreOperatingExpenseInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_ingest_csv() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Pemilik Toko atau Admin Keuangan yang dapat mencatat biaya operasional.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "ops.manage", "Catat Biaya Operasional Luar").await?;
 
     let category = input.category.trim().to_ascii_lowercase();
     if !ALLOWED_EXPENSE_CATEGORIES.contains(&category.as_str()) {
@@ -619,12 +598,7 @@ pub async fn store_promo_proposal(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<StorePromoProposalInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_ingest_csv() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Pemilik Toko atau Admin Keuangan yang dapat mengajukan paket promo atau bundling.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "ops.manage", "Pengajuan Paket Promo Bundling").await?;
     if input.bundle_price_idr < 1_000 {
         return Err(laravel::abort_with(422, "Harga paket bundling minimal Rp 1.000."));
     }
@@ -724,8 +698,11 @@ pub async fn decide_promo_proposal(
         .first_or_fail()
         .await?;
 
-    // Thin or negative margin (< 5% = 500 bps) strictly requires the Store Owner!
-    if !user.is_owner() {
+    crate::models::ensure_user_permission(&user, "ops.manage", "Persetujuan Paket Promo Bundling").await?;
+
+    // Thin or negative margin (< 5% = 500 bps) strictly requires the Store Owner unless explicitly overridden by Super Admin.
+    let has_explicit_ops_allow = crate::models::user_has_explicit_allow(user.id, "ops.manage").await?;
+    if !user.is_owner() && !has_explicit_ops_allow {
         if user.role != ROLE_FINANCE_ADMIN {
             return Err(laravel::abort_with(
                 403,
@@ -788,7 +765,8 @@ pub async fn store_rule(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<StoreRuleInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.is_owner() {
+    crate::models::ensure_user_permission(&user, "ops.manage", "Aturan Batasan Toko").await?;
+    if !user.is_owner() && !crate::models::user_has_explicit_allow(user.id, "ops.manage").await? {
         return Err(laravel::abort_with(
             403,
             "Hanya Pemilik Toko yang dapat menambah atau mengubah aturan batasan toko.",
@@ -846,7 +824,8 @@ pub async fn toggle_rule(
     Authenticated(user): Authenticated<User>,
     Params(id): Params<u64>,
 ) -> laravel::Result<Redirect> {
-    if !user.is_owner() {
+    crate::models::ensure_user_permission(&user, "ops.manage", "Status Aturan Toko").await?;
+    if !user.is_owner() && !crate::models::user_has_explicit_allow(user.id, "ops.manage").await? {
         return Err(laravel::abort_with(
             403,
             "Hanya Pemilik Toko yang dapat mengaktifkan atau menonaktifkan aturan toko.",
@@ -893,12 +872,7 @@ pub async fn store_cod_risk_review(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<StoreCodRiskInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_upload_evidence() {
-        return Err(laravel::abort_with(
-            403,
-            "Peran Anda tidak diizinkan menambah antrean verifikasi pesanan COD.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "cod.screen", "Saring Pesanan COD").await?;
 
     let owner_id = user.owner_id();
     let rows = SettlementRow::query()
@@ -1004,12 +978,7 @@ pub async fn decide_cod_risk_review(
     Params(id): Params<u64>,
     Valid(input): Valid<DecideItemInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_upload_evidence() {
-        return Err(laravel::abort_with(
-            403,
-            "Akuntan Eksternal hanya memiliki akses baca dan tidak dapat memutuskan pengiriman COD.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "cod.screen", "Keputusan Pengiriman COD").await?;
 
     let action = input.action.trim().to_ascii_lowercase();
     if !matches!(
@@ -1067,9 +1036,16 @@ pub async fn store_team_member(
             "Hanya Pemilik Toko utama yang dapat menambahkan anggota tim baru.",
         ));
     }
+    crate::models::ensure_user_permission(&user, "team.manage", "Manajemen Anggota Tim").await?;
 
     let ws_tier = crate::models::resolve_workspace_plan_tier(&user).await?;
-    let max_staff = crate::models::max_staff_for_tier(ws_tier);
+    let raw_max_staff = crate::models::max_staff_for_tier(ws_tier);
+    let has_override = crate::models::user_has_explicit_allow(user.id, "team.manage").await?;
+    let max_staff = if raw_max_staff == 0 && has_override {
+        3
+    } else {
+        raw_max_staff
+    };
     let current_staff = User::query().filter(User::team_owner_id.eq(user.id)).count().await? as usize;
     if current_staff >= max_staff {
         return Err(laravel::abort_with(
@@ -1208,6 +1184,15 @@ pub async fn remove_team_member(
         .await?;
     let email = member.email.clone();
     let name = member.name.clone();
+
+    ModelHasRole::query()
+        .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(member.id))
+        .delete()
+        .await?;
+    ModelHasPermission::query()
+        .filter(ModelHasPermission::model_type.eq("User") & ModelHasPermission::model_id.eq(member.id))
+        .delete()
+        .await?;
 
     User::query()
         .filter(User::id.eq(member.id) & User::team_owner_id.eq(user.id))

@@ -26,7 +26,7 @@ use crate::services::sanitize;
 pub struct UploadCsvInput {
     pub platform: Option<String>,
     pub column_map_json: Option<String>,
-    #[validate(required, extensions("csv"), max_kilobytes(10240))]
+    #[validate(required, extensions("csv"), max_kilobytes(51200))]
     pub file: UploadedFile,
 }
 
@@ -34,7 +34,7 @@ pub struct UploadCsvInput {
 #[validate(authenticated)]
 pub struct UploadBupotInput {
     pub platform: Option<String>,
-    #[validate(required, extensions("csv"), max_kilobytes(10240))]
+    #[validate(required, extensions("csv"), max_kilobytes(51200))]
     pub file: UploadedFile,
 }
 
@@ -63,7 +63,7 @@ pub struct UploadEvidenceInput {
     pub weight_grams: i32,
     #[validate(required, max_length(200))]
     pub description: String,
-    #[validate(required, max_kilobytes(5120))]
+    #[validate(required, max_kilobytes(51200))]
     pub image: UploadedFile,
 }
 
@@ -114,7 +114,14 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         .map(short_hash)
         .unwrap_or_else(|| "Belum ada".into());
 
-    let can_view_fin = user.can_view_financials();
+    let perms = crate::models::user_permissions(&user).await?;
+    let can_view_fin = user.can_view_financials()
+        || perms.iter().any(|perm| {
+            matches!(
+                perm.as_str(),
+                "sales.ingest" | "agent.run" | "tax.export" | "tax.coretax"
+            )
+        });
 
     let inspections = CodReturnInspection::query()
         .filter(CodReturnInspection::user_id.eq(owner_id))
@@ -251,11 +258,37 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         Vec::new()
     };
 
+    let ws_tier = crate::models::resolve_workspace_plan_tier(&user).await?;
+    let raw_max_stores = crate::models::max_stores_for_tier(ws_tier);
+    let mut stores_props = Vec::with_capacity(stores.len());
+    let mut active_stores_count = 0usize;
+    for store in &stores {
+        if store.active {
+            active_stores_count += 1;
+        }
+        let order_count = SettlementRow::query()
+            .filter(SettlementRow::store_id.eq(store.id))
+            .count()
+            .await?;
+        stores_props.push(json!({
+            "id": store.id,
+            "name": store.name,
+            "platform": store.platform,
+            "shopCode": store.shop_code,
+            "contractFeeBps": store.contract_fee_bps,
+            "active": store.active,
+            "orderCount": order_count,
+        }));
+    }
+
     Ok(inertia::render(
         "Ingest/Index",
         props! {
             totalOrders => if can_view_fin { total_orders } else { 0 },
-            storeCount => stores.len(),
+            storeCount => active_stores_count,
+            stores => stores_props,
+            maxStores => (raw_max_stores < usize::MAX).then_some(raw_max_stores),
+            currentPlan => ws_tier,
             latestBatchHash => latest_hash,
             schemaMappings => mappings,
             evidenceItems => evidence_props,
@@ -267,8 +300,8 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             connectors => connector_list,
             userRole => user.role.clone(),
             canViewFinancials => can_view_fin,
-            canIngestCsv => user.can_ingest_csv(),
-            canUploadEvidence => user.can_upload_evidence(),
+            canIngestCsv => perms.iter().any(|p| p == "sales.ingest"),
+            canUploadEvidence => perms.iter().any(|p| p == "vault.upload"),
         },
     ))
 }
@@ -277,15 +310,17 @@ pub async fn store_csv(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<UploadCsvInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_ingest_csv() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Owner atau Admin Keuangan yang dapat mengunggah mutasi pencairan CSV.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "sales.ingest", "Unggah Mutasi CSV").await?;
 
+    let site_cfg = crate::actions::platform_settings::get_site_server_settings().await;
     let owner_id = user.owner_id();
     let bytes = input.file.bytes().await?;
+    if bytes.len() > site_cfg.max_upload_bytes() {
+        return Err(laravel::abort_with(
+            422,
+            format!("Ukuran file melebihi batas server ({} MB).", site_cfg.max_upload_mb),
+        ));
+    }
     let batch_hash = sha256_hex(&bytes);
     let raw_text = String::from_utf8_lossy(&bytes);
     let custom_map: Option<HashMap<String, String>> = input
@@ -311,7 +346,18 @@ pub async fn store_csv(
         .first()
         .await?
     {
-        Some(existing) => existing,
+        Some(existing) => {
+            if !existing.active {
+                return Err(laravel::abort_with(
+                    403,
+                    format!(
+                        "Toko {} sedang dinonaktifkan. Aktifkan kembali di menu Kelola Toko atau upgrade paket terlebih dahulu.",
+                        existing.name
+                    ),
+                ));
+            }
+            existing
+        }
         None => {
             let active_stores = Store::query()
                 .filter(Store::user_id.eq(owner_id) & Store::active.eq(true))
@@ -455,15 +501,17 @@ pub async fn store_bupot(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<UploadBupotInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_ingest_csv() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Pemilik Toko atau Admin Keuangan yang dapat mengunggah rekap e-Bupot PPh 22.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "tax.coretax", "Unggah Rekap e-Bupot PPh 22").await?;
 
+    let site_cfg = crate::actions::platform_settings::get_site_server_settings().await;
     let owner_id = user.owner_id();
     let bytes = input.file.bytes().await?;
+    if bytes.len() > site_cfg.max_upload_bytes() {
+        return Err(laravel::abort_with(
+            422,
+            format!("Ukuran file melebihi batas server ({} MB).", site_cfg.max_upload_mb),
+        ));
+    }
     let batch_hash = sha256_hex(&bytes);
     let raw_text = String::from_utf8_lossy(&bytes);
     let parsed = parse_bupot_csv(&raw_text, input.platform.as_deref());
@@ -484,7 +532,18 @@ pub async fn store_bupot(
         .first()
         .await?
     {
-        Some(existing) => existing,
+        Some(existing) => {
+            if !existing.active {
+                return Err(laravel::abort_with(
+                    403,
+                    format!(
+                        "Toko {} sedang dinonaktifkan. Aktifkan kembali di menu Kelola Toko sebelum mengunggah e-Bupot.",
+                        existing.name
+                    ),
+                ));
+            }
+            existing
+        }
         None => {
             let active_stores = Store::query()
                 .filter(Store::user_id.eq(owner_id) & Store::active.eq(true))
@@ -599,12 +658,7 @@ pub async fn store_sku(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<UpsertSkuInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_ingest_csv() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Pemilik Toko atau Admin Keuangan yang dapat mengubah data master HPP SKU.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "sales.ingest", "Simpan Master HPP SKU").await?;
 
     let owner_id = user.owner_id();
     let code = input.sku_code.trim().to_string();
@@ -688,15 +742,20 @@ pub async fn store_evidence(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<UploadEvidenceInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_upload_evidence() {
-        return Err(laravel::abort_with(
-            403,
-            "Peran Anda tidak diizinkan mengunggah bukti packing ke Evidence Vault.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "vault.upload", "Unggah Foto Bukti Packing").await?;
 
+    let site_cfg = crate::actions::platform_settings::get_site_server_settings().await;
     let owner_id = user.owner_id();
     let bytes = input.image.bytes().await?;
+    if bytes.len() > site_cfg.max_upload_bytes() {
+        return Err(laravel::abort_with(
+            422,
+            format!(
+                "Ukuran foto bukti melebihi batas server ({} MB).",
+                site_cfg.max_upload_mb
+            ),
+        ));
+    }
     let Some((ext, mime)) = sanitize::detect_safe_image_upload(&bytes) else {
         return Err(laravel::abort_with(
             422,

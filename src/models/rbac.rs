@@ -1,4 +1,4 @@
-use laravel::model::{create, model};
+use laravel::model::{create, model, update};
 use laravel::time::Timestamp;
 use serde_json::{Map, Value};
 
@@ -51,6 +51,26 @@ pub struct ModelHasRole {
     pub model_id: u64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+#[model(table = "model_has_permissions")]
+pub struct ModelHasPermission {
+    pub id: u64,
+    pub permission_id: u64,
+    #[default]
+    pub model_type: String,
+    pub model_id: u64,
+    #[default]
+    pub effect: String,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+pub struct UserPermissionProfile {
+    pub effective: Vec<String>,
+    pub role_granted: Vec<String>,
+    pub user_allowed: Vec<String>,
+    pub user_denied: Vec<String>,
 }
 
 pub struct RoleSpec {
@@ -306,18 +326,29 @@ pub async fn resolve_workspace_plan_tier(user: &User) -> laravel::Result<&'stati
         return Ok(PLAN_INTERNAL);
     }
 
-    let raw = if !user.plan_tier.trim().is_empty() {
-        user.plan_tier.clone()
-    } else if let Some(owner_id) = user.team_owner_id {
-        User::find(owner_id)
-            .await?
-            .map(|owner| owner.plan_tier)
-            .unwrap_or_default()
+    let owner_opt = if let Some(owner_id) = user.team_owner_id {
+        User::find(owner_id).await?
     } else {
-        String::new()
+        Some(user.clone())
     };
 
-    Ok(match raw.trim() {
+    if let Some(owner) = owner_opt {
+        if owner.is_paid_plan_expired() {
+            crate::actions::billing::downgrade_expired_workspace(owner.id).await?;
+            return Ok(PLAN_FREE);
+        }
+
+        if !owner.plan_tier.trim().is_empty() {
+            return Ok(match owner.plan_tier.trim() {
+                PLAN_FREE => PLAN_FREE,
+                PLAN_PLUS => PLAN_PLUS,
+                PLAN_PRO => PLAN_PRO,
+                _ => PLAN_PRO,
+            });
+        }
+    }
+
+    Ok(match user.plan_tier.trim() {
         PLAN_FREE => PLAN_FREE,
         PLAN_PLUS => PLAN_PLUS,
         PLAN_PRO => PLAN_PRO,
@@ -390,7 +421,58 @@ pub async fn user_has_role(user: &User, role_name: &str) -> laravel::Result<bool
     Ok(assigned_rows.iter().any(|row| row.role_id == target_role.id))
 }
 
+fn is_protected_super_admin_permission(user: &User, perm_name: &str) -> bool {
+    user.is_super_admin()
+        && matches!(
+            perm_name,
+            "platform.admin" | "platform.rbac.manage" | "platform.users.manage"
+        )
+}
+
+async fn resolve_user_role_ids(user: &User) -> laravel::Result<Vec<u64>> {
+    let assigned_rows = ModelHasRole::query()
+        .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(user.id))
+        .get()
+        .await?;
+
+    if !assigned_rows.is_empty() {
+        return Ok(assigned_rows.into_iter().map(|row| row.role_id).collect());
+    }
+
+    Ok(Role::query()
+        .filter(Role::name.eq(&user.role) & Role::guard_name.eq("web"))
+        .first()
+        .await?
+        .map(|role| vec![role.id])
+        .unwrap_or_default())
+}
+
+pub async fn user_has_explicit_allow(user_id: u64, permission_name: &str) -> laravel::Result<bool> {
+    let Some(permission) = Permission::query()
+        .filter(Permission::name.eq(permission_name) & Permission::guard_name.eq("web"))
+        .first()
+        .await?
+    else {
+        return Ok(false);
+    };
+
+    let row = ModelHasPermission::query()
+        .filter(
+            ModelHasPermission::model_type.eq("User")
+                & ModelHasPermission::model_id.eq(user_id)
+                & ModelHasPermission::permission_id.eq(permission.id),
+        )
+        .first()
+        .await?;
+
+    Ok(row.is_some_and(|item| item.effect.eq_ignore_ascii_case("allow")))
+}
+
 pub async fn user_has_permission(user: &User, permission_name: &str) -> laravel::Result<bool> {
+    if permission_name.starts_with("platform.") && !user.is_super_admin() {
+        return Ok(false);
+    }
+
     let ws_tier = resolve_workspace_plan_tier(user).await?;
     let ws_rank = saas_tier_rank(ws_tier);
 
@@ -411,47 +493,42 @@ pub async fn user_has_permission(user: &User, permission_name: &str) -> laravel:
         return Ok(false);
     };
 
+    let direct_override = ModelHasPermission::query()
+        .filter(
+            ModelHasPermission::model_type.eq("User")
+                & ModelHasPermission::model_id.eq(user.id)
+                & ModelHasPermission::permission_id.eq(permission.id),
+        )
+        .first()
+        .await?;
+
+    if let Some(ref item) = direct_override {
+        if item.effect.eq_ignore_ascii_case("deny") && !is_protected_super_admin_permission(user, permission_name) {
+            return Ok(false);
+        }
+        if item.effect.eq_ignore_ascii_case("allow") {
+            return Ok(true);
+        }
+    }
+
     let req_tier = effective_permission_min_tier(&permission);
     if ws_rank < saas_tier_rank(req_tier) {
         return Ok(false);
     }
 
-    let assigned_rows = ModelHasRole::query()
-        .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(user.id))
-        .get()
-        .await?;
-
-    if !assigned_rows.is_empty() {
-        for pivot in assigned_rows {
-            let has_link = RoleHasPermission::query()
-                .filter(
-                    RoleHasPermission::role_id.eq(pivot.role_id) & RoleHasPermission::permission_id.eq(permission.id),
-                )
-                .count()
-                .await?
-                > 0;
-            if has_link {
-                return Ok(true);
-            }
+    let role_ids = resolve_user_role_ids(user).await?;
+    for role_id in role_ids {
+        let has_link = RoleHasPermission::query()
+            .filter(RoleHasPermission::role_id.eq(role_id) & RoleHasPermission::permission_id.eq(permission.id))
+            .count()
+            .await?
+            > 0;
+        if has_link {
+            return Ok(true);
         }
-        return Ok(false);
     }
 
-    let Some(role) = Role::query()
-        .filter(Role::name.eq(&user.role) & Role::guard_name.eq("web"))
-        .first()
-        .await?
-    else {
-        return Ok(false);
-    };
-
-    let has_link = RoleHasPermission::query()
-        .filter(RoleHasPermission::role_id.eq(role.id) & RoleHasPermission::permission_id.eq(permission.id))
-        .count()
-        .await?
-        > 0;
-
-    Ok(has_link)
+    Ok(false)
 }
 
 pub async fn ensure_user_permission(user: &User, permission_name: &str, feature_label: &str) -> laravel::Result<()> {
@@ -459,22 +536,51 @@ pub async fn ensure_user_permission(user: &User, permission_name: &str, feature_
         return Ok(());
     }
 
-    let ws_tier = resolve_workspace_plan_tier(user).await?;
-    let required_tier = Permission::query()
+    if let Some(perm) = Permission::query()
         .filter(Permission::name.eq(permission_name) & Permission::guard_name.eq("web"))
         .first()
         .await?
-        .map(|perm| effective_permission_min_tier(&perm).to_string())
-        .unwrap_or_else(|| default_min_tier_for_permission(permission_name).to_string());
+    {
+        let direct = ModelHasPermission::query()
+            .filter(
+                ModelHasPermission::model_type.eq("User")
+                    & ModelHasPermission::model_id.eq(user.id)
+                    & ModelHasPermission::permission_id.eq(perm.id),
+            )
+            .first()
+            .await?;
+        if direct.is_some_and(|item| item.effect.eq_ignore_ascii_case("deny"))
+            && !is_protected_super_admin_permission(user, permission_name)
+        {
+            return Err(laravel::abort_with(
+                403,
+                format!("Fitur {feature_label} (izin Spatie `{permission_name}`) dinonaktifkan oleh Super Admin."),
+            ));
+        }
 
-    if saas_tier_rank(ws_tier) < saas_tier_rank(&required_tier) {
-        return Err(laravel::abort_with(
-            403,
-            format!(
-                "{feature_label} tersedia mulai paket {} (izin Spatie `{permission_name}`). Upgrade paket di menu Paket & Tagihan.",
-                User::plan_tier_label(&required_tier)
-            ),
-        ));
+        let ws_tier = resolve_workspace_plan_tier(user).await?;
+        let required_tier = effective_permission_min_tier(&perm);
+        if saas_tier_rank(ws_tier) < saas_tier_rank(required_tier) {
+            return Err(laravel::abort_with(
+                403,
+                format!(
+                    "{feature_label} tersedia mulai paket {} (izin Spatie `{permission_name}`). Upgrade paket di menu Paket & Tagihan.",
+                    User::plan_tier_label(required_tier)
+                ),
+            ));
+        }
+    } else {
+        let ws_tier = resolve_workspace_plan_tier(user).await?;
+        let required_tier = default_min_tier_for_permission(permission_name);
+        if saas_tier_rank(ws_tier) < saas_tier_rank(required_tier) {
+            return Err(laravel::abort_with(
+                403,
+                format!(
+                    "{feature_label} tersedia mulai paket {} (izin Spatie `{permission_name}`). Upgrade paket di menu Paket & Tagihan.",
+                    User::plan_tier_label(required_tier)
+                ),
+            ));
+        }
     }
 
     Err(laravel::abort_with(
@@ -502,34 +608,36 @@ pub fn access_tier_for_permissions(role_name: &str, permissions: &[String]) -> &
     PLAN_FREE
 }
 
-pub async fn user_permissions(user: &User) -> laravel::Result<Vec<String>> {
+pub async fn user_permission_profile(user: &User) -> laravel::Result<UserPermissionProfile> {
     let ws_tier = resolve_workspace_plan_tier(user).await?;
     let ws_rank = saas_tier_rank(ws_tier);
 
-    let roles = match Role::query().filter(Role::guard_name.eq("web")).get().await {
-        Ok(rows) if !rows.is_empty() => rows,
-        _ => {
-            return Ok(default_permissions_for_role(&user.role)
-                .iter()
-                .filter(|perm| ws_rank >= saas_tier_rank(default_min_tier_for_permission(perm)))
-                .map(|perm| (*perm).to_string())
-                .collect());
-        }
-    };
-
-    let assigned_rows = ModelHasRole::query()
-        .filter(ModelHasRole::model_type.eq("User") & ModelHasRole::model_id.eq(user.id))
+    let roles = Role::query().filter(Role::guard_name.eq("web")).get().await?;
+    let permissions = Permission::query()
+        .filter(Permission::guard_name.eq("web"))
+        .order_by(Permission::id.asc())
         .get()
         .await?;
 
-    let role_ids: Vec<u64> = if !assigned_rows.is_empty() {
-        assigned_rows.into_iter().map(|row| row.role_id).collect()
-    } else if let Some(role) = roles.iter().find(|r| r.name == user.role) {
-        vec![role.id]
-    } else {
-        return Ok(Vec::new());
-    };
+    if roles.is_empty() || permissions.is_empty() {
+        let role_granted: Vec<String> = default_permissions_for_role(&user.role)
+            .iter()
+            .map(|perm| (*perm).to_string())
+            .collect();
+        let effective: Vec<String> = role_granted
+            .iter()
+            .filter(|perm| ws_rank >= saas_tier_rank(default_min_tier_for_permission(perm)))
+            .cloned()
+            .collect();
+        return Ok(UserPermissionProfile {
+            effective,
+            role_granted,
+            user_allowed: Vec::new(),
+            user_denied: Vec::new(),
+        });
+    }
 
+    let role_ids = resolve_user_role_ids(user).await?;
     let role_links = RoleHasPermission::query().get().await?;
     let granted_ids: std::collections::HashSet<u64> = role_links
         .into_iter()
@@ -537,22 +645,57 @@ pub async fn user_permissions(user: &User) -> laravel::Result<Vec<String>> {
         .map(|link| link.permission_id)
         .collect();
 
-    if granted_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let permissions = Permission::query()
-        .filter(Permission::guard_name.eq("web"))
-        .order_by(Permission::id.asc())
+    let user_overrides = ModelHasPermission::query()
+        .filter(ModelHasPermission::model_type.eq("User") & ModelHasPermission::model_id.eq(user.id))
         .get()
         .await?;
-
-    Ok(permissions
+    let override_map: std::collections::HashMap<u64, String> = user_overrides
         .into_iter()
-        .filter(|perm| granted_ids.contains(&perm.id))
-        .filter(|perm| ws_rank >= saas_tier_rank(effective_permission_min_tier(perm)))
-        .map(|perm| perm.name)
-        .collect())
+        .map(|item| (item.permission_id, item.effect.to_ascii_lowercase()))
+        .collect();
+
+    let mut effective = Vec::new();
+    let mut role_granted = Vec::new();
+    let mut user_allowed = Vec::new();
+    let mut user_denied = Vec::new();
+
+    for perm in permissions {
+        if perm.name.starts_with("platform.") && !user.is_super_admin() {
+            continue;
+        }
+
+        let in_role = granted_ids.contains(&perm.id);
+        if in_role {
+            role_granted.push(perm.name.clone());
+        }
+
+        match override_map.get(&perm.id).map(String::as_str) {
+            Some("deny") if !is_protected_super_admin_permission(user, &perm.name) => {
+                user_denied.push(perm.name);
+            }
+            Some("allow") => {
+                user_allowed.push(perm.name.clone());
+                effective.push(perm.name);
+            }
+            _ => {
+                let tier_ok = ws_rank >= saas_tier_rank(effective_permission_min_tier(&perm));
+                if in_role && tier_ok {
+                    effective.push(perm.name);
+                }
+            }
+        }
+    }
+
+    Ok(UserPermissionProfile {
+        effective,
+        role_granted,
+        user_allowed,
+        user_denied,
+    })
+}
+
+pub async fn user_permissions(user: &User) -> laravel::Result<Vec<String>> {
+    Ok(user_permission_profile(user).await?.effective)
 }
 
 pub async fn set_role_permission(role_id: u64, permission_id: u64, granted: bool) -> laravel::Result<()> {
@@ -572,5 +715,56 @@ pub async fn set_role_permission(role_id: u64, permission_id: u64, granted: bool
             .await?;
     }
 
+    Ok(())
+}
+
+pub async fn set_user_permission_override(user_id: u64, permission_id: u64, mode: &str) -> laravel::Result<()> {
+    let existing = ModelHasPermission::query()
+        .filter(
+            ModelHasPermission::model_type.eq("User")
+                & ModelHasPermission::model_id.eq(user_id)
+                & ModelHasPermission::permission_id.eq(permission_id),
+        )
+        .first()
+        .await?;
+
+    if mode == "inherit" {
+        if existing.is_some() {
+            ModelHasPermission::query()
+                .filter(
+                    ModelHasPermission::model_type.eq("User")
+                        & ModelHasPermission::model_id.eq(user_id)
+                        & ModelHasPermission::permission_id.eq(permission_id),
+                )
+                .delete()
+                .await?;
+        }
+        return Ok(());
+    }
+
+    let effect = if mode == "deny" { "deny" } else { "allow" };
+    if let Some(mut row) = existing {
+        update!(row {
+            effect: effect.to_string(),
+        })
+        .await?;
+    } else {
+        create!(ModelHasPermission {
+            permission_id: permission_id,
+            model_type: "User",
+            model_id: user_id,
+            effect,
+        })
+        .await?;
+    }
+
+    Ok(())
+}
+
+pub async fn reset_user_permission_overrides(user_id: u64) -> laravel::Result<()> {
+    ModelHasPermission::query()
+        .filter(ModelHasPermission::model_type.eq("User") & ModelHasPermission::model_id.eq(user_id))
+        .delete()
+        .await?;
     Ok(())
 }

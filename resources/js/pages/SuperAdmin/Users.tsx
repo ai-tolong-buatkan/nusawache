@@ -493,6 +493,12 @@ export default function SuperAdminUsers({ summary, users }: SuperAdminUsersProps
                         onSelect: () => setSelectedUser(account),
                     },
                     {
+                        key: 'features',
+                        label: 'Atur Fitur User',
+                        icon: 'tune',
+                        onSelect: () => router.visit(`/admin/features?user=${account.id}`),
+                    },
+                    {
                         key: 'edit',
                         label: 'Edit Akun',
                         icon: 'edit',

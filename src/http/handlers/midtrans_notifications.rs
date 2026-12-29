@@ -58,6 +58,20 @@ pub async fn store(Valid(input): Valid<MidtransNotificationInput>) -> laravel::R
     }
 
     let mapped_status = midtrans::map_midtrans_status(&input.transaction_status, input.fraud_status.as_deref());
+    let expected_paid_code = input.status_code.trim() == "200";
+    if mapped_status == "paid" && !expected_paid_code {
+        tracing::warn!(
+            order_id = %input.order_id,
+            status_code = %input.status_code,
+            tx_status = %input.transaction_status,
+            "Rejected settled Midtrans notification with non-200 status_code"
+        );
+        return Err(laravel::abort_with(
+            422,
+            "Status code Midtrans tidak konsisten dengan status pembayaran lunas.",
+        ));
+    }
+
     let raw_json = json!({
         "order_id": input.order_id,
         "status_code": input.status_code,

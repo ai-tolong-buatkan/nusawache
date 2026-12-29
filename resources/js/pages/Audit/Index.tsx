@@ -7,7 +7,7 @@ import { FormError } from '../../components/FormError';
 import { IconTabs, type IconTabItem } from '../../components/IconTabs';
 import { Modal } from '../../components/Modal';
 import { PageHeader } from '../../components/PageHeader';
-import { StatusBadge, type BadgeTone } from '../../components/StatusBadge';
+import { PlanTierBadge, StatusBadge, type BadgeTone } from '../../components/StatusBadge';
 import { AppShell } from '../../layouts/AppShell';
 
 type AuditTopTab = 'packs' | 'team' | 'logs';
@@ -122,8 +122,11 @@ export default function AuditIndex({
     const [copiedHash, setCopiedHash] = useState(false);
 
     const alertsAccess = useFeatureAccess({ permission: 'alerts.dispatch', minTier: 'pro' });
+    const gateLowAccess = useFeatureAccess({ permission: 'gate.approve_low', minTier: 'free' });
     const gateBAccess = useFeatureAccess({ permission: 'gate.approve_b', minTier: 'plus' });
     const coretaxAccess = useFeatureAccess({ permission: 'tax.coretax', minTier: 'pro' });
+    const teamAccess = useFeatureAccess({ permission: 'team.manage', minTier: 'plus' });
+    const exportAccess = useFeatureAccess({ permission: 'tax.export', minTier: 'free' });
 
     const teamForm = useForm({
         name: '',
@@ -270,7 +273,14 @@ export default function AuditIndex({
 
     const topTabs: IconTabItem<AuditTopTab>[] = [
         { key: 'packs', label: 'Dokumen Resmi', icon: 'folder_managed', count: packs.length },
-        { key: 'team', label: 'Anggota Tim', icon: 'group', count: teamMembers.length },
+        {
+            key: 'team',
+            label: 'Anggota Tim',
+            icon: 'group',
+            count: teamMembers.length,
+            locked: !teamAccess.canAct,
+            tierBadge: teamAccess.requiredTier,
+        },
         { key: 'logs', label: 'Jejak Audit', icon: 'policy', count: logs.length },
     ];
 
@@ -321,33 +331,51 @@ export default function AuditIndex({
             render: (pack) => {
                 const isCoretaxPack = pack.packType === 'coretax_csv' || pack.packType === 'pmk37_letter_pdf';
                 const isGateBPack = pack.packType === 'pricing_snapshot';
-                const blockedTier =
-                    isCoretaxPack && !coretaxAccess.canAct ? 'pro' : isGateBPack && !gateBAccess.canAct ? 'plus' : null;
+                const targetAccess = isCoretaxPack ? coretaxAccess : isGateBPack ? gateBAccess : exportAccess;
+                const locked = !targetAccess.canAct;
 
                 return (
                     <div className="inline-flex items-center justify-end gap-2">
-                        {canUpdateClaimStatus && (
+                        {(canUpdateClaimStatus || gateLowAccess.isAdminDenied) && (
                             <button
                                 type="button"
+                                disabled={!canUpdateClaimStatus || !gateLowAccess.canAct}
                                 onClick={() => openEditPackModal(pack)}
-                                className="credix-btn h-[34px] px-3 text-[12px]"
+                                className={`credix-btn h-[34px] px-3 text-[12px] ${
+                                    !canUpdateClaimStatus || !gateLowAccess.canAct
+                                        ? 'opacity-50 cursor-not-allowed'
+                                        : ''
+                                }`}
                             >
                                 <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                                    edit
+                                    {!canUpdateClaimStatus || !gateLowAccess.canAct ? 'lock' : 'edit'}
                                 </span>
                                 <span>Status</span>
                             </button>
                         )}
-                        {blockedTier ? (
-                            <Link
-                                href={`/billing?plan=${blockedTier}`}
-                                className="min-h-[34px] rounded-full bg-[#E8DCC4] text-[#1F3D2B] hover:bg-[#DFD1B4] px-3.5 font-label text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors"
-                            >
-                                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                                    workspace_premium
-                                </span>
-                                <span>Paket {blockedTier === 'pro' ? 'Pro' : 'Plus'}</span>
-                            </Link>
+                        {locked ? (
+                            <>
+                                <button
+                                    type="button"
+                                    disabled
+                                    aria-label={`Unduh ${pack.title} (Nonaktif)`}
+                                    className="credix-btn-solid h-[34px] px-3 text-[12px] opacity-50 cursor-not-allowed"
+                                >
+                                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                        lock
+                                    </span>
+                                    <span>Unduh</span>
+                                </button>
+                                {targetAccess.lockReason === 'tier_locked' && (
+                                    <Link
+                                        href={`/billing?plan=${targetAccess.requiredTier === 'free' ? 'plus' : targetAccess.requiredTier}`}
+                                        className="min-h-[34px] rounded-full bg-[#E8DCC4] text-[#1F3D2B] hover:bg-[#DFD1B4] px-3 font-label text-[11.5px] font-semibold inline-flex items-center gap-1 transition-colors"
+                                    >
+                                        <PlanTierBadge tier={targetAccess.requiredTier} />
+                                        <span>Upgrade</span>
+                                    </Link>
+                                )}
+                            </>
                         ) : (
                             <a href={pack.downloadUrl} className="credix-btn-solid h-[34px] px-3.5 text-[12px]">
                                 <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
@@ -484,29 +512,31 @@ export default function AuditIndex({
                 accent="& Arsip"
                 subtitle="Dokumen resmi ber-hash SHA-256, akses tim, dan jejak sistem."
                 actions={
-                    alertsAccess.canAct ? (
+                    <div className="flex flex-wrap items-center gap-2">
                         <button
                             type="button"
-                            disabled={!canDispatchAlerts || sendingAlert}
+                            disabled={!canDispatchAlerts || !alertsAccess.canAct || sendingAlert}
                             onClick={handleTriggerAlerts}
                             className="credix-btn-purple h-[40px] px-4 text-[12.5px] disabled:opacity-50"
                         >
                             <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                                notifications_active
+                                {alertsAccess.canAct ? 'notifications_active' : 'lock'}
                             </span>
                             <span>{sendingAlert ? 'Mengirim...' : 'Kirim Peringatan SLA'}</span>
+                            {!alertsAccess.canAct && <PlanTierBadge tier={alertsAccess.requiredTier} />}
                         </button>
-                    ) : (
-                        <Link
-                            href="/billing?plan=pro"
-                            className="min-h-[40px] rounded-full bg-[#E8DCC4] border border-[#1F3D2B]/16 text-[#1F3D2B] hover:bg-[#DFD1B4] px-4 font-label text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors"
-                        >
-                            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                                workspace_premium
-                            </span>
-                            <span>Peringatan SLA · Paket Pro</span>
-                        </Link>
-                    )
+                        {!alertsAccess.canAct && alertsAccess.lockReason === 'tier_locked' && (
+                            <Link
+                                href={`/billing?plan=${alertsAccess.requiredTier === 'free' ? 'plus' : alertsAccess.requiredTier}`}
+                                className="min-h-[40px] rounded-full bg-[#1F3D2B] text-[#FAF8F3] hover:bg-[#13261B] px-4 font-label text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                            >
+                                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                    upgrade
+                                </span>
+                                <span>Upgrade</span>
+                            </Link>
+                        )}
+                    </div>
                 }
             />
 

@@ -1,11 +1,14 @@
 import { Link } from '@inertiajs/react';
 
-export type SuperAdminTab = 'index' | 'users' | 'rbac' | 'audits';
+export type SuperAdminTab = 'index' | 'users' | 'rbac' | 'features' | 'subscriptions' | 'settings' | 'audits';
 
 const TABS: { key: SuperAdminTab; href: string; icon: string; label: string }[] = [
     { key: 'index', href: '/admin', icon: 'admin_panel_settings', label: 'Ringkasan' },
     { key: 'users', href: '/admin/users', icon: 'manage_accounts', label: 'Kelola Akun' },
     { key: 'rbac', href: '/admin/rbac', icon: 'key', label: 'Hak Akses & SaaS' },
+    { key: 'features', href: '/admin/features', icon: 'tune', label: 'Atur Fitur User' },
+    { key: 'subscriptions', href: '/admin/subscriptions', icon: 'payments', label: 'Transaksi SaaS' },
+    { key: 'settings', href: '/admin/settings', icon: 'settings', label: 'Konfigurasi' },
     { key: 'audits', href: '/admin/audits', icon: 'policy', label: 'Log Keamanan' },
 ];
 

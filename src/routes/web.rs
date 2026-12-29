@@ -5,8 +5,8 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::handlers::{
-    agent, analytics, approvals, audit, auth, billing, blog, dashboard, ingest, landing, market, operations, sandbox,
-    sandbox_api, security, sitemap, social, super_admin,
+    agent, analytics, approvals, audit, auth, billing, blog, dashboard, ingest, landing, maintenance, market,
+    operations, sandbox, sandbox_api, security, sitemap, social, stores, super_admin,
 };
 use crate::http::middleware::{ensure_active_account, require_permission, require_super_admin};
 
@@ -228,6 +228,8 @@ pub fn routes(route: &mut Router) {
     route.post("/contact", landing::submit_contact);
 
     route.post("/sandbox/enter", sandbox::enter);
+    route.get("/maintenance/bypass/{secret}", maintenance::bypass);
+    route.post("/maintenance/bypass/clear", maintenance::clear_bypass);
     route.get("/email/verify/{token}", security::verify_email);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -329,13 +331,25 @@ pub fn routes(route: &mut Router) {
             .post("/ingest/skus", ingest::store_sku)
             .middleware(require_permission("sales.ingest"));
         route
+            .post("/ingest/stores", stores::store)
+            .middleware(require_permission("sales.ingest"));
+        route
+            .patch("/ingest/stores/{id}", stores::update)
+            .middleware(require_permission("sales.ingest"));
+        route
             .post("/ingest/evidence", ingest::store_evidence)
             .middleware(require_permission("vault.upload"));
         route.get("/ingest/evidence/{id}/file", ingest::show_evidence_file);
         route.get("/ingest/samples/{kind}", ingest::download_sample);
-        route.post("/ingest/connectors/check-ongkir", sandbox_api::check_ongkir);
-        route.post("/ingest/connectors/check-tracking", sandbox_api::check_tracking);
-        route.post("/ingest/connectors/test-contract", sandbox_api::test_contract);
+        route
+            .post("/ingest/connectors/check-ongkir", sandbox_api::check_ongkir)
+            .middleware(require_permission("sales.ingest"));
+        route
+            .post("/ingest/connectors/check-tracking", sandbox_api::check_tracking)
+            .middleware(require_permission("vault.upload"));
+        route
+            .post("/ingest/connectors/test-contract", sandbox_api::test_contract)
+            .middleware(require_permission("sales.ingest"));
         route
             .post("/ingest/ocr/scan", operations::scan_ocr)
             .middleware(require_permission("ocr.scan"));
@@ -446,8 +460,12 @@ pub fn routes(route: &mut Router) {
             "dashboard",
             "Paket dan Tagihan Nusawache",
         ));
+        route.get("/billing/quote", billing::quote);
+        route.post("/billing/trial", billing::trial);
         route.post("/billing/checkout", billing::store);
         route.patch("/billing/subscriptions/{order}", billing::update);
+        route.post("/billing/subscriptions/{order}/cancel", billing::cancel);
+        route.get("/billing/subscriptions/{order}/receipt", billing::receipt);
     });
 
     route.middleware(require_super_admin).group(|route| {
@@ -488,6 +506,40 @@ pub fn routes(route: &mut Router) {
                     .robots([Robots::NoIndex, Robots::NoFollow]),
             );
         route
+            .get("/admin/features", super_admin::features)
+            .middleware(require_permission("platform.rbac.manage"))
+            .with_head(
+                Head::new()
+                    .exact_title("Atur Fitur Pengguna · Super Admin")
+                    .robots([Robots::NoIndex, Robots::NoFollow]),
+            );
+        route
+            .post("/admin/features/user", super_admin::update_user_feature)
+            .middleware(require_permission("platform.rbac.manage"));
+        route
+            .post("/admin/features/user/{id}/reset", super_admin::reset_user_features)
+            .middleware(require_permission("platform.rbac.manage"));
+        route
+            .get("/admin/subscriptions", super_admin::subscriptions)
+            .middleware(require_permission("platform.users.manage"))
+            .with_head(
+                Head::new()
+                    .exact_title("Transaksi & Langganan SaaS · Super Admin")
+                    .robots([Robots::NoIndex, Robots::NoFollow]),
+            );
+        route
+            .patch("/admin/subscriptions/{order}/sync", super_admin::sync_subscription)
+            .middleware(require_permission("platform.users.manage"));
+        route
+            .post("/admin/subscriptions/{order}/cancel", super_admin::cancel_subscription)
+            .middleware(require_permission("platform.users.manage"));
+        route
+            .post("/admin/vouchers", super_admin::store_voucher)
+            .middleware(require_permission("platform.users.manage"));
+        route
+            .patch("/admin/vouchers/{id}/toggle", super_admin::toggle_voucher)
+            .middleware(require_permission("platform.users.manage"));
+        route
             .get("/admin/audits", super_admin::audits)
             .middleware(require_permission("platform.admin"))
             .with_head(
@@ -495,6 +547,35 @@ pub fn routes(route: &mut Router) {
                     .exact_title("Log Keamanan & Audit · Super Admin")
                     .robots([Robots::NoIndex, Robots::NoFollow]),
             );
+        route
+            .get("/admin/settings", super_admin::settings)
+            .middleware(require_permission("platform.maintenance"))
+            .with_head(
+                Head::new()
+                    .exact_title("Konfigurasi Website, Server & Maintenance · Super Admin")
+                    .robots([Robots::NoIndex, Robots::NoFollow]),
+            );
+        route
+            .post("/admin/settings/maintenance", super_admin::update_maintenance_settings)
+            .middleware(require_permission("platform.maintenance"));
+        route
+            .post(
+                "/admin/settings/maintenance/rotate-secret",
+                super_admin::rotate_maintenance_secret,
+            )
+            .middleware(require_permission("platform.maintenance"));
+        route
+            .post("/admin/settings/website", super_admin::update_website_server_settings)
+            .middleware(require_permission("platform.maintenance"));
+        route
+            .post("/admin/settings/server/clear-cache", super_admin::clear_app_cache)
+            .middleware(require_permission("platform.maintenance"));
+        route
+            .post("/admin/settings/server/prune-tokens", super_admin::prune_expired_tokens)
+            .middleware(require_permission("platform.maintenance"));
+        route
+            .post("/admin/settings/server/sync-saas", super_admin::sync_saas_now)
+            .middleware(require_permission("platform.maintenance"));
         route
             .post("/admin/maintenance", super_admin::toggle_maintenance)
             .middleware(require_permission("platform.maintenance"));

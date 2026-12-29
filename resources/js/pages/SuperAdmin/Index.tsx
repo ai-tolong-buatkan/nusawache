@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
 import { Modal } from '../../components/Modal';
@@ -238,9 +238,17 @@ export default function SuperAdminIndex({
                     </div>
 
                     <div className="pt-2 border-t border-[#1F3D2B]/10 flex flex-wrap items-center justify-between gap-3">
-                        <span className="font-mono text-[11.5px] text-[#355240]">
-                            {maintenance.updated_at ? `Diubah ${maintenance.updated_at}` : 'Belum pernah diubah'}
-                        </span>
+                        <div className="flex flex-col gap-0.5">
+                            <span className="font-mono text-[11.5px] text-[#355240]">
+                                {maintenance.updated_at ? `Diubah ${maintenance.updated_at}` : 'Belum pernah diubah'}
+                            </span>
+                            <Link
+                                href="/admin/settings"
+                                className="font-label text-[12px] font-semibold text-[#4A551F] underline underline-offset-2"
+                            >
+                                Atur Jadwal Otomatis &amp; URL Bypass Rahasia
+                            </Link>
+                        </div>
                         <button
                             type="submit"
                             disabled={savingMaintenance}

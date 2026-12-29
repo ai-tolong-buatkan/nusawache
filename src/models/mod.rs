@@ -8,9 +8,11 @@ mod email_verification_token;
 mod evidence_item;
 mod operating_expense;
 mod password_reset_token;
+mod platform_setting;
 mod promo_proposal;
 mod rbac;
 mod saas_subscription;
+mod saas_voucher;
 mod settlement_row;
 mod sku_cost;
 mod store;
@@ -28,14 +30,18 @@ pub use email_verification_token::EmailVerificationToken;
 pub use evidence_item::EvidenceItem;
 pub use operating_expense::OperatingExpense;
 pub use password_reset_token::PasswordResetToken;
+pub use platform_setting::PlatformSetting;
 pub use promo_proposal::PromoProposal;
 pub use rbac::{
-    ModelHasRole, PERMISSION_SPECS, Permission, ROLE_SPECS, Role, RoleHasPermission, access_tier_for_permissions,
-    default_min_tier_for_permission, default_permissions_for_role, effective_permission_min_tier,
-    ensure_user_permission, max_staff_for_tier, max_stores_for_tier, permission_tier_map, resolve_workspace_plan_tier,
-    saas_tier_rank, set_role_permission, sync_user_role_pivot, user_has_permission, user_has_role, user_permissions,
+    ModelHasPermission, ModelHasRole, PERMISSION_SPECS, Permission, ROLE_SPECS, Role, RoleHasPermission,
+    UserPermissionProfile, access_tier_for_permissions, default_min_tier_for_permission, default_permissions_for_role,
+    effective_permission_min_tier, ensure_user_permission, max_staff_for_tier, max_stores_for_tier,
+    permission_tier_map, reset_user_permission_overrides, resolve_workspace_plan_tier, saas_tier_rank,
+    set_role_permission, set_user_permission_override, sync_user_role_pivot, user_has_explicit_allow,
+    user_has_permission, user_has_role, user_permission_profile, user_permissions,
 };
 pub use saas_subscription::SaasSubscription;
+pub use saas_voucher::SaasVoucher;
 pub use settlement_row::SettlementRow;
 pub use sku_cost::SkuCost;
 pub use store::Store;

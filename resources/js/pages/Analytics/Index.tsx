@@ -8,7 +8,7 @@ import { Modal } from '../../components/Modal';
 import { PageHeader } from '../../components/PageHeader';
 import { SpringSlider, useSpringValue } from '../../components/SpringSlider';
 import { StatCard } from '../../components/StatCard';
-import { StatusBadge, type BadgeTone } from '../../components/StatusBadge';
+import { PlanTierBadge, StatusBadge, type BadgeTone } from '../../components/StatusBadge';
 import { usePrefersReducedMotion } from '../../hooks/useScrollMotion';
 import { AppShell } from '../../layouts/AppShell';
 import { scanDocumentWithFallback } from '../../lib/ocrClient';
@@ -257,6 +257,9 @@ export default function AnalyticsIndex({
     const [copiedReviewId, setCopiedReviewId] = useState<number | null>(null);
     const [busyKey, setBusyKey] = useState<string | null>(null);
     const marketAccess = useFeatureAccess({ permission: 'market.price', minTier: 'pro' });
+    const codAccess = useFeatureAccess({ permission: 'cod.screen', minTier: 'plus' });
+    const opsAccess = useFeatureAccess({ permission: 'ops.manage', minTier: 'plus' });
+    const ocrAccess = useFeatureAccess({ permission: 'ocr.scan', minTier: 'plus' });
 
     const expenseForm = useForm<{
         period_month: string;
@@ -499,12 +502,16 @@ export default function AnalyticsIndex({
             icon: 'local_shipping',
             count: urgentZones,
             tone: urgentZones > 0 ? 'danger' : 'ok',
+            locked: !codAccess.canAct,
+            tierBadge: codAccess.requiredTier,
         },
         {
             key: 'ops',
             label: 'Biaya Luar & Bundling',
             icon: 'payments',
             count: operatingExpenses.length + promoProposals.length,
+            locked: !opsAccess.canAct,
+            tierBadge: opsAccess.requiredTier,
         },
     ];
 
@@ -634,6 +641,7 @@ export default function AnalyticsIndex({
                         travel_explore
                     </span>
                     <span>Cek Pasar</span>
+                    {!marketAccess.canAct && <PlanTierBadge tier={marketAccess.requiredTier} />}
                 </button>
             ),
         },
@@ -873,6 +881,7 @@ export default function AnalyticsIndex({
                             travel_explore
                         </span>
                         <span>Cek Harga Pasar</span>
+                        {!marketAccess.canAct && <PlanTierBadge tier={marketAccess.requiredTier} />}
                     </button>
                 }
             />
@@ -1642,11 +1651,12 @@ export default function AnalyticsIndex({
                             />
                             <button
                                 type="button"
-                                disabled={!expenseForm.data.receipt || Boolean(receiptOcrStage)}
+                                disabled={!expenseForm.data.receipt || !ocrAccess.canAct || Boolean(receiptOcrStage)}
                                 onClick={handleScanReceiptOcr}
-                                className="credix-btn px-3.5 h-[38px] text-[12px] shrink-0"
+                                className="credix-btn px-3.5 h-[38px] text-[12px] shrink-0 disabled:opacity-55"
                             >
-                                {receiptOcrStage ? receiptOcrStage : 'Scan OCR'}
+                                <span>{receiptOcrStage ? receiptOcrStage : 'Scan OCR'}</span>
+                                {!ocrAccess.canAct && <PlanTierBadge tier={ocrAccess.requiredTier} />}
                             </button>
                         </div>
                         {receiptOcrError && (

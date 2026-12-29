@@ -8,6 +8,7 @@ import { FormError } from '../../components/FormError';
 
 interface RegisterProps {
     googleAuthEnabled?: boolean;
+    registrationEnabled?: boolean;
 }
 
 function GoogleMark() {
@@ -33,7 +34,7 @@ function GoogleMark() {
     );
 }
 
-export default function Register({ googleAuthEnabled = false }: RegisterProps) {
+export default function Register({ googleAuthEnabled = false, registrationEnabled = true }: RegisterProps) {
     const { t } = useTranslation();
     const [selectedPlan, setSelectedPlan] = useState<'free' | 'plus' | 'pro' | ''>('');
     const [errorPulse, setErrorPulse] = useState(0);
@@ -143,259 +144,293 @@ export default function Register({ googleAuthEnabled = false }: RegisterProps) {
                         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#13261B]/66" />
 
                         <div className="relative z-10 p-[18px] sm:p-[30px] flex flex-col gap-[18px]">
-                            {googleAuthEnabled ? (
-                                <a
-                                    id="google-register-btn"
-                                    href="/auth/google/redirect"
-                                    className="h-[48px] w-full sm:max-w-[380px] sm:mx-auto rounded-full bg-[#FAF8F3] text-[#1F3D2B] font-label text-[15px] font-semibold flex items-center justify-center gap-3 hover:bg-[#E8DCC4] transition-colors shadow-sm"
+                            {!registrationEnabled ? (
+                                <div
+                                    role="status"
+                                    className="rounded-[16px] bg-[#FAF8F3] text-[#1F3D2B] p-6 text-center flex flex-col items-center gap-3"
                                 >
-                                    <GoogleMark />
-                                    <span>{t('auth.googleRegister')}</span>
-                                </a>
-                            ) : (
-                                <button
-                                    type="button"
-                                    disabled
-                                    className="h-[48px] w-full sm:max-w-[380px] sm:mx-auto rounded-full bg-[#FAF8F3]/75 text-[#1F3D2B]/70 font-label text-[15px] font-semibold flex items-center justify-center gap-3 cursor-not-allowed"
-                                >
-                                    <GoogleMark />
-                                    <span>
-                                        {t('auth.googleRegister')} ({t('auth.googlePending')})
-                                    </span>
-                                </button>
-                            )}
-
-                            <div className="flex items-center gap-3">
-                                <span aria-hidden="true" className="h-px flex-1 bg-[#E8DCC4]/25" />
-                                <span className="font-label text-[12px] font-medium uppercase tracking-[0.06em] text-[#E8DCC4]/85">
-                                    {t('auth.orRegisterEmail')}
-                                </span>
-                                <span aria-hidden="true" className="h-px flex-1 bg-[#E8DCC4]/25" />
-                            </div>
-
-                            <form onSubmit={handleSubmit} className="flex flex-col gap-[18px]">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-[16px]">
-                                    <div className="flex flex-col gap-2">
-                                        <label
-                                            htmlFor="reg-name"
-                                            className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
-                                        >
-                                            {t('auth.fullName')}
-                                        </label>
-                                        <input
-                                            id="reg-name"
-                                            name="name"
-                                            type="text"
-                                            autoComplete="name"
-                                            placeholder={t('auth.fullNamePlaceholder')}
-                                            value={form.data.name}
-                                            onChange={(event) => form.setData('name', event.target.value)}
-                                            required
-                                            aria-invalid={Boolean(form.errors.name)}
-                                            className="credix-input-glass w-full"
-                                        />
-                                        <FormError
-                                            id="reg-name-error"
-                                            message={form.errors.name}
-                                            errorKey={errorPulse}
-                                            tone="on-dark"
-                                        />
-                                    </div>
-
-                                    <div className="flex flex-col gap-2">
-                                        <label
-                                            htmlFor="reg-email"
-                                            className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
-                                        >
-                                            {t('auth.businessEmail')}
-                                        </label>
-                                        <input
-                                            id="reg-email"
-                                            name="email"
-                                            type="email"
-                                            autoComplete="email"
-                                            placeholder={t('common.emailPlaceholder')}
-                                            value={form.data.email}
-                                            onChange={(event) => form.setData('email', event.target.value)}
-                                            required
-                                            aria-invalid={Boolean(form.errors.email)}
-                                            className="credix-input-glass w-full"
-                                        />
-                                        <FormError
-                                            id="reg-email-error"
-                                            message={form.errors.email}
-                                            errorKey={errorPulse}
-                                            tone="on-dark"
-                                        />
-                                    </div>
-
-                                    <div className="flex flex-col gap-2">
-                                        <label
-                                            htmlFor="reg-password"
-                                            className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
-                                        >
-                                            {t('auth.passwordMin')}
-                                        </label>
-                                        <input
-                                            id="reg-password"
-                                            name="password"
-                                            type="password"
-                                            autoComplete="new-password"
-                                            minLength={8}
-                                            placeholder={t('auth.passwordMinPlaceholder')}
-                                            value={form.data.password}
-                                            onChange={(event) => form.setData('password', event.target.value)}
-                                            required
-                                            aria-invalid={Boolean(form.errors.password)}
-                                            className="credix-input-glass w-full"
-                                        />
-                                        <FormError
-                                            id="reg-password-error"
-                                            message={form.errors.password}
-                                            errorKey={errorPulse}
-                                            tone="on-dark"
-                                        />
-                                    </div>
-
-                                    <div className="flex flex-col gap-2">
-                                        <label
-                                            htmlFor="reg-entity"
-                                            className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
-                                        >
-                                            {t('auth.storeName')}
-                                        </label>
-                                        <input
-                                            id="reg-entity"
-                                            name="entity_name"
-                                            type="text"
-                                            autoComplete="organization"
-                                            placeholder={t('auth.storeNamePlaceholder')}
-                                            value={form.data.entity_name}
-                                            onChange={(event) => form.setData('entity_name', event.target.value)}
-                                            required
-                                            aria-invalid={Boolean(form.errors.entity_name)}
-                                            className="credix-input-glass w-full"
-                                        />
-                                        <FormError
-                                            id="reg-entity-error"
-                                            message={form.errors.entity_name}
-                                            errorKey={errorPulse}
-                                            tone="on-dark"
-                                        />
-                                    </div>
-
-                                    <div className="flex flex-col gap-2 md:col-span-2">
-                                        <label
-                                            htmlFor="reg-npwp"
-                                            className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
-                                        >
-                                            {t('auth.taxIdLabel')}
-                                        </label>
-                                        <input
-                                            id="reg-npwp"
-                                            name="tax_id"
-                                            type="text"
-                                            inputMode="numeric"
-                                            placeholder={t('auth.taxIdPlaceholder')}
-                                            value={form.data.tax_id}
-                                            onChange={(event) => form.setData('tax_id', event.target.value)}
-                                            required
-                                            aria-invalid={Boolean(form.errors.tax_id)}
-                                            className="credix-input-glass w-full font-mono tabular-nums"
-                                        />
-                                        <FormError
-                                            id="reg-npwp-error"
-                                            message={form.errors.tax_id}
-                                            errorKey={errorPulse}
-                                            tone="on-dark"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-col gap-2">
-                                    <span className="font-body text-[15.5px] font-medium text-[#FAF8F3]">
-                                        {t('auth.taxStatusLabel')}
-                                    </span>
-                                    <div
-                                        className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-full bg-white/10 border border-[#E8DCC4]/30"
-                                        role="group"
-                                        aria-label={t('auth.taxStatusLabel')}
+                                    <span
+                                        className="material-symbols-outlined text-[32px] text-[#855718]"
+                                        aria-hidden="true"
                                     >
-                                        <button
-                                            type="button"
-                                            aria-pressed={form.data.tax_status === 'under_500m'}
-                                            onClick={() => form.setData('tax_status', 'under_500m')}
-                                            className={
-                                                form.data.tax_status === 'under_500m'
-                                                    ? 'h-[40px] px-4 rounded-full bg-[#E8DCC4] text-[#1F3D2B] font-label text-[14px] font-semibold'
-                                                    : 'h-[40px] px-4 rounded-full font-label text-[14px] text-[#E8DCC4] hover:text-[#FAF8F3]'
-                                            }
-                                        >
-                                            {t('auth.under500m')}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            aria-pressed={form.data.tax_status === 'pkp_over_500m'}
-                                            onClick={() => form.setData('tax_status', 'pkp_over_500m')}
-                                            className={
-                                                form.data.tax_status === 'pkp_over_500m'
-                                                    ? 'h-[40px] px-4 rounded-full bg-[#E8DCC4] text-[#1F3D2B] font-label text-[14px] font-semibold'
-                                                    : 'h-[40px] px-4 rounded-full font-label text-[14px] text-[#E8DCC4] hover:text-[#FAF8F3]'
-                                            }
-                                        >
-                                            {t('auth.over500m')}
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-col gap-2">
-                                    <span className="font-body text-[15.5px] font-medium text-[#FAF8F3]">
-                                        {t('auth.activeChannels')}
+                                        lock
                                     </span>
-                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                                        {(
-                                            [
-                                                { key: 'shopee', name: 'Shopee' },
-                                                { key: 'tiktok', name: 'TikTok Shop' },
-                                                { key: 'tokopedia', name: 'Tokopedia' },
-                                            ] as const
-                                        ).map((mp) => (
-                                            <label
-                                                key={mp.key}
-                                                className="rounded-full bg-white/10 border border-[#E8DCC4]/30 px-4 py-2.5 flex items-center justify-between text-[#FAF8F3]"
+                                    <h2 className="font-title text-[18px] font-semibold">
+                                        Pendaftaran Akun Baru Ditutup Sementara
+                                    </h2>
+                                    <p className="font-body text-[14px] text-[#355240] max-w-[460px]">
+                                        Super Admin platform sedang membatasi registrasi akun UMKM baru untuk saat ini.
+                                        Jika sudah memiliki akun, silakan masuk melalui halaman Login.
+                                    </p>
+                                    <Link href="/login" className="credix-btn-solid mt-1 px-6">
+                                        Buka Halaman Masuk
+                                    </Link>
+                                </div>
+                            ) : (
+                                <>
+                                    {googleAuthEnabled ? (
+                                        <a
+                                            id="google-register-btn"
+                                            href="/auth/google/redirect"
+                                            className="h-[48px] w-full sm:max-w-[380px] sm:mx-auto rounded-full bg-[#FAF8F3] text-[#1F3D2B] font-label text-[15px] font-semibold flex items-center justify-center gap-3 hover:bg-[#E8DCC4] transition-colors shadow-sm"
+                                        >
+                                            <GoogleMark />
+                                            <span>{t('auth.googleRegister')}</span>
+                                        </a>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            disabled
+                                            className="h-[48px] w-full sm:max-w-[380px] sm:mx-auto rounded-full bg-[#FAF8F3]/75 text-[#1F3D2B]/70 font-label text-[15px] font-semibold flex items-center justify-center gap-3 cursor-not-allowed"
+                                        >
+                                            <GoogleMark />
+                                            <span>
+                                                {t('auth.googleRegister')} ({t('auth.googlePending')})
+                                            </span>
+                                        </button>
+                                    )}
+
+                                    <div className="flex items-center gap-3">
+                                        <span aria-hidden="true" className="h-px flex-1 bg-[#E8DCC4]/25" />
+                                        <span className="font-label text-[12px] font-medium uppercase tracking-[0.06em] text-[#E8DCC4]/85">
+                                            {t('auth.orRegisterEmail')}
+                                        </span>
+                                        <span aria-hidden="true" className="h-px flex-1 bg-[#E8DCC4]/25" />
+                                    </div>
+
+                                    <form onSubmit={handleSubmit} className="flex flex-col gap-[18px]">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-[16px]">
+                                            <div className="flex flex-col gap-2">
+                                                <label
+                                                    htmlFor="reg-name"
+                                                    className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
+                                                >
+                                                    {t('auth.fullName')}
+                                                </label>
+                                                <input
+                                                    id="reg-name"
+                                                    name="name"
+                                                    type="text"
+                                                    autoComplete="name"
+                                                    placeholder={t('auth.fullNamePlaceholder')}
+                                                    value={form.data.name}
+                                                    onChange={(event) => form.setData('name', event.target.value)}
+                                                    required
+                                                    aria-invalid={Boolean(form.errors.name)}
+                                                    className="credix-input-glass w-full"
+                                                />
+                                                <FormError
+                                                    id="reg-name-error"
+                                                    message={form.errors.name}
+                                                    errorKey={errorPulse}
+                                                    tone="on-dark"
+                                                />
+                                            </div>
+
+                                            <div className="flex flex-col gap-2">
+                                                <label
+                                                    htmlFor="reg-email"
+                                                    className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
+                                                >
+                                                    {t('auth.businessEmail')}
+                                                </label>
+                                                <input
+                                                    id="reg-email"
+                                                    name="email"
+                                                    type="email"
+                                                    autoComplete="email"
+                                                    placeholder={t('common.emailPlaceholder')}
+                                                    value={form.data.email}
+                                                    onChange={(event) => form.setData('email', event.target.value)}
+                                                    required
+                                                    aria-invalid={Boolean(form.errors.email)}
+                                                    className="credix-input-glass w-full"
+                                                />
+                                                <FormError
+                                                    id="reg-email-error"
+                                                    message={form.errors.email}
+                                                    errorKey={errorPulse}
+                                                    tone="on-dark"
+                                                />
+                                            </div>
+
+                                            <div className="flex flex-col gap-2">
+                                                <label
+                                                    htmlFor="reg-password"
+                                                    className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
+                                                >
+                                                    {t('auth.passwordMin')}
+                                                </label>
+                                                <input
+                                                    id="reg-password"
+                                                    name="password"
+                                                    type="password"
+                                                    autoComplete="new-password"
+                                                    minLength={8}
+                                                    placeholder={t('auth.passwordMinPlaceholder')}
+                                                    value={form.data.password}
+                                                    onChange={(event) => form.setData('password', event.target.value)}
+                                                    required
+                                                    aria-invalid={Boolean(form.errors.password)}
+                                                    className="credix-input-glass w-full"
+                                                />
+                                                <FormError
+                                                    id="reg-password-error"
+                                                    message={form.errors.password}
+                                                    errorKey={errorPulse}
+                                                    tone="on-dark"
+                                                />
+                                            </div>
+
+                                            <div className="flex flex-col gap-2">
+                                                <label
+                                                    htmlFor="reg-entity"
+                                                    className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
+                                                >
+                                                    {t('auth.storeName')}
+                                                </label>
+                                                <input
+                                                    id="reg-entity"
+                                                    name="entity_name"
+                                                    type="text"
+                                                    autoComplete="organization"
+                                                    placeholder={t('auth.storeNamePlaceholder')}
+                                                    value={form.data.entity_name}
+                                                    onChange={(event) =>
+                                                        form.setData('entity_name', event.target.value)
+                                                    }
+                                                    required
+                                                    aria-invalid={Boolean(form.errors.entity_name)}
+                                                    className="credix-input-glass w-full"
+                                                />
+                                                <FormError
+                                                    id="reg-entity-error"
+                                                    message={form.errors.entity_name}
+                                                    errorKey={errorPulse}
+                                                    tone="on-dark"
+                                                />
+                                            </div>
+
+                                            <div className="flex flex-col gap-2 md:col-span-2">
+                                                <label
+                                                    htmlFor="reg-npwp"
+                                                    className="font-body text-[15.5px] font-medium text-[#FAF8F3]"
+                                                >
+                                                    {t('auth.taxIdLabel')}
+                                                </label>
+                                                <input
+                                                    id="reg-npwp"
+                                                    name="tax_id"
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    placeholder={t('auth.taxIdPlaceholder')}
+                                                    value={form.data.tax_id}
+                                                    onChange={(event) => form.setData('tax_id', event.target.value)}
+                                                    required
+                                                    aria-invalid={Boolean(form.errors.tax_id)}
+                                                    className="credix-input-glass w-full font-mono tabular-nums"
+                                                />
+                                                <FormError
+                                                    id="reg-npwp-error"
+                                                    message={form.errors.tax_id}
+                                                    errorKey={errorPulse}
+                                                    tone="on-dark"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-col gap-2">
+                                            <span className="font-body text-[15.5px] font-medium text-[#FAF8F3]">
+                                                {t('auth.taxStatusLabel')}
+                                            </span>
+                                            <div
+                                                className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-full bg-white/10 border border-[#E8DCC4]/30"
+                                                role="group"
+                                                aria-label={t('auth.taxStatusLabel')}
                                             >
-                                                <span className="font-label text-[14px] font-medium">{mp.name}</span>
+                                                <button
+                                                    type="button"
+                                                    aria-pressed={form.data.tax_status === 'under_500m'}
+                                                    onClick={() => form.setData('tax_status', 'under_500m')}
+                                                    className={
+                                                        form.data.tax_status === 'under_500m'
+                                                            ? 'h-[40px] px-4 rounded-full bg-[#E8DCC4] text-[#1F3D2B] font-label text-[14px] font-semibold'
+                                                            : 'h-[40px] px-4 rounded-full font-label text-[14px] text-[#E8DCC4] hover:text-[#FAF8F3]'
+                                                    }
+                                                >
+                                                    {t('auth.under500m')}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    aria-pressed={form.data.tax_status === 'pkp_over_500m'}
+                                                    onClick={() => form.setData('tax_status', 'pkp_over_500m')}
+                                                    className={
+                                                        form.data.tax_status === 'pkp_over_500m'
+                                                            ? 'h-[40px] px-4 rounded-full bg-[#E8DCC4] text-[#1F3D2B] font-label text-[14px] font-semibold'
+                                                            : 'h-[40px] px-4 rounded-full font-label text-[14px] text-[#E8DCC4] hover:text-[#FAF8F3]'
+                                                    }
+                                                >
+                                                    {t('auth.over500m')}
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-col gap-2">
+                                            <span className="font-body text-[15.5px] font-medium text-[#FAF8F3]">
+                                                {t('auth.activeChannels')}
+                                            </span>
+                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                                {(
+                                                    [
+                                                        { key: 'shopee', name: 'Shopee' },
+                                                        { key: 'tiktok', name: 'TikTok Shop' },
+                                                        { key: 'tokopedia', name: 'Tokopedia' },
+                                                    ] as const
+                                                ).map((mp) => (
+                                                    <label
+                                                        key={mp.key}
+                                                        className="rounded-full bg-white/10 border border-[#E8DCC4]/30 px-4 py-2.5 flex items-center justify-between text-[#FAF8F3]"
+                                                    >
+                                                        <span className="font-label text-[14px] font-medium">
+                                                            {mp.name}
+                                                        </span>
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={form.data[mp.key]}
+                                                            onChange={(event) =>
+                                                                form.setData(mp.key, event.target.checked)
+                                                            }
+                                                        />
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="pt-3 border-t border-[#E8DCC4]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                            <label className="inline-flex items-center gap-2.5">
                                                 <input
                                                     type="checkbox"
-                                                    checked={form.data[mp.key]}
-                                                    onChange={(event) => form.setData(mp.key, event.target.checked)}
+                                                    checked={form.data.load_sample}
+                                                    onChange={(event) =>
+                                                        form.setData('load_sample', event.target.checked)
+                                                    }
                                                 />
+                                                <span className="font-body text-[14px] text-[#E8DCC4]">
+                                                    {t('auth.loadSample')}
+                                                </span>
                                             </label>
-                                        ))}
-                                    </div>
-                                </div>
 
-                                <div className="pt-3 border-t border-[#E8DCC4]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                    <label className="inline-flex items-center gap-2.5">
-                                        <input
-                                            type="checkbox"
-                                            checked={form.data.load_sample}
-                                            onChange={(event) => form.setData('load_sample', event.target.checked)}
-                                        />
-                                        <span className="font-body text-[14px] text-[#E8DCC4]">
-                                            {t('auth.loadSample')}
-                                        </span>
-                                    </label>
-
-                                    <button
-                                        type="submit"
-                                        disabled={form.processing}
-                                        className="credix-btn sm:w-auto w-full"
-                                    >
-                                        {form.processing ? t('auth.creatingAccount') : t('auth.createAndStart')}
-                                    </button>
-                                </div>
-                            </form>
+                                            <button
+                                                type="submit"
+                                                disabled={form.processing}
+                                                className="credix-btn sm:w-auto w-full"
+                                            >
+                                                {form.processing ? t('auth.creatingAccount') : t('auth.createAndStart')}
+                                            </button>
+                                        </div>
+                                    </form>
+                                </>
+                            )}
                         </div>
                     </div>
 

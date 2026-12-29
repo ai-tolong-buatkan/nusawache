@@ -22,12 +22,7 @@ pub async fn check(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<CheckMarketPriceInput>,
 ) -> laravel::Result<Json<MarketPriceReport>> {
-    if !user.can_view_financials() {
-        return Err(laravel::abort_with(
-            403,
-            "Admin Gudang tidak memiliki akses pengecekan harga pasar kompetitor.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "market.price", "Cek Harga Pasar Kompetitor").await?;
 
     let rl_key = format!("nw_rl_mkt_{}", user.owner_id());
     if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, MARKET_CHECK_MAX_PER_MIN, 60).await {

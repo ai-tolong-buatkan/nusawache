@@ -1,7 +1,8 @@
-import { Link } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import type { SharedPageProps } from '../layouts/AppShell';
 import { NusawacheLogo } from './NusawacheLogo';
 import { LanguageSwitcher } from './LanguageSwitcher';
 
@@ -28,6 +29,9 @@ const NAV_LINKS: {
 
 export function CredixNavbar({ mode = 'solid', activeRoute = 'home', signedIn = false }: CredixNavbarProps) {
     const { t } = useTranslation();
+    const page = usePage<SharedPageProps>();
+    const maintenanceMode = page.props.maintenanceMode ?? null;
+    const platformConfig = page.props.platformConfig ?? null;
     const [scrolled, setScrolled] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -200,6 +204,36 @@ export function CredixNavbar({ mode = 'solid', activeRoute = 'home', signedIn = 
                     </nav>
                     <LanguageSwitcher variant="mobile" onSelect={() => setMobileOpen(false)} />
                     {mobileCta && <div className="pt-1 w-full flex justify-center">{mobileCta}</div>}
+                </div>
+            )}
+
+            {(maintenanceMode?.bypass_active ||
+                (!maintenanceMode?.enabled && maintenanceMode?.is_upcoming) ||
+                (platformConfig?.announcementEnabled && platformConfig?.announcementText)) && (
+                <div className="fixed top-[74px] inset-x-0 z-40 px-4 flex flex-col items-center gap-1.5 pointer-events-none">
+                    {maintenanceMode?.bypass_active && (
+                        <div className="pointer-events-auto rounded-full bg-[#1F3D2B] text-[#FAF8F3] border border-[#ACBD5E]/40 px-4 py-1.5 shadow-md flex items-center gap-3 font-body text-[12px]">
+                            <span>Bypass Maintenance Aktif</span>
+                            <button
+                                type="button"
+                                onClick={() => router.post('/maintenance/bypass/clear')}
+                                className="rounded-full bg-[#ACBD5E] text-[#13261B] px-2.5 py-0.5 font-label text-[11px] font-semibold"
+                            >
+                                Cabut
+                            </button>
+                        </div>
+                    )}
+                    {!maintenanceMode?.enabled && maintenanceMode?.is_upcoming && (
+                        <div className="pointer-events-auto rounded-full bg-[#F7EEDB] text-[#613E0E] border border-[#855718]/30 px-4 py-1.5 shadow-sm font-body text-[12px] text-center max-w-[92vw] truncate">
+                            Info Maintenance: {maintenanceMode.scheduled_start_wib ?? ''}
+                            {maintenanceMode.estimated_duration ? ` (${maintenanceMode.estimated_duration})` : ''}
+                        </div>
+                    )}
+                    {platformConfig?.announcementEnabled && platformConfig?.announcementText && (
+                        <div className="pointer-events-auto rounded-full bg-[#EDF1DC] text-[#1F3D2B] border border-[#4A551F]/28 px-4 py-1.5 shadow-sm font-body text-[12px] text-center max-w-[92vw] truncate">
+                            {platformConfig.announcementText}
+                        </div>
+                    )}
                 </div>
             )}
         </header>

@@ -1,8 +1,11 @@
 use app::http::handlers::super_admin;
 use app::models::{
-    ModelHasRole, Permission, ROLE_ACCOUNTANT, ROLE_FINANCE_ADMIN, ROLE_OWNER, ROLE_SUPER_ADMIN, ROLE_WAREHOUSE_ADMIN,
-    Role, RoleHasPermission, User,
+    ApprovalGate, ModelHasPermission, ModelHasRole, PLAN_FREE, PLAN_PRO, Permission, ROLE_ACCOUNTANT,
+    ROLE_FINANCE_ADMIN, ROLE_OWNER, ROLE_SUPER_ADMIN, ROLE_WAREHOUSE_ADMIN, Role, RoleHasPermission, SaasSubscription,
+    SaasVoucher, User,
 };
+use laravel::http::client;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -530,6 +533,728 @@ async fn super_admin_can_create_update_and_delete_user_accounts_with_spatie_sync
         .count()
         .await?;
     assert_eq!(remaining_pivots, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn super_admin_can_customize_per_user_spatie_features_and_reset_to_plan_defaults(
+    app: Application,
+) -> laravel::Result<()> {
+    app.seed(app::seeders::super_admin).await;
+    let super_admin = User::query()
+        .filter(User::email.eq("root@nusawache.id"))
+        .first_or_fail()
+        .await?;
+
+    let owner_one = User::factory().with_role(ROLE_OWNER).create().await?;
+    let owner_two = User::factory().with_role(ROLE_OWNER).create().await?;
+    let mut owner_one = owner_one;
+    let mut owner_two = owner_two;
+    laravel::model::update!(owner_one {
+        plan_tier: PLAN_FREE.to_string(),
+    })
+    .await?;
+    laravel::model::update!(owner_two {
+        plan_tier: PLAN_FREE.to_string(),
+    })
+    .await?;
+
+    // Non-super-admin cannot open /admin/features
+    for non_admin_role in [ROLE_OWNER, ROLE_FINANCE_ADMIN, ROLE_WAREHOUSE_ADMIN, ROLE_ACCOUNTANT] {
+        let user = User::factory().with_role(non_admin_role).create().await?;
+        app.get("/admin/features").acting_as(&user).await.assert_forbidden();
+    }
+
+    // Super Admin can access /admin/features
+    app.get("/admin/features")
+        .acting_as(&super_admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("SuperAdmin/Features")
+        .has("users")
+        .has("permissions")
+        .equals("rbacSeeded", true);
+
+    // Owner One on Free initially has all 14 Owner features in rolePermissions (for disabled Pro UI preview)
+    // while active `permissions` excludes Plus/Pro until upgrade or Admin override
+    app.get("/dashboard")
+        .acting_as(&owner_one)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .satisfies("auth.rolePermissions", |perms: Vec<String>| {
+            perms.iter().any(|p| p == "gate.approve_c") && perms.iter().any(|p| p == "tax.coretax")
+        })
+        .satisfies("auth.permissions", |perms: Vec<String>| {
+            !perms.iter().any(|p| p == "market.price") && !perms.iter().any(|p| p == "team.manage")
+        });
+
+    app.post("/analytics/market-price")
+        .acting_as(&owner_one)
+        .json(json!({ "query": "Kamis Batik Modern" }))
+        .await
+        .assert_forbidden();
+
+    let market_perm = Permission::query()
+        .filter(Permission::name.eq("market.price") & Permission::guard_name.eq("web"))
+        .first_or_fail()
+        .await?;
+    let team_perm = Permission::query()
+        .filter(Permission::name.eq("team.manage") & Permission::guard_name.eq("web"))
+        .first_or_fail()
+        .await?;
+    let ingest_perm = Permission::query()
+        .filter(Permission::name.eq("sales.ingest") & Permission::guard_name.eq("web"))
+        .first_or_fail()
+        .await?;
+    let admin_perm = Permission::query()
+        .filter(Permission::name.eq("platform.admin") & Permission::guard_name.eq("web"))
+        .first_or_fail()
+        .await?;
+
+    // Guardrail: Super Admin cannot grant `platform.admin` to non-super-admin or deny it on self
+    app.post("/admin/features/user")
+        .acting_as(&super_admin)
+        .json(json!({
+            "user_id": owner_one.id,
+            "permission_id": admin_perm.id,
+            "mode": "allow",
+        }))
+        .await
+        .assert_status(422);
+
+    app.post("/admin/features/user")
+        .acting_as(&super_admin)
+        .json(json!({
+            "user_id": super_admin.id,
+            "permission_id": admin_perm.id,
+            "mode": "deny",
+        }))
+        .await
+        .assert_status(422);
+
+    // Super Admin allows `market.price` and `team.manage` specifically for owner_one
+    for perm_id in [market_perm.id, team_perm.id] {
+        app.post("/admin/features/user")
+            .header("Referer", "/admin/features")
+            .acting_as(&super_admin)
+            .json(json!({
+                "user_id": owner_one.id,
+                "permission_id": perm_id,
+                "mode": "allow",
+            }))
+            .await
+            .assert_redirect_to("/admin/features");
+    }
+
+    assert_eq!(
+        ModelHasPermission::query()
+            .filter(ModelHasPermission::model_type.eq("User") & ModelHasPermission::model_id.eq(owner_one.id))
+            .count()
+            .await?,
+        2
+    );
+
+    app.get("/dashboard")
+        .acting_as(&owner_one)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .satisfies("auth.userAllowedPermissions", |perms: Vec<String>| {
+            perms.iter().any(|p| p == "market.price") && perms.iter().any(|p| p == "team.manage")
+        })
+        .satisfies("auth.permissions", |perms: Vec<String>| {
+            perms.iter().any(|p| p == "market.price") && perms.iter().any(|p| p == "team.manage")
+        });
+
+    // Owner One can now access Pro market price & invite team, while Owner Two on Free remains blocked
+    app.post("/analytics/market-price")
+        .acting_as(&owner_one)
+        .json(json!({ "query": "Kamis Batik Modern" }))
+        .await
+        .assert_ok();
+
+    app.post("/audit/team")
+        .from("/audit")
+        .acting_as(&owner_one)
+        .json(json!({
+            "name": "Staf Khusus Free",
+            "email": "staf-khusus-override@toko.id",
+            "role": "warehouse_admin",
+            "password": "Password#2026",
+        }))
+        .await
+        .assert_redirect_back();
+
+    app.post("/analytics/market-price")
+        .acting_as(&owner_two)
+        .json(json!({ "query": "Kamis Batik Modern" }))
+        .await
+        .assert_forbidden();
+
+    // Super Admin denies `sales.ingest` specifically for owner_one
+    app.post("/admin/features/user")
+        .header("Referer", "/admin/features")
+        .acting_as(&super_admin)
+        .json(json!({
+            "user_id": owner_one.id,
+            "permission_id": ingest_perm.id,
+            "mode": "deny",
+        }))
+        .await
+        .assert_redirect_to("/admin/features");
+
+    app.post("/ingest/skus")
+        .acting_as(&owner_one)
+        .json(json!({
+            "sku_code": "DENIED-SKU-1",
+            "sku_name": "SKU Terblokir",
+            "current_price_idr": 100000,
+            "hpp_idr": 50000,
+            "packaging_cost_idr": 2000,
+            "target_margin_pct": 10.0,
+        }))
+        .await
+        .assert_forbidden();
+
+    app.get("/dashboard")
+        .acting_as(&owner_one)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .satisfies("auth.userDeniedPermissions", |perms: Vec<String>| {
+            perms.iter().any(|p| p == "sales.ingest")
+        })
+        .satisfies("auth.permissions", |perms: Vec<String>| {
+            !perms.iter().any(|p| p == "sales.ingest")
+        });
+
+    // Owner Two still retains Free `sales.ingest`
+    app.post("/ingest/skus")
+        .from("/ingest")
+        .acting_as(&owner_two)
+        .json(json!({
+            "sku_code": "FREE-SKU-OK",
+            "sku_name": "SKU Paket Free",
+            "current_price_idr": 100000,
+            "hpp_idr": 50000,
+            "packaging_cost_idr": 2000,
+            "target_margin_pct": 10.0,
+        }))
+        .await
+        .assert_redirect_back();
+
+    // Reset Owner One back to Role & Plan defaults
+    app.post(format!("/admin/features/user/{}/reset", owner_one.id))
+        .header("Referer", "/admin/features")
+        .acting_as(&super_admin)
+        .await
+        .assert_redirect_to("/admin/features");
+
+    assert_eq!(
+        ModelHasPermission::query()
+            .filter(ModelHasPermission::model_type.eq("User") & ModelHasPermission::model_id.eq(owner_one.id))
+            .count()
+            .await?,
+        0
+    );
+
+    // After reset: `sales.ingest` works again, `market.price` returns to 403 on Free
+    app.post("/ingest/skus")
+        .from("/ingest")
+        .acting_as(&owner_one)
+        .json(json!({
+            "sku_code": "RESET-SKU-OK",
+            "sku_name": "SKU Setelah Reset",
+            "current_price_idr": 100000,
+            "hpp_idr": 50000,
+            "packaging_cost_idr": 2000,
+            "target_margin_pct": 10.0,
+        }))
+        .await
+        .assert_redirect_back();
+
+    app.post("/analytics/market-price")
+        .acting_as(&owner_one)
+        .json(json!({ "query": "Kamis Batik Modern" }))
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn super_admin_subscriptions_monitoring_workspace_plan_sync_and_warehouse_override_work(
+    app: Application,
+) -> laravel::Result<()> {
+    app.seed(app::seeders::super_admin).await;
+    let super_admin = User::query()
+        .filter(User::email.eq("root@nusawache.id"))
+        .first_or_fail()
+        .await?;
+
+    let mut owner = User::factory().with_role(ROLE_OWNER).create().await?;
+    update!(owner {
+        plan_tier: PLAN_FREE.to_string(),
+    })
+    .await?;
+
+    let mut warehouse = User::factory().with_role(ROLE_WAREHOUSE_ADMIN).create().await?;
+    update!(warehouse {
+        team_owner_id: Some(owner.id),
+        plan_tier: PLAN_FREE.to_string(),
+    })
+    .await?;
+
+    // Non-super-admin cannot access /admin/subscriptions
+    app.get("/admin/subscriptions")
+        .acting_as(&owner)
+        .await
+        .assert_forbidden();
+
+    // 1. Warehouse cannot access market.price initially, but granting Spatie override unlocks it directly!
+    app.post("/analytics/market-price")
+        .acting_as(&warehouse)
+        .json(json!({ "query": "Gamis Silk" }))
+        .await
+        .assert_forbidden();
+
+    let market_perm = Permission::query()
+        .filter(Permission::name.eq("market.price") & Permission::guard_name.eq("web"))
+        .first_or_fail()
+        .await?;
+
+    app.post("/admin/features/user")
+        .header("Referer", "/admin/features")
+        .acting_as(&super_admin)
+        .json(json!({
+            "user_id": warehouse.id,
+            "permission_id": market_perm.id,
+            "mode": "allow",
+        }))
+        .await
+        .assert_redirect_to("/admin/features");
+
+    app.post("/analytics/market-price")
+        .acting_as(&warehouse)
+        .json(json!({ "query": "Gamis Silk" }))
+        .await
+        .assert_ok();
+
+    // 2. Super Admin updating a team member's or owner's plan propagates to whole workspace
+    app.patch(format!("/admin/users/{}/plan", warehouse.id))
+        .header("Referer", "/admin/users")
+        .acting_as(&super_admin)
+        .json(json!({ "plan_tier": PLAN_PRO }))
+        .await
+        .assert_redirect_to("/admin/users");
+
+    assert_eq!(User::find_or_fail(owner.id).await?.plan_tier, PLAN_PRO);
+    assert_eq!(User::find_or_fail(warehouse.id).await?.plan_tier, PLAN_PRO);
+
+    // 3. Super Admin /admin/subscriptions lists transactions and can sync / cancel orders
+    let order_sync = format!("NW-ADMIN-SYNC-{}", owner.id);
+    create!(SaasSubscription {
+        user_id: owner.id,
+        order_code: &order_sync,
+        plan_tier: PLAN_PRO,
+        billing_cycle: "monthly",
+        gross_amount_idr: 349_000,
+        status: "pending",
+    })
+    .await?;
+
+    let order_cancel = format!("NW-ADMIN-CANCEL-{}", owner.id);
+    create!(SaasSubscription {
+        user_id: owner.id,
+        order_code: &order_cancel,
+        plan_tier: "plus",
+        billing_cycle: "monthly",
+        gross_amount_idr: 149_000,
+        status: "pending",
+    })
+    .await?;
+
+    app.get("/admin/subscriptions")
+        .acting_as(&super_admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("SuperAdmin/Subscriptions")
+        .has("summary")
+        .has("subscriptions");
+
+    let _http = client::fake()
+        .with(
+            &format!("api.sandbox.midtrans.com/v2/{order_sync}/status"),
+            json!({
+                "transaction_status": "settlement",
+                "fraud_status": "accept",
+                "payment_type": "bank_transfer",
+                "transaction_id": "mid-adm-1",
+                "status_code": "200",
+                "gross_amount": "349000.00",
+            }),
+        )
+        .with(
+            &format!("api.sandbox.midtrans.com/v2/{order_cancel}/status"),
+            client::response().status(404).json(json!({ "status_code": "404" })),
+        )
+        .with(
+            &format!("api.sandbox.midtrans.com/v2/{order_cancel}/cancel"),
+            json!({ "status_code": "200", "transaction_status": "cancel" }),
+        );
+
+    app.patch(format!("/admin/subscriptions/{order_sync}/sync"))
+        .header("Referer", "/admin/subscriptions")
+        .acting_as(&super_admin)
+        .await
+        .assert_redirect_to("/admin/subscriptions");
+
+    assert_eq!(
+        SaasSubscription::query()
+            .filter(SaasSubscription::order_code.eq(&order_sync))
+            .first_or_fail()
+            .await?
+            .status,
+        "paid"
+    );
+
+    app.post(format!("/admin/subscriptions/{order_cancel}/cancel"))
+        .header("Referer", "/admin/subscriptions")
+        .acting_as(&super_admin)
+        .await
+        .assert_redirect_to("/admin/subscriptions");
+
+    assert_eq!(
+        SaasSubscription::query()
+            .filter(SaasSubscription::order_code.eq(&order_cancel))
+            .first_or_fail()
+            .await?
+            .status,
+        "canceled"
+    );
+
+    // 4. Super Admin can download receipt PDF for settled subscription and create/toggle SaaS vouchers
+    let admin_receipt = app
+        .get(format!("/billing/subscriptions/{order_sync}/receipt"))
+        .acting_as(&super_admin)
+        .await;
+    admin_receipt.assert_ok();
+    assert!(admin_receipt.text().starts_with("%PDF-1.4"));
+
+    app.post("/admin/vouchers")
+        .header("Referer", "/admin/subscriptions")
+        .acting_as(&super_admin)
+        .json(json!({
+            "code": "ADMINPROMO15",
+            "description": "Promo 15% Super Admin",
+            "discount_percent": 15,
+            "min_plan_tier": "plus",
+            "max_uses": 50,
+            "valid_days": 30,
+        }))
+        .await
+        .assert_redirect_to("/admin/subscriptions");
+
+    let created_voucher = SaasVoucher::query()
+        .filter(SaasVoucher::code.eq("ADMINPROMO15"))
+        .first_or_fail()
+        .await?;
+    assert!(created_voucher.active);
+
+    app.patch(format!("/admin/vouchers/{}/toggle", created_voucher.id))
+        .header("Referer", "/admin/subscriptions")
+        .acting_as(&super_admin)
+        .await
+        .assert_redirect_to("/admin/subscriptions");
+    assert!(!SaasVoucher::find_or_fail(created_voucher.id).await?.active);
+
+    // 5. Explicit Spatie `allow` override unlocks Gate C and Store Rules for a trusted Finance Admin
+    let mut finance = User::factory().with_role(ROLE_FINANCE_ADMIN).create().await?;
+    update!(finance {
+        team_owner_id: Some(owner.id),
+        plan_tier: PLAN_PRO.to_string(),
+    })
+    .await?;
+    app::actions::sandbox::seed_sandbox_for_user(&owner, false).await?;
+
+    let gate_c = ApprovalGate::query()
+        .filter(ApprovalGate::user_id.eq(owner.id) & ApprovalGate::gate_code.eq("GATE_C"))
+        .first_or_fail()
+        .await?;
+
+    // Without override -> blocked (403)
+    app.post(format!("/approvals/{}/decide", gate_c.id))
+        .acting_as(&finance)
+        .json(json!({ "action": "approve" }))
+        .await
+        .assert_forbidden();
+
+    app.post("/approvals/rules")
+        .acting_as(&finance)
+        .json(json!({
+            "rule_type": "max_price_increase_pct",
+            "target_key": "ALL",
+            "value_text": "7",
+            "reason": "Butuh override ops.manage",
+        }))
+        .await
+        .assert_forbidden();
+
+    // Grant explicit `gate.approve_c` & `ops.manage` overrides via Super Admin
+    let gate_c_perm = Permission::query()
+        .filter(Permission::name.eq("gate.approve_c") & Permission::guard_name.eq("web"))
+        .first_or_fail()
+        .await?;
+    let ops_perm = Permission::query()
+        .filter(Permission::name.eq("ops.manage") & Permission::guard_name.eq("web"))
+        .first_or_fail()
+        .await?;
+
+    for perm in [gate_c_perm, ops_perm] {
+        app.post("/admin/features/user")
+            .header("Referer", "/admin/features")
+            .acting_as(&super_admin)
+            .json(json!({
+                "user_id": finance.id,
+                "permission_id": perm.id,
+                "mode": "allow",
+            }))
+            .await
+            .assert_redirect_to("/admin/features");
+    }
+
+    app.post("/approvals/rules")
+        .from("/approvals")
+        .acting_as(&finance)
+        .json(json!({
+            "rule_type": "max_price_increase_pct",
+            "target_key": "ALL",
+            "value_text": "7",
+            "reason": "Diizinkan via override Spatie Super Admin",
+        }))
+        .await
+        .assert_redirect_back();
+
+    app.post(format!("/approvals/{}/decide", gate_c.id))
+        .from("/approvals")
+        .acting_as(&finance)
+        .json(json!({ "action": "approve" }))
+        .await
+        .assert_redirect_back();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn super_admin_settings_scheduled_maintenance_secret_bypass_and_server_config_work(
+    app: Application,
+) -> laravel::Result<()> {
+    use app::actions::platform_settings::{format_epoch_input, get_maintenance_config};
+    use laravel::http::client;
+
+    app.seed(app::seeders::super_admin).await;
+    let super_admin = User::query()
+        .filter(User::email.eq("root@nusawache.id"))
+        .first_or_fail()
+        .await?;
+    let owner = User::factory().with_role(ROLE_OWNER).create().await?;
+
+    // 1. Non-super-admin cannot access /admin/settings or server endpoints
+    app.get("/admin/settings").acting_as(&owner).await.assert_forbidden();
+    app.post("/admin/settings/website")
+        .acting_as(&owner)
+        .json(json!({
+            "site_name": "Hack",
+            "max_upload_mb": 10,
+            "login_max_attempts": 5,
+            "login_lockout_minutes": 15,
+            "api_rate_limit_per_minute": 60,
+            "timezone_display": "Asia/Jakarta",
+            "log_retention_days": 90,
+            "maintenance_retry_after_secs": 3600,
+        }))
+        .await
+        .assert_forbidden();
+
+    // 2. Super Admin visits /admin/settings -> auto-generates bypass secret visible only to Super Admin
+    app.get("/admin/settings")
+        .acting_as(&super_admin)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("SuperAdmin/Settings")
+        .has("bypassSecret")
+        .has("bypassPath")
+        .has("siteSettings")
+        .has("serverStatus");
+
+    let initial_secret = get_maintenance_config().await.bypass_secret;
+    assert!(!initial_secret.is_empty());
+
+    // 3. Scheduled maintenance window: shows upcoming notice before start, auto-locks 503 during window, reopens after end
+    app.freeze_second();
+    let now_sec = laravel::now().timestamp().as_second();
+    let start_local = format_epoch_input(Some(now_sec + 7200), "Asia/Jakarta");
+    let end_local = format_epoch_input(Some(now_sec + 14400), "Asia/Jakarta");
+
+    app.post("/admin/settings/maintenance")
+        .header("Referer", "/admin/settings")
+        .acting_as(&super_admin)
+        .json(json!({
+            "enabled": false,
+            "auto_enable": true,
+            "message": "Perbaikan terjadwal indeks MariaDB & Coretax.",
+            "estimated_duration": "2 jam",
+            "scheduled_start_local": start_local,
+            "scheduled_end_local": end_local,
+        }))
+        .await
+        .assert_redirect_to("/admin/settings");
+
+    // Before scheduled start: site stays 200 OK and exposes upcoming notice (never bypass_secret!)
+    app.get("/")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("maintenanceMode.enabled", false)
+        .equals("maintenanceMode.is_upcoming", true)
+        .equals("maintenanceMode.estimated_duration", "2 jam");
+
+    // Advance 2 hours -> auto-maintenance activates HTTP 503 automatically
+    app.travel(2.hours());
+    app.get("/")
+        .await
+        .assert_status(503)
+        .assert_inertia()
+        .component("Maintenance")
+        .equals("maintenance.estimated_duration", "2 jam");
+
+    app.get("/dashboard").acting_as(&owner).await.assert_status(503);
+
+    // 4. Secret bypass URL allows visitor/tester to browse normally during 503; wrong secret returns 404
+    app.get("/maintenance/bypass/wrong-secret-guess")
+        .await
+        .assert_not_found();
+
+    let bypass_resp = app.get(format!("/maintenance/bypass/{initial_secret}")).await;
+    bypass_resp.assert_redirect_to("/");
+    bypass_resp.assert_cookie_present("nw_maintenance_bypass");
+
+    app.get("/")
+        .with_cookies_from(&bypass_resp)
+        .await
+        .assert_ok()
+        .assert_header("x-nusawache-maintenance-bypass", "active");
+
+    app.get("/dashboard")
+        .acting_as(&owner)
+        .with_cookies_from(&bypass_resp)
+        .await
+        .assert_ok();
+
+    // Rotating the secret invalidates the previous bypass cookie immediately
+    app.post("/admin/settings/maintenance/rotate-secret")
+        .header("Referer", "/admin/settings")
+        .acting_as(&super_admin)
+        .await
+        .assert_redirect_to("/admin/settings");
+
+    let rotated_secret = get_maintenance_config().await.bypass_secret;
+    assert_ne!(rotated_secret, initial_secret);
+
+    app.get("/").with_cookies_from(&bypass_resp).await.assert_status(503);
+
+    let clear_resp = app.post("/maintenance/bypass/clear").await;
+    clear_resp.assert_redirect_to("/");
+    clear_resp.assert_cookie_expired("nw_maintenance_bypass");
+
+    // Advance past scheduled end (+3 hours) -> automatically exits 503 back to online 200 OK
+    app.travel(3.hours());
+    app.get("/").await.assert_ok();
+
+    // 5. Website & Server configuration enforces registration/sandbox toggles and survives cache flush
+    app.post("/admin/settings/website")
+        .header("Referer", "/admin/settings")
+        .acting_as(&super_admin)
+        .json(json!({
+            "site_name": "Nusawache ID",
+            "site_tagline": "Audit UMKM Terpadu",
+            "support_email": "help@nusawache.web.id",
+            "contact_whatsapp": "628123456789",
+            "footer_copyright": "Nusawache 2026",
+            "announcement_enabled": true,
+            "announcement_text": "Pembaruan server selesai.",
+            "registration_enabled": false,
+            "sandbox_enabled": false,
+            "google_oauth_enabled": false,
+            "enforce_email_verification": true,
+            "max_upload_mb": 2,
+            "login_max_attempts": 4,
+            "login_lockout_minutes": 10,
+            "api_rate_limit_per_minute": 120,
+            "timezone_display": "Asia/Makassar",
+            "log_retention_days": 180,
+            "maintenance_retry_after_secs": 1800,
+        }))
+        .await
+        .assert_redirect_to("/admin/settings");
+
+    // Registration, sandbox, and Google OAuth blocked cleanly when disabled
+    app.post("/register")
+        .json(json!({
+            "name": "Blocked Reg",
+            "email": "blocked-reg@toko.id",
+            "password": "Password#2026",
+            "entity_name": "Toko Tutup Daftar",
+            "tax_id": "3273012345670099",
+            "tax_status": "under_500m",
+        }))
+        .await
+        .assert_forbidden();
+
+    app.post("/sandbox/enter")
+        .json(json!({ "role": "owner" }))
+        .await
+        .assert_forbidden();
+
+    app.get("/auth/google/redirect").await.assert_forbidden();
+
+    // Server actions: clear-cache preserves DB settings, prune-tokens & sync-saas succeed cleanly
+    let _http = client::fake().with("api.resend.com/*", json!({ "id": "re_test_srv_sync" }));
+
+    app.post("/admin/settings/server/clear-cache")
+        .header("Referer", "/admin/settings")
+        .acting_as(&super_admin)
+        .await
+        .assert_redirect_to("/admin/settings");
+
+    app.post("/register")
+        .json(json!({
+            "name": "Still Blocked",
+            "email": "still-blocked@toko.id",
+            "password": "Password#2026",
+            "entity_name": "Toko Tutup",
+            "tax_id": "3273012345670098",
+            "tax_status": "under_500m",
+        }))
+        .await
+        .assert_forbidden();
+
+    app.post("/admin/settings/server/prune-tokens")
+        .header("Referer", "/admin/settings")
+        .acting_as(&super_admin)
+        .await
+        .assert_redirect_to("/admin/settings");
+
+    app.post("/admin/settings/server/sync-saas")
+        .header("Referer", "/admin/settings")
+        .acting_as(&super_admin)
+        .await
+        .assert_redirect_to("/admin/settings");
 
     Ok(())
 }

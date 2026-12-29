@@ -411,9 +411,19 @@ pub async fn decide_approval_gate(
     };
     crate::models::ensure_user_permission(user, gate_perm, gate_label).await?;
 
-    let max_price_change = extract_max_price_change_pct(&gate, input.edited_json.as_deref());
-    if let Err(msg) = user.can_approve_gate(&gate.gate_code, max_price_change) {
-        return Err(laravel::abort_with(403, msg));
+    if user.is_super_admin() {
+        return Err(laravel::abort_with(
+            403,
+            "Super Admin mengelola pemeliharaan website dan platform; keputusan finansial & pajak tetap menjadi wewenang Owner UMKM.",
+        ));
+    }
+
+    let has_explicit_allow = crate::models::user_has_explicit_allow(user.id, gate_perm).await?;
+    if !has_explicit_allow {
+        let max_price_change = extract_max_price_change_pct(&gate, input.edited_json.as_deref());
+        if let Err(msg) = user.can_approve_gate(&gate.gate_code, max_price_change) {
+            return Err(laravel::abort_with(403, msg));
+        }
     }
 
     if let Some(ref idem_key) = input.idempotency_key {

@@ -21,9 +21,19 @@ pub struct DecideGateInput {
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let owner_id = user.owner_id();
     let is_owner = user.is_owner();
-    let can_decide_returns = user.can_ingest_csv();
+    let perm_profile = crate::models::user_permission_profile(&user).await?;
+    let user_perms = perm_profile.effective;
+    let user_denied = perm_profile.user_denied;
+    let can_view_fin = user.can_view_financials()
+        || user_perms.iter().any(|perm| {
+            matches!(
+                perm.as_str(),
+                "sales.ingest" | "agent.run" | "tax.export" | "tax.coretax"
+            )
+        });
+    let can_decide_returns = user_perms.iter().any(|p| p == "ops.manage");
 
-    if !user.can_view_financials() {
+    if !can_view_fin {
         return Ok(inertia::render(
             "Approvals/Index",
             props! {
@@ -55,7 +65,6 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     }
 
     let now = laravel::now();
-    let user_perms = crate::models::user_permissions(&user).await?;
     let gate_props: Vec<Value> = gates
         .into_iter()
         .map(|g| {
@@ -73,9 +82,21 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                 _ => "gate.approve_low",
             };
             let has_spatie = user_perms.iter().any(|perm| perm == gate_perm);
-            let allowed = user.can_approve_gate(&g.gate_code, 0.0);
+            let is_denied_admin = user_denied.iter().any(|perm| perm == gate_perm);
+            let has_explicit_allow = perm_profile.user_allowed.iter().any(|perm| perm == gate_perm);
+            let allowed = if user.is_super_admin() {
+                Err("Super Admin mengelola pemeliharaan website dan platform; keputusan finansial & pajak tetap menjadi wewenang Owner UMKM.")
+            } else if has_explicit_allow {
+                Ok(())
+            } else {
+                user.can_approve_gate(&g.gate_code, 0.0)
+            };
             let can_decide = has_spatie && allowed.is_ok();
-            let permission_message = if !has_spatie {
+            let permission_message = if is_denied_admin {
+                Some(format!(
+                    "Izin Spatie `{gate_perm}` dinonaktifkan oleh Super Admin untuk akun Anda."
+                ))
+            } else if !has_spatie {
                 Some(format!(
                     "Izin Spatie `{gate_perm}` belum aktif pada paket atau peran Anda. Upgrade paket di menu Paket & Tagihan."
                 ))

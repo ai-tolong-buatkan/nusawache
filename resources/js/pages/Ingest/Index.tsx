@@ -1,4 +1,4 @@
-import { Link, useForm } from '@inertiajs/react';
+import { Link, router, useForm } from '@inertiajs/react';
 import { useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
 
 import { FeatureGate, useFeatureAccess } from '../../components/FeatureGate';
@@ -81,9 +81,22 @@ interface UninspectedReturnProp {
     estimatedClaimIdr?: number | null;
 }
 
+interface StoreRowProp {
+    id: number;
+    name: string;
+    platform: string;
+    shopCode: string;
+    contractFeeBps: number;
+    active: boolean;
+    orderCount: number;
+}
+
 interface IngestProps {
     totalOrders: number;
     storeCount: number;
+    stores?: StoreRowProp[];
+    maxStores?: number | null;
+    currentPlan?: string;
     latestBatchHash?: string;
     schemaMappings: SchemaMapping[];
     evidenceItems: EvidenceProp[];
@@ -157,6 +170,8 @@ function paginateSlice<T>(items: T[], page: number, pageSize: number): T[] {
 export default function IngestIndex({
     totalOrders,
     storeCount,
+    stores = [],
+    maxStores = null,
     schemaMappings,
     evidenceItems,
     returnInspections = [],
@@ -187,6 +202,8 @@ export default function IngestIndex({
 
     // Reusable Modal states
     const [schemaModalOpen, setSchemaModalOpen] = useState(false);
+    const [storesModalOpen, setStoresModalOpen] = useState(false);
+    const [togglingStoreId, setTogglingStoreId] = useState<number | null>(null);
     const [bupotModalOpen, setBupotModalOpen] = useState(false);
     const [selectedBupot, setSelectedBupot] = useState<BupotRowProp | null>(null);
     const [skuModalOpen, setSkuModalOpen] = useState(false);
@@ -220,6 +237,29 @@ export default function IngestIndex({
         platform: '',
         file: null,
     });
+
+    const newStoreForm = useForm({
+        name: '',
+        platform: 'shopee',
+        contract_fee_bps: 600,
+    });
+
+    const handleToggleStore = (store: StoreRowProp) => {
+        setTogglingStoreId(store.id);
+        router.patch(
+            `/ingest/stores/${store.id}`,
+            { active: !store.active },
+            { preserveScroll: true, onFinish: () => setTogglingStoreId(null) },
+        );
+    };
+
+    const handleCreateStore = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        newStoreForm.post('/ingest/stores', {
+            preserveScroll: true,
+            onSuccess: () => newStoreForm.reset('name'),
+        });
+    };
 
     const skuForm = useForm<{
         sku_code: string;
@@ -621,7 +661,27 @@ export default function IngestIndex({
                                     >
                                         store
                                     </span>
-                                    {storeCount} Toko
+                                    <span>
+                                        {storeCount}
+                                        {typeof maxStores === 'number' ? ` / ${maxStores}` : ''} Toko
+                                    </span>
+                                    {canIngestCsv && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setStoresModalOpen(true)}
+                                            className="ml-1 rounded-full bg-white border border-[#1F3D2B]/16 text-[#1F3D2B] px-2.5 py-0.5 text-[11px] font-semibold hover:bg-[#FAF8F3]"
+                                        >
+                                            Kelola
+                                        </button>
+                                    )}
+                                    {typeof maxStores === 'number' && storeCount >= maxStores && (
+                                        <Link
+                                            href="/billing?plan=plus"
+                                            className="ml-1 rounded-full bg-[#1F3D2B] text-[#ACBD5E] px-2 py-0.5 text-[10.5px] font-semibold hover:bg-[#13261B]"
+                                        >
+                                            Upgrade
+                                        </Link>
+                                    )}
                                 </span>
                                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/12 px-3 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B] tabular-nums">
                                     <span
@@ -759,246 +819,265 @@ export default function IngestIndex({
                         </div>
 
                         {salesDocMode === 'mutation' ? (
-                            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                                <form
-                                    onSubmit={submitCsv}
-                                    className="lg:col-span-7 credix-card rounded-[24px] p-6 flex flex-col gap-4"
-                                >
-                                    <div className="flex items-center justify-between gap-3">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-[12px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
-                                                <span
-                                                    className="material-symbols-outlined text-[22px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    cloud_upload
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <h2 className="font-title text-[17px] font-semibold text-[#1F3D2B]">
-                                                    Upload Laporan Mutasi CSV
-                                                </h2>
-                                                <p className="font-body text-[12.5px] text-[#355240]">
-                                                    Shopee, TikTok Shop, atau Tokopedia
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <a
-                                            href="/ingest/samples/settlement"
-                                            className="inline-flex items-center gap-1 font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2 shrink-0"
-                                        >
-                                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                                                download
-                                            </span>
-                                            Contoh CSV
-                                        </a>
-                                    </div>
-
-                                    {!canIngestCsv && (
-                                        <p className="rounded-[12px] bg-[#F7EEDB] px-3.5 py-2 font-body text-[12.5px] text-[#613E0E]">
-                                            Mode baca saja. Upload CSV khusus Pemilik Toko atau Admin Keuangan.
-                                        </p>
-                                    )}
-
-                                    <div className="flex flex-col gap-1.5">
-                                        <span className="font-label text-[12px] text-[#355240]">
-                                            Sumber Marketplace
-                                        </span>
-                                        <div
-                                            className="flex flex-wrap gap-1.5"
-                                            role="group"
-                                            aria-label="Pilih marketplace"
-                                        >
-                                            {MARKETPLACE_CHIPS.map((mp) => {
-                                                const active = csvForm.data.platform === mp.value;
-                                                return (
-                                                    <button
-                                                        key={mp.value || 'auto'}
-                                                        type="button"
-                                                        disabled={!canIngestCsv}
-                                                        aria-pressed={active}
-                                                        onClick={() => csvForm.setData('platform', mp.value)}
-                                                        className={
-                                                            active
-                                                                ? 'rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-3.5 min-h-[36px] font-label text-[12.5px] font-semibold'
-                                                                : 'rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 text-[#355240] px-3.5 min-h-[36px] font-label text-[12.5px] hover:border-[#4A551F]'
-                                                        }
+                            <FeatureGate
+                                featureKey="ingest.sales"
+                                permission="sales.ingest"
+                                minTier="free"
+                                title="Unggah Laporan Mutasi Penjualan (CSV)"
+                            >
+                                <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                                    <form
+                                        onSubmit={submitCsv}
+                                        className="lg:col-span-7 credix-card rounded-[24px] p-6 flex flex-col gap-4"
+                                    >
+                                        <div className="flex items-center justify-between gap-3">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-[12px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
+                                                    <span
+                                                        className="material-symbols-outlined text-[22px]"
+                                                        aria-hidden="true"
                                                     >
-                                                        {mp.label}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-
-                                    <div className="flex flex-col gap-1.5">
-                                        <label
-                                            htmlFor="csv-file-input"
-                                            onDragOver={(e) => {
-                                                e.preventDefault();
-                                                if (canIngestCsv) {
-                                                    setCsvDragOver(true);
-                                                }
-                                            }}
-                                            onDragLeave={() => setCsvDragOver(false)}
-                                            onDrop={handleCsvDrop}
-                                            className={`cursor-pointer rounded-[18px] border-2 border-dashed p-6 flex flex-col items-center text-center gap-2 transition-colors ${
-                                                csvDragOver
-                                                    ? 'border-[#4A551F] bg-[#EDF1DC]/60'
-                                                    : 'border-[#1F3D2B]/22 bg-[#FAF8F3] hover:border-[#4A551F]/70'
-                                            }`}
-                                        >
-                                            <span
-                                                className="material-symbols-outlined text-[34px] text-[#4A551F]"
-                                                aria-hidden="true"
-                                            >
-                                                {csvForm.data.file ? 'task' : 'upload_file'}
-                                            </span>
-                                            {csvForm.data.file ? (
-                                                <>
-                                                    <span className="font-mono text-[13px] font-semibold text-[#1F3D2B]">
-                                                        {csvForm.data.file.name}
+                                                        cloud_upload
                                                     </span>
-                                                    <span className="font-body text-[12px] text-[#355240]">
-                                                        {formatFileSize(csvForm.data.file.size)} · Klik untuk ganti file
-                                                    </span>
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <span className="font-label text-[14px] font-semibold text-[#1F3D2B]">
-                                                        Pilih atau seret file .csv ke sini
-                                                    </span>
-                                                    <span className="font-body text-[12px] text-[#355240]">
-                                                        Maksimal 10 MB · Format standar Seller Center
-                                                    </span>
-                                                </>
-                                            )}
-                                            <input
-                                                id="csv-file-input"
-                                                name="file"
-                                                ref={csvRef}
-                                                type="file"
-                                                accept=".csv,text/csv"
-                                                disabled={!canIngestCsv}
-                                                onChange={(e) => inspectPickedCsv(e.target.files?.[0] ?? null)}
-                                                aria-invalid={Boolean(csvForm.errors.file)}
-                                                aria-describedby={csvForm.errors.file ? 'csv-file-error' : undefined}
-                                                className="sr-only"
-                                            />
-                                        </label>
-                                        <FormError
-                                            id="csv-file-error"
-                                            message={csvForm.errors.file}
-                                            errorKey={errorPulse}
-                                            tone="on-light"
-                                        />
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                                        {detectedHeaders.length > 0 ? (
-                                            <button
-                                                type="button"
-                                                onClick={() => setSchemaModalOpen(true)}
-                                                className="inline-flex items-center gap-1 font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2"
+                                                </div>
+                                                <div>
+                                                    <h2 className="font-title text-[17px] font-semibold text-[#1F3D2B]">
+                                                        Upload Laporan Mutasi CSV
+                                                    </h2>
+                                                    <p className="font-body text-[12.5px] text-[#355240]">
+                                                        Shopee, TikTok Shop, atau Tokopedia
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <a
+                                                href="/ingest/samples/settlement"
+                                                className="inline-flex items-center gap-1 font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2 shrink-0"
                                             >
                                                 <span
                                                     className="material-symbols-outlined text-[16px]"
                                                     aria-hidden="true"
                                                 >
-                                                    check_circle
+                                                    download
                                                 </span>
-                                                {detectedHeaders.length} kolom terbaca · Atur jika perlu
-                                            </button>
-                                        ) : (
-                                            <span className="font-body text-[12px] text-[#355240]">
-                                                Duplikat pesanan dilewati otomatis
-                                            </span>
+                                                Contoh CSV
+                                            </a>
+                                        </div>
+
+                                        {!canIngestCsv && (
+                                            <p className="rounded-[12px] bg-[#F7EEDB] px-3.5 py-2 font-body text-[12.5px] text-[#613E0E]">
+                                                Mode baca saja. Upload CSV khusus Pemilik Toko atau Admin Keuangan.
+                                            </p>
                                         )}
 
-                                        <button
-                                            type="submit"
-                                            disabled={!canIngestCsv || !csvForm.data.file || csvForm.processing}
-                                            className="credix-btn-purple inline-flex items-center gap-2 px-5 min-h-[42px] text-[13.5px]"
-                                        >
-                                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                                                upload
+                                        <div className="flex flex-col gap-1.5">
+                                            <span className="font-label text-[12px] text-[#355240]">
+                                                Sumber Marketplace
                                             </span>
-                                            {csvForm.processing ? 'Memproses...' : 'Simpan Mutasi'}
-                                        </button>
-                                    </div>
-                                </form>
+                                            <div
+                                                className="flex flex-wrap gap-1.5"
+                                                role="group"
+                                                aria-label="Pilih marketplace"
+                                            >
+                                                {MARKETPLACE_CHIPS.map((mp) => {
+                                                    const active = csvForm.data.platform === mp.value;
+                                                    return (
+                                                        <button
+                                                            key={mp.value || 'auto'}
+                                                            type="button"
+                                                            disabled={!canIngestCsv}
+                                                            aria-pressed={active}
+                                                            onClick={() => csvForm.setData('platform', mp.value)}
+                                                            className={
+                                                                active
+                                                                    ? 'rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-3.5 min-h-[36px] font-label text-[12.5px] font-semibold'
+                                                                    : 'rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 text-[#355240] px-3.5 min-h-[36px] font-label text-[12.5px] hover:border-[#4A551F]'
+                                                            }
+                                                        >
+                                                            {mp.label}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
 
-                                <aside className="lg:col-span-5 credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                                    <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
-                                        <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
-                                            Alur Singkat 3 Langkah
-                                        </h2>
-                                        <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF1DC] px-2.5 py-0.5 font-label text-[11.5px] font-semibold text-[#15473E]">
-                                            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
-                                                bolt
+                                        <div className="flex flex-col gap-1.5">
+                                            <label
+                                                htmlFor="csv-file-input"
+                                                onDragOver={(e) => {
+                                                    e.preventDefault();
+                                                    if (canIngestCsv) {
+                                                        setCsvDragOver(true);
+                                                    }
+                                                }}
+                                                onDragLeave={() => setCsvDragOver(false)}
+                                                onDrop={handleCsvDrop}
+                                                className={`cursor-pointer rounded-[18px] border-2 border-dashed p-6 flex flex-col items-center text-center gap-2 transition-colors ${
+                                                    csvDragOver
+                                                        ? 'border-[#4A551F] bg-[#EDF1DC]/60'
+                                                        : 'border-[#1F3D2B]/22 bg-[#FAF8F3] hover:border-[#4A551F]/70'
+                                                }`}
+                                            >
+                                                <span
+                                                    className="material-symbols-outlined text-[34px] text-[#4A551F]"
+                                                    aria-hidden="true"
+                                                >
+                                                    {csvForm.data.file ? 'task' : 'upload_file'}
+                                                </span>
+                                                {csvForm.data.file ? (
+                                                    <>
+                                                        <span className="font-mono text-[13px] font-semibold text-[#1F3D2B]">
+                                                            {csvForm.data.file.name}
+                                                        </span>
+                                                        <span className="font-body text-[12px] text-[#355240]">
+                                                            {formatFileSize(csvForm.data.file.size)} · Klik untuk ganti
+                                                            file
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <span className="font-label text-[14px] font-semibold text-[#1F3D2B]">
+                                                            Pilih atau seret file .csv ke sini
+                                                        </span>
+                                                        <span className="font-body text-[12px] text-[#355240]">
+                                                            Maksimal 10 MB · Format standar Seller Center
+                                                        </span>
+                                                    </>
+                                                )}
+                                                <input
+                                                    id="csv-file-input"
+                                                    name="file"
+                                                    ref={csvRef}
+                                                    type="file"
+                                                    accept=".csv,text/csv"
+                                                    disabled={!canIngestCsv}
+                                                    onChange={(e) => inspectPickedCsv(e.target.files?.[0] ?? null)}
+                                                    aria-invalid={Boolean(csvForm.errors.file)}
+                                                    aria-describedby={
+                                                        csvForm.errors.file ? 'csv-file-error' : undefined
+                                                    }
+                                                    className="sr-only"
+                                                />
+                                            </label>
+                                            <FormError
+                                                id="csv-file-error"
+                                                message={csvForm.errors.file}
+                                                errorKey={errorPulse}
+                                                tone="on-light"
+                                            />
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                            {detectedHeaders.length > 0 ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSchemaModalOpen(true)}
+                                                    className="inline-flex items-center gap-1 font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2"
+                                                >
+                                                    <span
+                                                        className="material-symbols-outlined text-[16px]"
+                                                        aria-hidden="true"
+                                                    >
+                                                        check_circle
+                                                    </span>
+                                                    {detectedHeaders.length} kolom terbaca · Atur jika perlu
+                                                </button>
+                                            ) : (
+                                                <span className="font-body text-[12px] text-[#355240]">
+                                                    Duplikat pesanan dilewati otomatis
+                                                </span>
+                                            )}
+
+                                            <button
+                                                type="submit"
+                                                disabled={!canIngestCsv || !csvForm.data.file || csvForm.processing}
+                                                className="credix-btn-purple inline-flex items-center gap-2 px-5 min-h-[42px] text-[13.5px]"
+                                            >
+                                                <span
+                                                    className="material-symbols-outlined text-[18px]"
+                                                    aria-hidden="true"
+                                                >
+                                                    upload
+                                                </span>
+                                                {csvForm.processing ? 'Memproses...' : 'Simpan Mutasi'}
+                                            </button>
+                                        </div>
+                                    </form>
+
+                                    <aside className="lg:col-span-5 credix-card rounded-[24px] p-6 flex flex-col gap-4">
+                                        <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                                            <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                                Alur Singkat 3 Langkah
+                                            </h2>
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF1DC] px-2.5 py-0.5 font-label text-[11.5px] font-semibold text-[#15473E]">
+                                                <span
+                                                    className="material-symbols-outlined text-[14px]"
+                                                    aria-hidden="true"
+                                                >
+                                                    bolt
+                                                </span>
+                                                Cepat
                                             </span>
-                                            Cepat
-                                        </span>
-                                    </div>
+                                        </div>
 
-                                    <ol className="flex flex-col gap-3.5">
-                                        <li className="flex items-start gap-3">
-                                            <div className="w-9 h-9 rounded-full bg-[#E8DCC4] text-[#1F3D2B] inline-flex items-center justify-center shrink-0">
-                                                <span
-                                                    className="material-symbols-outlined text-[19px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    storefront
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
-                                                    1. Unduh CSV Seller Center
-                                                </p>
-                                                <p className="font-body text-[12.5px] text-[#355240]">
-                                                    Laporan pencairan Shopee, TikTok, atau Tokopedia.
-                                                </p>
-                                            </div>
-                                        </li>
-                                        <li className="flex items-start gap-3">
-                                            <div className="w-9 h-9 rounded-full bg-[#E8DCC4] text-[#1F3D2B] inline-flex items-center justify-center shrink-0">
-                                                <span
-                                                    className="material-symbols-outlined text-[19px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    auto_awesome
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
-                                                    2. Upload di Sini
-                                                </p>
-                                                <p className="font-body text-[12.5px] text-[#355240]">
-                                                    Admin, ongkir retur COD, dan pajak langsung dicocokkan.
-                                                </p>
-                                            </div>
-                                        </li>
-                                        <li className="flex items-start gap-3">
-                                            <div className="w-9 h-9 rounded-full bg-[#EDF1DC] text-[#15473E] inline-flex items-center justify-center shrink-0">
-                                                <span
-                                                    className="material-symbols-outlined text-[19px]"
-                                                    aria-hidden="true"
-                                                >
-                                                    fact_check
-                                                </span>
-                                            </div>
-                                            <div>
-                                                <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
-                                                    3. Periksa di Cek Toko
-                                                </p>
-                                                <p className="font-body text-[12.5px] text-[#355240]">
-                                                    Selisih siap diklaim muncul di Cek Toko Otomatis.
-                                                </p>
-                                            </div>
-                                        </li>
-                                    </ol>
-                                </aside>
-                            </section>
+                                        <ol className="flex flex-col gap-3.5">
+                                            <li className="flex items-start gap-3">
+                                                <div className="w-9 h-9 rounded-full bg-[#E8DCC4] text-[#1F3D2B] inline-flex items-center justify-center shrink-0">
+                                                    <span
+                                                        className="material-symbols-outlined text-[19px]"
+                                                        aria-hidden="true"
+                                                    >
+                                                        storefront
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
+                                                        1. Unduh CSV Seller Center
+                                                    </p>
+                                                    <p className="font-body text-[12.5px] text-[#355240]">
+                                                        Laporan pencairan Shopee, TikTok, atau Tokopedia.
+                                                    </p>
+                                                </div>
+                                            </li>
+                                            <li className="flex items-start gap-3">
+                                                <div className="w-9 h-9 rounded-full bg-[#E8DCC4] text-[#1F3D2B] inline-flex items-center justify-center shrink-0">
+                                                    <span
+                                                        className="material-symbols-outlined text-[19px]"
+                                                        aria-hidden="true"
+                                                    >
+                                                        auto_awesome
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
+                                                        2. Upload di Sini
+                                                    </p>
+                                                    <p className="font-body text-[12.5px] text-[#355240]">
+                                                        Admin, ongkir retur COD, dan pajak langsung dicocokkan.
+                                                    </p>
+                                                </div>
+                                            </li>
+                                            <li className="flex items-start gap-3">
+                                                <div className="w-9 h-9 rounded-full bg-[#EDF1DC] text-[#15473E] inline-flex items-center justify-center shrink-0">
+                                                    <span
+                                                        className="material-symbols-outlined text-[19px]"
+                                                        aria-hidden="true"
+                                                    >
+                                                        fact_check
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <p className="font-label text-[13.5px] font-semibold text-[#1F3D2B]">
+                                                        3. Periksa di Cek Toko
+                                                    </p>
+                                                    <p className="font-body text-[12.5px] text-[#355240]">
+                                                        Selisih siap diklaim muncul di Cek Toko Otomatis.
+                                                    </p>
+                                                </div>
+                                            </li>
+                                        </ol>
+                                    </aside>
+                                </section>
+                            </FeatureGate>
                         ) : (
                             /* FULL-WIDTH PAGINATED E-BUPOT TABLE + UPLOAD & DETAIL MODALS (PRO TIER) */
                             <FeatureGate
@@ -1222,292 +1301,162 @@ export default function IngestIndex({
             {/* TAB 2: MODAL PRODUK (FULL-WIDTH PAGINATED TABLE + MODAL FORM) */}
             <div role="tabpanel" aria-labelledby="tab-skus" hidden={!canViewFinancials || activeTab !== 'skus'}>
                 {canViewFinancials && activeTab === 'skus' && (
-                    <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3.5">
-                            <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-[10px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
-                                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                                        inventory_2
+                    <FeatureGate
+                        featureKey="ingest.skus"
+                        permission="sales.ingest"
+                        minTier="free"
+                        title="Daftar Produk & Modal (HPP)"
+                    >
+                        <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3.5">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-9 h-9 rounded-[10px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
+                                        <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                                            inventory_2
+                                        </span>
+                                    </div>
+                                    <div>
+                                        <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
+                                            Daftar Produk &amp; Modal (HPP)
+                                        </h2>
+                                        <p className="font-body text-[12.5px] text-[#355240]">
+                                            Dipakai untuk menghitung margin bersih dan batas promo aman
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    disabled={!canIngestCsv}
+                                    onClick={openNewSkuModal}
+                                    className="credix-btn-purple inline-flex items-center gap-1.5 px-4 min-h-[38px] text-[13px]"
+                                >
+                                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                                        add
                                     </span>
-                                </div>
-                                <div>
-                                    <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                        Daftar Produk &amp; Modal (HPP)
-                                    </h2>
-                                    <p className="font-body text-[12.5px] text-[#355240]">
-                                        Dipakai untuk menghitung margin bersih dan batas promo aman
-                                    </p>
-                                </div>
+                                    Tambah Produk
+                                </button>
                             </div>
 
-                            <button
-                                type="button"
-                                disabled={!canIngestCsv}
-                                onClick={openNewSkuModal}
-                                className="credix-btn-purple inline-flex items-center gap-1.5 px-4 min-h-[38px] text-[13px]"
+                            <div
+                                tabIndex={0}
+                                role="region"
+                                aria-labelledby="sku-table-caption"
+                                className="overflow-x-auto"
                             >
-                                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                                    add
-                                </span>
-                                Tambah Produk
-                            </button>
-                        </div>
-
-                        <div tabIndex={0} role="region" aria-labelledby="sku-table-caption" className="overflow-x-auto">
-                            <table className="w-full text-left border-collapse">
-                                <caption id="sku-table-caption" className="sr-only">
-                                    Daftar harga jual, modal HPP, dan target margin produk toko
-                                </caption>
-                                <thead>
-                                    <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
-                                        <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
-                                            Produk
-                                        </th>
-                                        <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
-                                            Kategori
-                                        </th>
-                                        <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
-                                            Harga Jual
-                                        </th>
-                                        <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
-                                            Modal
-                                        </th>
-                                        <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
-                                            Kemasan
-                                        </th>
-                                        <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
-                                            Target
-                                        </th>
-                                        <th scope="col" className="py-2.5 text-right whitespace-nowrap">
-                                            Aksi
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-[#1F3D2B]/10 font-mono text-[12.5px] tabular-nums">
-                                    {pagedSkus.map((item) => (
-                                        <tr key={item.id} className="hover:bg-[#FAF8F3]/80">
-                                            <th scope="row" className="py-3 pr-4 font-normal">
-                                                <p className="font-mono font-semibold text-[#1F3D2B] whitespace-nowrap">
-                                                    {item.skuCode}
-                                                </p>
-                                                <p className="font-body text-[12px] text-[#355240]">{item.skuName}</p>
+                                <table className="w-full text-left border-collapse">
+                                    <caption id="sku-table-caption" className="sr-only">
+                                        Daftar harga jual, modal HPP, dan target margin produk toko
+                                    </caption>
+                                    <thead>
+                                        <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
+                                            <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
+                                                Produk
                                             </th>
-                                            <td className="py-3 pr-4 font-body text-[12.5px] text-[#355240] whitespace-nowrap">
-                                                {item.category}
-                                            </td>
-                                            <td className="py-3 pr-4 text-right whitespace-nowrap">
-                                                {formatRp(item.currentPriceIdr)}
-                                            </td>
-                                            <td className="py-3 pr-4 text-right whitespace-nowrap">
-                                                {formatRp(item.hppIdr)}
-                                            </td>
-                                            <td className="py-3 pr-4 text-right whitespace-nowrap">
-                                                {formatRp(item.packagingCostIdr)}
-                                            </td>
-                                            <td className="py-3 pr-4 text-right text-[#4A551F] font-semibold whitespace-nowrap">
-                                                {item.targetMarginPct.toFixed(1).replace('.', ',')}%
-                                            </td>
-                                            <td className="py-3 text-right whitespace-nowrap">
-                                                <button
-                                                    type="button"
-                                                    disabled={!canIngestCsv}
-                                                    aria-label={`Ubah modal ${item.skuCode}`}
-                                                    onClick={() => openEditSkuModal(item)}
-                                                    className="inline-flex items-center gap-1 rounded-full bg-[#E8DCC4]/75 px-3 min-h-[32px] font-label text-[12px] font-semibold text-[#1F3D2B] hover:bg-[#E8DCC4]"
-                                                >
-                                                    <span
-                                                        className="material-symbols-outlined text-[15px]"
-                                                        aria-hidden="true"
-                                                    >
-                                                        edit
-                                                    </span>
-                                                    Ubah
-                                                </button>
-                                            </td>
+                                            <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
+                                                Kategori
+                                            </th>
+                                            <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
+                                                Harga Jual
+                                            </th>
+                                            <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
+                                                Modal
+                                            </th>
+                                            <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
+                                                Kemasan
+                                            </th>
+                                            <th scope="col" className="py-2.5 pr-4 text-right whitespace-nowrap">
+                                                Target
+                                            </th>
+                                            <th scope="col" className="py-2.5 text-right whitespace-nowrap">
+                                                Aksi
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                    </thead>
+                                    <tbody className="divide-y divide-[#1F3D2B]/10 font-mono text-[12.5px] tabular-nums">
+                                        {pagedSkus.map((item) => (
+                                            <tr key={item.id} className="hover:bg-[#FAF8F3]/80">
+                                                <th scope="row" className="py-3 pr-4 font-normal">
+                                                    <p className="font-mono font-semibold text-[#1F3D2B] whitespace-nowrap">
+                                                        {item.skuCode}
+                                                    </p>
+                                                    <p className="font-body text-[12px] text-[#355240]">
+                                                        {item.skuName}
+                                                    </p>
+                                                </th>
+                                                <td className="py-3 pr-4 font-body text-[12.5px] text-[#355240] whitespace-nowrap">
+                                                    {item.category}
+                                                </td>
+                                                <td className="py-3 pr-4 text-right whitespace-nowrap">
+                                                    {formatRp(item.currentPriceIdr)}
+                                                </td>
+                                                <td className="py-3 pr-4 text-right whitespace-nowrap">
+                                                    {formatRp(item.hppIdr)}
+                                                </td>
+                                                <td className="py-3 pr-4 text-right whitespace-nowrap">
+                                                    {formatRp(item.packagingCostIdr)}
+                                                </td>
+                                                <td className="py-3 pr-4 text-right text-[#4A551F] font-semibold whitespace-nowrap">
+                                                    {item.targetMarginPct.toFixed(1).replace('.', ',')}%
+                                                </td>
+                                                <td className="py-3 text-right whitespace-nowrap">
+                                                    <button
+                                                        type="button"
+                                                        disabled={!canIngestCsv}
+                                                        aria-label={`Ubah modal ${item.skuCode}`}
+                                                        onClick={() => openEditSkuModal(item)}
+                                                        className="inline-flex items-center gap-1 rounded-full bg-[#E8DCC4]/75 px-3 min-h-[32px] font-label text-[12px] font-semibold text-[#1F3D2B] hover:bg-[#E8DCC4]"
+                                                    >
+                                                        <span
+                                                            className="material-symbols-outlined text-[15px]"
+                                                            aria-hidden="true"
+                                                        >
+                                                            edit
+                                                        </span>
+                                                        Ubah
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
 
-                        <Pagination
-                            page={skuPage}
-                            pageSize={PAGE_SIZE}
-                            totalItems={skus.length}
-                            onPageChange={setSkuPage}
-                            itemLabel="produk"
-                        />
-                    </section>
+                            <Pagination
+                                page={skuPage}
+                                pageSize={PAGE_SIZE}
+                                totalItems={skus.length}
+                                onPageChange={setSkuPage}
+                                itemLabel="produk"
+                            />
+                        </section>
+                    </FeatureGate>
                 )}
             </div>
 
             {/* TAB 3: FOTO PACKING (PAGINATED GALLERY + UPLOAD & PREVIEW MODALS) */}
             <div role="tabpanel" aria-labelledby="tab-evidence" hidden={activeTab !== 'evidence'}>
                 {activeTab === 'evidence' && (
-                    <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3.5">
-                            <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-[10px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
-                                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                                        photo_library
-                                    </span>
-                                </div>
-                                <div>
-                                    <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                        Brankas Foto Packing ({evidenceItems.length})
-                                    </h2>
-                                    <p className="font-body text-[12.5px] text-[#355240]">
-                                        Foto timbangan &amp; resi siap dilampirkan otomatis saat banding ongkir
-                                    </p>
-                                </div>
-                            </div>
-
-                            {canUploadEvidence && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setEvOcrResult(null);
-                                        setEvOcrError(null);
-                                        setEvidenceModalOpen(true);
-                                    }}
-                                    className="credix-btn-purple inline-flex items-center gap-1.5 px-4 min-h-[38px] text-[13px]"
-                                >
-                                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                                        add_a_photo
-                                    </span>
-                                    Upload Foto
-                                </button>
-                            )}
-                        </div>
-
-                        {evidenceItems.length === 0 ? (
-                            <p className="py-8 text-center font-body text-[13.5px] text-[#355240]">
-                                Belum ada foto bukti tersimpan. Klik Upload Foto untuk menambahkan foto resi/timbangan.
-                            </p>
-                        ) : (
-                            <>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    {pagedEvidence.map((item) => (
-                                        <article
-                                            key={item.id}
-                                            className="rounded-[18px] bg-[#E8DCC4]/55 border border-[#1F3D2B]/12 overflow-hidden flex flex-col"
-                                        >
-                                            <button
-                                                type="button"
-                                                aria-label={`Perbesar foto ${item.orderCode}`}
-                                                onClick={() => setSelectedEvidence(item)}
-                                                className="group relative block w-full overflow-hidden bg-[#FAF8F3] border-b border-[#1F3D2B]/12"
-                                            >
-                                                <img
-                                                    src={item.imageUrl}
-                                                    alt={`Bukti packing pesanan ${item.orderCode}`}
-                                                    width={640}
-                                                    height={360}
-                                                    loading="lazy"
-                                                    className="w-full h-44 object-cover group-hover:scale-[1.02] transition-transform duration-200"
-                                                />
-                                            </button>
-                                            <div className="p-4 flex flex-col gap-1.5 flex-1 justify-between">
-                                                <div className="flex flex-col gap-1">
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <span className="font-mono text-[13.5px] font-bold text-[#1F3D2B]">
-                                                            {item.orderCode}
-                                                        </span>
-                                                        <span className="rounded-full bg-white/80 px-2.5 py-0.5 font-mono text-[11.5px] font-semibold text-[#4A551F] tabular-nums">
-                                                            {item.weight}
-                                                        </span>
-                                                    </div>
-                                                    <p className="font-body text-[12.5px] text-[#1F3D2B]/85 line-clamp-2">
-                                                        {item.description}
-                                                    </p>
-                                                </div>
-                                                <div className="pt-2 mt-1 border-t border-[#1F3D2B]/12 flex items-center justify-between gap-2 text-[11.5px]">
-                                                    <span className="font-body text-[#355240] truncate">
-                                                        {item.uploadedBy}
-                                                    </span>
-                                                    <span
-                                                        title={item.fullHash}
-                                                        className="inline-flex items-center gap-1 font-label font-semibold text-[#15473E] shrink-0"
-                                                    >
-                                                        <span
-                                                            className="material-symbols-outlined text-[15px]"
-                                                            aria-hidden="true"
-                                                        >
-                                                            verified
-                                                        </span>
-                                                        Sah
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </article>
-                                    ))}
-                                </div>
-
-                                <Pagination
-                                    page={evidencePage}
-                                    pageSize={PAGE_SIZE}
-                                    totalItems={evidenceItems.length}
-                                    onPageChange={setEvidencePage}
-                                    itemLabel="foto"
-                                />
-                            </>
-                        )}
-                    </section>
-                )}
-            </div>
-
-            {/* TAB 4: RETUR COD (QUEUE PILLS + FULL-WIDTH PAGINATED TABLE + MODAL FORM) */}
-            <div role="tabpanel" aria-labelledby="tab-returns" hidden={activeTab !== 'returns'}>
-                {activeTab === 'returns' && (
-                    <div className="flex flex-col gap-5">
-                        {uninspectedReturns.length > 0 && (
-                            <section className="rounded-[20px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/14 p-4 flex flex-col gap-2.5">
-                                <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2">
-                                        <span
-                                            className="material-symbols-outlined text-[19px] text-[#4A551F]"
-                                            aria-hidden="true"
-                                        >
-                                            local_shipping
-                                        </span>
-                                        <h2 className="font-title text-[15px] font-semibold text-[#1F3D2B]">
-                                            Paket Retur Perlu Dicek ({uninspectedReturns.length})
-                                        </h2>
-                                    </div>
-                                    <span className="font-body text-[12px] text-[#355240]">
-                                        Klik pesanan untuk langsung catat
-                                    </span>
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                    {uninspectedReturns.slice(0, 10).map((cand) => (
-                                        <button
-                                            key={cand.orderCode}
-                                            type="button"
-                                            disabled={!canUploadEvidence}
-                                            onClick={() => openReturnModal(cand)}
-                                            className="rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3.5 min-h-[36px] font-mono text-[12px] text-[#1F3D2B] hover:border-[#4A551F] transition-colors"
-                                        >
-                                            {cand.orderCode} · {cand.skuCode}
-                                        </button>
-                                    ))}
-                                </div>
-                            </section>
-                        )}
-
+                    <FeatureGate
+                        featureKey="ingest.vault"
+                        permission="vault.upload"
+                        minTier="free"
+                        title="Brankas Foto Packing SHA-256"
+                    >
                         <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
                             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3.5">
                                 <div className="flex items-center gap-3">
                                     <div className="w-9 h-9 rounded-[10px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
                                         <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                                            assignment_return
+                                            photo_library
                                         </span>
                                     </div>
                                     <div>
                                         <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
-                                            Riwayat Cek Retur COD ({returnInspections.length})
+                                            Brankas Foto Packing ({evidenceItems.length})
                                         </h2>
                                         <p className="font-body text-[12.5px] text-[#355240]">
-                                            Paket utuh masuk stok · Rusak/hilang diteruskan ke klaim
+                                            Foto timbangan &amp; resi siap dilampirkan otomatis saat banding ongkir
                                         </p>
                                     </div>
                                 </div>
@@ -1515,169 +1464,427 @@ export default function IngestIndex({
                                 {canUploadEvidence && (
                                     <button
                                         type="button"
-                                        onClick={() => openReturnModal()}
+                                        onClick={() => {
+                                            setEvOcrResult(null);
+                                            setEvOcrError(null);
+                                            setEvidenceModalOpen(true);
+                                        }}
                                         className="credix-btn-purple inline-flex items-center gap-1.5 px-4 min-h-[38px] text-[13px]"
                                     >
                                         <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                                            add
+                                            add_a_photo
                                         </span>
-                                        Catat Retur
+                                        Upload Foto
                                     </button>
                                 )}
                             </div>
 
-                            {returnInspections.length === 0 ? (
+                            {evidenceItems.length === 0 ? (
                                 <p className="py-8 text-center font-body text-[13.5px] text-[#355240]">
-                                    Belum ada catatan retur. Klik Catat Retur atau pilih antrean pesanan di atas.
+                                    Belum ada foto bukti tersimpan. Klik Upload Foto untuk menambahkan foto
+                                    resi/timbangan.
                                 </p>
                             ) : (
                                 <>
-                                    <div
-                                        tabIndex={0}
-                                        role="region"
-                                        aria-labelledby="returns-table-caption"
-                                        className="overflow-x-auto"
-                                    >
-                                        <table className="w-full text-left border-collapse">
-                                            <caption id="returns-table-caption" className="sr-only">
-                                                Riwayat pemeriksaan fisik paket retur COD
-                                            </caption>
-                                            <thead>
-                                                <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
-                                                    <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
-                                                        Pesanan
-                                                    </th>
-                                                    <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
-                                                        Kondisi
-                                                    </th>
-                                                    <th scope="col" className="py-2.5 pr-4">
-                                                        Ringkasan
-                                                    </th>
-                                                    {canViewFinancials && (
-                                                        <th
-                                                            scope="col"
-                                                            className="py-2.5 pr-4 text-right whitespace-nowrap"
-                                                        >
-                                                            Klaim
-                                                        </th>
-                                                    )}
-                                                    <th
-                                                        scope="col"
-                                                        className="py-2.5 pr-4 text-right whitespace-nowrap"
-                                                    >
-                                                        Status
-                                                    </th>
-                                                    <th scope="col" className="py-2.5 text-right whitespace-nowrap">
-                                                        Detail
-                                                    </th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-[#1F3D2B]/10 font-body text-[13px]">
-                                                {pagedReturns.map((row) => (
-                                                    <tr key={row.id} className="hover:bg-[#FAF8F3]/80">
-                                                        <th
-                                                            scope="row"
-                                                            className="py-3 pr-4 font-normal whitespace-nowrap"
-                                                        >
-                                                            <p className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">
-                                                                {row.orderCode}
-                                                            </p>
-                                                            <p className="font-mono text-[11px] uppercase text-[#4A551F]">
-                                                                {row.platform} · {row.weightGrams}g
-                                                            </p>
-                                                        </th>
-                                                        <td className="py-3 pr-4 whitespace-nowrap">
-                                                            <span
-                                                                className={
-                                                                    row.physicalCondition === 'good_restock'
-                                                                        ? 'inline-flex items-center gap-1 font-semibold text-[#15473E]'
-                                                                        : 'inline-flex items-center gap-1 font-semibold text-[#7A1F1A]'
-                                                                }
-                                                            >
-                                                                <span
-                                                                    className="material-symbols-outlined text-[15px]"
-                                                                    aria-hidden="true"
-                                                                >
-                                                                    {row.physicalCondition === 'good_restock'
-                                                                        ? 'check_circle'
-                                                                        : row.physicalCondition === 'lost_in_transit'
-                                                                          ? 'inventory_2'
-                                                                          : 'report_problem'}
-                                                                </span>
-                                                                {row.physicalCondition === 'good_restock'
-                                                                    ? 'Utuh'
-                                                                    : row.physicalCondition === 'lost_in_transit'
-                                                                      ? 'Hilang'
-                                                                      : 'Rusak'}
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                        {pagedEvidence.map((item) => (
+                                            <article
+                                                key={item.id}
+                                                className="rounded-[18px] bg-[#E8DCC4]/55 border border-[#1F3D2B]/12 overflow-hidden flex flex-col"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Perbesar foto ${item.orderCode}`}
+                                                    onClick={() => setSelectedEvidence(item)}
+                                                    className="group relative block w-full overflow-hidden bg-[#FAF8F3] border-b border-[#1F3D2B]/12"
+                                                >
+                                                    <img
+                                                        src={item.imageUrl}
+                                                        alt={`Bukti packing pesanan ${item.orderCode}`}
+                                                        width={640}
+                                                        height={360}
+                                                        loading="lazy"
+                                                        className="w-full h-44 object-cover group-hover:scale-[1.02] transition-transform duration-200"
+                                                    />
+                                                </button>
+                                                <div className="p-4 flex flex-col gap-1.5 flex-1 justify-between">
+                                                    <div className="flex flex-col gap-1">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="font-mono text-[13.5px] font-bold text-[#1F3D2B]">
+                                                                {item.orderCode}
                                                             </span>
-                                                        </td>
-                                                        <td className="py-3 pr-4 text-[12.5px] text-[#355240] max-w-[260px] truncate">
-                                                            {row.notes}
-                                                        </td>
-                                                        {canViewFinancials && (
-                                                            <td className="py-3 pr-4 text-right font-mono text-[12.5px] tabular-nums whitespace-nowrap">
-                                                                {formatRp(row.claimAmountIdr ?? 0)}
-                                                            </td>
-                                                        )}
-                                                        <td className="py-3 pr-4 text-right font-label text-[12px] font-semibold whitespace-nowrap">
-                                                            {row.reviewStatus === 'restocked' && (
-                                                                <span className="inline-flex items-center rounded-full bg-[#EDF1DC] px-2.5 py-0.5 text-[#15473E]">
-                                                                    Masuk Stok
-                                                                </span>
-                                                            )}
-                                                            {row.reviewStatus === 'pending_owner' && (
-                                                                <span className="inline-flex items-center rounded-full bg-[#F7EEDB] px-2.5 py-0.5 text-[#613E0E]">
-                                                                    Tunggu Pemilik
-                                                                </span>
-                                                            )}
-                                                            {row.reviewStatus === 'approved_claim' && (
-                                                                <span className="inline-flex items-center rounded-full bg-[#EDF1DC] px-2.5 py-0.5 text-[#15473E]">
-                                                                    Siap Klaim
-                                                                </span>
-                                                            )}
-                                                            {row.reviewStatus === 'dismissed' && (
-                                                                <span className="inline-flex items-center rounded-full bg-[#E8DCC4] px-2.5 py-0.5 text-[#355240]">
-                                                                    Ditutup
-                                                                </span>
-                                                            )}
-                                                        </td>
-                                                        <td className="py-3 text-right whitespace-nowrap">
-                                                            <button
-                                                                type="button"
-                                                                aria-label={`Detail retur ${row.orderCode}`}
-                                                                onClick={() => setSelectedReturn(row)}
-                                                                className="inline-flex items-center gap-1 rounded-full bg-[#E8DCC4]/75 px-3 min-h-[32px] font-label text-[12px] font-semibold text-[#1F3D2B] hover:bg-[#E8DCC4]"
+                                                            <span className="rounded-full bg-white/80 px-2.5 py-0.5 font-mono text-[11.5px] font-semibold text-[#4A551F] tabular-nums">
+                                                                {item.weight}
+                                                            </span>
+                                                        </div>
+                                                        <p className="font-body text-[12.5px] text-[#1F3D2B]/85 line-clamp-2">
+                                                            {item.description}
+                                                        </p>
+                                                    </div>
+                                                    <div className="pt-2 mt-1 border-t border-[#1F3D2B]/12 flex items-center justify-between gap-2 text-[11.5px]">
+                                                        <span className="font-body text-[#355240] truncate">
+                                                            {item.uploadedBy}
+                                                        </span>
+                                                        <span
+                                                            title={item.fullHash}
+                                                            className="inline-flex items-center gap-1 font-label font-semibold text-[#15473E] shrink-0"
+                                                        >
+                                                            <span
+                                                                className="material-symbols-outlined text-[15px]"
+                                                                aria-hidden="true"
                                                             >
-                                                                <span
-                                                                    className="material-symbols-outlined text-[15px]"
-                                                                    aria-hidden="true"
-                                                                >
-                                                                    visibility
-                                                                </span>
-                                                                Detail
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
+                                                                verified
+                                                            </span>
+                                                            Sah
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            </article>
+                                        ))}
                                     </div>
 
                                     <Pagination
-                                        page={returnsPage}
+                                        page={evidencePage}
                                         pageSize={PAGE_SIZE}
-                                        totalItems={returnInspections.length}
-                                        onPageChange={setReturnsPage}
-                                        itemLabel="retur"
+                                        totalItems={evidenceItems.length}
+                                        onPageChange={setEvidencePage}
+                                        itemLabel="foto"
                                     />
                                 </>
                             )}
                         </section>
-                    </div>
+                    </FeatureGate>
+                )}
+            </div>
+
+            {/* TAB 4: RETUR COD (QUEUE PILLS + FULL-WIDTH PAGINATED TABLE + MODAL FORM) */}
+            <div role="tabpanel" aria-labelledby="tab-returns" hidden={activeTab !== 'returns'}>
+                {activeTab === 'returns' && (
+                    <FeatureGate
+                        featureKey="ingest.returns"
+                        permission="vault.upload"
+                        minTier="free"
+                        title="Cek Fisik Retur COD"
+                    >
+                        <div className="flex flex-col gap-5">
+                            {uninspectedReturns.length > 0 && (
+                                <section className="rounded-[20px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/14 p-4 flex flex-col gap-2.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <span
+                                                className="material-symbols-outlined text-[19px] text-[#4A551F]"
+                                                aria-hidden="true"
+                                            >
+                                                local_shipping
+                                            </span>
+                                            <h2 className="font-title text-[15px] font-semibold text-[#1F3D2B]">
+                                                Paket Retur Perlu Dicek ({uninspectedReturns.length})
+                                            </h2>
+                                        </div>
+                                        <span className="font-body text-[12px] text-[#355240]">
+                                            Klik pesanan untuk langsung catat
+                                        </span>
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {uninspectedReturns.slice(0, 10).map((cand) => (
+                                            <button
+                                                key={cand.orderCode}
+                                                type="button"
+                                                disabled={!canUploadEvidence}
+                                                onClick={() => openReturnModal(cand)}
+                                                className="rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/16 px-3.5 min-h-[36px] font-mono text-[12px] text-[#1F3D2B] hover:border-[#4A551F] transition-colors"
+                                            >
+                                                {cand.orderCode} · {cand.skuCode}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </section>
+                            )}
+
+                            <section className="credix-card rounded-[24px] p-6 flex flex-col gap-4">
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3.5">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-9 h-9 rounded-[10px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
+                                            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                                                assignment_return
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
+                                                Riwayat Cek Retur COD ({returnInspections.length})
+                                            </h2>
+                                            <p className="font-body text-[12.5px] text-[#355240]">
+                                                Paket utuh masuk stok · Rusak/hilang diteruskan ke klaim
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {canUploadEvidence && (
+                                        <button
+                                            type="button"
+                                            onClick={() => openReturnModal()}
+                                            className="credix-btn-purple inline-flex items-center gap-1.5 px-4 min-h-[38px] text-[13px]"
+                                        >
+                                            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                                                add
+                                            </span>
+                                            Catat Retur
+                                        </button>
+                                    )}
+                                </div>
+
+                                {returnInspections.length === 0 ? (
+                                    <p className="py-8 text-center font-body text-[13.5px] text-[#355240]">
+                                        Belum ada catatan retur. Klik Catat Retur atau pilih antrean pesanan di atas.
+                                    </p>
+                                ) : (
+                                    <>
+                                        <div
+                                            tabIndex={0}
+                                            role="region"
+                                            aria-labelledby="returns-table-caption"
+                                            className="overflow-x-auto"
+                                        >
+                                            <table className="w-full text-left border-collapse">
+                                                <caption id="returns-table-caption" className="sr-only">
+                                                    Riwayat pemeriksaan fisik paket retur COD
+                                                </caption>
+                                                <thead>
+                                                    <tr className="border-b border-[#1F3D2B]/12 font-label text-[11.5px] uppercase tracking-wider text-[#355240]">
+                                                        <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
+                                                            Pesanan
+                                                        </th>
+                                                        <th scope="col" className="py-2.5 pr-4 whitespace-nowrap">
+                                                            Kondisi
+                                                        </th>
+                                                        <th scope="col" className="py-2.5 pr-4">
+                                                            Ringkasan
+                                                        </th>
+                                                        {canViewFinancials && (
+                                                            <th
+                                                                scope="col"
+                                                                className="py-2.5 pr-4 text-right whitespace-nowrap"
+                                                            >
+                                                                Klaim
+                                                            </th>
+                                                        )}
+                                                        <th
+                                                            scope="col"
+                                                            className="py-2.5 pr-4 text-right whitespace-nowrap"
+                                                        >
+                                                            Status
+                                                        </th>
+                                                        <th scope="col" className="py-2.5 text-right whitespace-nowrap">
+                                                            Detail
+                                                        </th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-[#1F3D2B]/10 font-body text-[13px]">
+                                                    {pagedReturns.map((row) => (
+                                                        <tr key={row.id} className="hover:bg-[#FAF8F3]/80">
+                                                            <th
+                                                                scope="row"
+                                                                className="py-3 pr-4 font-normal whitespace-nowrap"
+                                                            >
+                                                                <p className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">
+                                                                    {row.orderCode}
+                                                                </p>
+                                                                <p className="font-mono text-[11px] uppercase text-[#4A551F]">
+                                                                    {row.platform} · {row.weightGrams}g
+                                                                </p>
+                                                            </th>
+                                                            <td className="py-3 pr-4 whitespace-nowrap">
+                                                                <span
+                                                                    className={
+                                                                        row.physicalCondition === 'good_restock'
+                                                                            ? 'inline-flex items-center gap-1 font-semibold text-[#15473E]'
+                                                                            : 'inline-flex items-center gap-1 font-semibold text-[#7A1F1A]'
+                                                                    }
+                                                                >
+                                                                    <span
+                                                                        className="material-symbols-outlined text-[15px]"
+                                                                        aria-hidden="true"
+                                                                    >
+                                                                        {row.physicalCondition === 'good_restock'
+                                                                            ? 'check_circle'
+                                                                            : row.physicalCondition ===
+                                                                                'lost_in_transit'
+                                                                              ? 'inventory_2'
+                                                                              : 'report_problem'}
+                                                                    </span>
+                                                                    {row.physicalCondition === 'good_restock'
+                                                                        ? 'Utuh'
+                                                                        : row.physicalCondition === 'lost_in_transit'
+                                                                          ? 'Hilang'
+                                                                          : 'Rusak'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 pr-4 text-[12.5px] text-[#355240] max-w-[260px] truncate">
+                                                                {row.notes}
+                                                            </td>
+                                                            {canViewFinancials && (
+                                                                <td className="py-3 pr-4 text-right font-mono text-[12.5px] tabular-nums whitespace-nowrap">
+                                                                    {formatRp(row.claimAmountIdr ?? 0)}
+                                                                </td>
+                                                            )}
+                                                            <td className="py-3 pr-4 text-right font-label text-[12px] font-semibold whitespace-nowrap">
+                                                                {row.reviewStatus === 'restocked' && (
+                                                                    <span className="inline-flex items-center rounded-full bg-[#EDF1DC] px-2.5 py-0.5 text-[#15473E]">
+                                                                        Masuk Stok
+                                                                    </span>
+                                                                )}
+                                                                {row.reviewStatus === 'pending_owner' && (
+                                                                    <span className="inline-flex items-center rounded-full bg-[#F7EEDB] px-2.5 py-0.5 text-[#613E0E]">
+                                                                        Tunggu Pemilik
+                                                                    </span>
+                                                                )}
+                                                                {row.reviewStatus === 'approved_claim' && (
+                                                                    <span className="inline-flex items-center rounded-full bg-[#EDF1DC] px-2.5 py-0.5 text-[#15473E]">
+                                                                        Siap Klaim
+                                                                    </span>
+                                                                )}
+                                                                {row.reviewStatus === 'dismissed' && (
+                                                                    <span className="inline-flex items-center rounded-full bg-[#E8DCC4] px-2.5 py-0.5 text-[#355240]">
+                                                                        Ditutup
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-3 text-right whitespace-nowrap">
+                                                                <button
+                                                                    type="button"
+                                                                    aria-label={`Detail retur ${row.orderCode}`}
+                                                                    onClick={() => setSelectedReturn(row)}
+                                                                    className="inline-flex items-center gap-1 rounded-full bg-[#E8DCC4]/75 px-3 min-h-[32px] font-label text-[12px] font-semibold text-[#1F3D2B] hover:bg-[#E8DCC4]"
+                                                                >
+                                                                    <span
+                                                                        className="material-symbols-outlined text-[15px]"
+                                                                        aria-hidden="true"
+                                                                    >
+                                                                        visibility
+                                                                    </span>
+                                                                    Detail
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        <Pagination
+                                            page={returnsPage}
+                                            pageSize={PAGE_SIZE}
+                                            totalItems={returnInspections.length}
+                                            onPageChange={setReturnsPage}
+                                            itemLabel="retur"
+                                        />
+                                    </>
+                                )}
+                            </section>
+                        </div>
+                    </FeatureGate>
                 )}
             </div>
 
             {/* MODAL 1: FORMAT & ATUR KOLOM CSV */}
+            <Modal
+                open={storesModalOpen}
+                onClose={() => setStoresModalOpen(false)}
+                title="Kelola Toko Marketplace Aktif"
+                subtitle={`Saat ini ${storeCount}${typeof maxStores === 'number' ? ` dari maksimal ${maxStores}` : ''} toko aktif sesuai paket Anda.`}
+                icon="store"
+                size="md"
+                footer={
+                    <button
+                        type="button"
+                        onClick={() => setStoresModalOpen(false)}
+                        className="credix-btn-solid px-5 min-h-[40px]"
+                    >
+                        Selesai
+                    </button>
+                }
+            >
+                <div className="flex flex-col gap-4">
+                    {stores.length === 0 ? (
+                        <p className="font-body text-[13px] text-[#355240]">
+                            Belum ada kanal toko terdaftar. Tambahkan toko di bawah atau langsung unggah CSV.
+                        </p>
+                    ) : (
+                        <ul className="divide-y divide-[#1F3D2B]/10 rounded-[16px] border border-[#1F3D2B]/12 bg-white">
+                            {stores.map((store) => (
+                                <li key={store.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <p className="font-title text-[13.5px] font-semibold text-[#1F3D2B] truncate">
+                                            {store.name}
+                                        </p>
+                                        <p className="font-mono text-[11.5px] text-[#355240]">
+                                            {store.platform.toUpperCase()} · {store.orderCount} pesanan ·{' '}
+                                            {(store.contractFeeBps / 100).toFixed(1)}% admin
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={store.active}
+                                        disabled={togglingStoreId === store.id}
+                                        onClick={() => handleToggleStore(store)}
+                                        className={
+                                            store.active
+                                                ? 'min-h-[34px] rounded-full bg-[#EDF1DC] border border-[#4A551F]/30 text-[#15473E] px-3.5 font-label text-[12px] font-semibold shrink-0 disabled:opacity-60'
+                                                : 'min-h-[34px] rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/16 text-[#355240] px-3.5 font-label text-[12px] font-semibold shrink-0 disabled:opacity-60'
+                                        }
+                                    >
+                                        {togglingStoreId === store.id
+                                            ? 'Menyimpan...'
+                                            : store.active
+                                              ? 'Aktif'
+                                              : 'Nonaktif'}
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+
+                    <form
+                        onSubmit={handleCreateStore}
+                        className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 flex flex-col gap-3"
+                    >
+                        <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B]">
+                            Tambah Kanal Marketplace Baru
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <input
+                                type="text"
+                                required
+                                value={newStoreForm.data.name}
+                                onChange={(e) => newStoreForm.setData('name', e.target.value)}
+                                placeholder="Nama toko (mis. Shopee Mall)"
+                                className="sm:col-span-2 rounded-[10px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[38px] font-body text-[13px]"
+                            />
+                            <select
+                                value={newStoreForm.data.platform}
+                                onChange={(e) => newStoreForm.setData('platform', e.target.value)}
+                                className="rounded-[10px] bg-white border border-[#1F3D2B]/16 px-3 min-h-[38px] font-body text-[13px]"
+                            >
+                                <option value="shopee">Shopee</option>
+                                <option value="tiktok">TikTok Shop</option>
+                                <option value="tokopedia">Tokopedia</option>
+                            </select>
+                        </div>
+                        <FormError message={newStoreForm.errors.name || newStoreForm.errors.platform} />
+                        <div className="flex justify-end">
+                            <button
+                                type="submit"
+                                disabled={newStoreForm.processing}
+                                className="min-h-[36px] rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-4 font-label text-[12px] font-semibold disabled:opacity-60"
+                            >
+                                {newStoreForm.processing ? 'Menyimpan...' : '+ Tambah Toko'}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </Modal>
+
             <Modal
                 open={schemaModalOpen}
                 onClose={() => setSchemaModalOpen(false)}
@@ -2104,32 +2311,32 @@ export default function IngestIndex({
                         />
                     </label>
 
-                    {evForm.data.image &&
-                        (ocrAccess.canAct ? (
-                            <button
-                                type="button"
-                                disabled={!canUploadEvidence || Boolean(evOcrStage)}
-                                onClick={handleScanEvidenceOcr}
-                                className="credix-btn w-full inline-flex items-center justify-center gap-2 min-h-[40px] text-[13px]"
-                            >
-                                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                                    document_scanner
-                                </span>
-                                {evOcrStage ? evOcrStage : 'Baca Otomatis dari Foto (OCR)'}
-                            </button>
-                        ) : (
-                            <Link
-                                href={`/billing?plan=${ocrAccess.requiredTier === 'free' ? 'plus' : ocrAccess.requiredTier}`}
-                                className="min-h-[40px] w-full rounded-full bg-[#E8DCC4]/80 border border-[#1F3D2B]/14 px-4 font-label text-[12.5px] font-semibold text-[#1F3D2B] hover:bg-[#E8DCC4] inline-flex items-center justify-center gap-2 transition-colors"
-                            >
-                                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                                    workspace_premium
-                                </span>
-                                <span>
-                                    Baca Otomatis OCR · Paket {ocrAccess.requiredTier === 'pro' ? 'Pro' : 'Plus'}
-                                </span>
-                            </Link>
-                        ))}
+                    {evForm.data.image && (
+                        <div className="flex flex-col gap-2">
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    disabled={!canUploadEvidence || !ocrAccess.canAct || Boolean(evOcrStage)}
+                                    onClick={handleScanEvidenceOcr}
+                                    className="credix-btn flex-1 inline-flex items-center justify-center gap-2 min-h-[40px] text-[13px] disabled:opacity-55"
+                                >
+                                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                                        document_scanner
+                                    </span>
+                                    <span>{evOcrStage ? evOcrStage : 'Baca Otomatis dari Foto (OCR)'}</span>
+                                    {!ocrAccess.canAct && <PlanTierBadge tier={ocrAccess.requiredTier} />}
+                                </button>
+                                {!ocrAccess.canAct && ocrAccess.lockReason === 'tier_locked' && (
+                                    <Link
+                                        href={`/billing?plan=${ocrAccess.requiredTier === 'free' ? 'plus' : ocrAccess.requiredTier}`}
+                                        className="min-h-[40px] rounded-full bg-[#1F3D2B] text-[#FAF8F3] hover:bg-[#13261B] px-3.5 font-label text-[12px] font-semibold inline-flex items-center gap-1 shrink-0 transition-colors"
+                                    >
+                                        <span>Upgrade</span>
+                                    </Link>
+                                )}
+                            </div>
+                        </div>
+                    )}
 
                     {evOcrError && (
                         <p role="alert" className="font-body text-[12.5px] text-[#7A1F1A]">
@@ -2305,32 +2512,30 @@ export default function IngestIndex({
                                 className="sr-only"
                             />
                         </label>
-                        {retForm.data.image &&
-                            (ocrAccess.canAct ? (
+                        {retForm.data.image && (
+                            <div className="flex items-center gap-2">
                                 <button
                                     type="button"
-                                    disabled={!canUploadEvidence || Boolean(retOcrStage)}
+                                    disabled={!canUploadEvidence || !ocrAccess.canAct || Boolean(retOcrStage)}
                                     onClick={handleScanReturnOcr}
-                                    className="credix-btn w-full inline-flex items-center justify-center gap-1.5 min-h-[38px] text-[12.5px]"
+                                    className="credix-btn flex-1 inline-flex items-center justify-center gap-1.5 min-h-[38px] text-[12.5px] disabled:opacity-55"
                                 >
                                     <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                                         document_scanner
                                     </span>
-                                    {retOcrStage ? retOcrStage : 'Scan Nomor Resi dari Foto'}
+                                    <span>{retOcrStage ? retOcrStage : 'Scan Nomor Resi dari Foto'}</span>
+                                    {!ocrAccess.canAct && <PlanTierBadge tier={ocrAccess.requiredTier} />}
                                 </button>
-                            ) : (
-                                <Link
-                                    href={`/billing?plan=${ocrAccess.requiredTier === 'free' ? 'plus' : ocrAccess.requiredTier}`}
-                                    className="min-h-[38px] w-full rounded-full bg-[#E8DCC4]/80 border border-[#1F3D2B]/14 px-4 font-label text-[12px] font-semibold text-[#1F3D2B] hover:bg-[#E8DCC4] inline-flex items-center justify-center gap-1.5 transition-colors"
-                                >
-                                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                                        workspace_premium
-                                    </span>
-                                    <span>
-                                        Scan Resi OCR · Paket {ocrAccess.requiredTier === 'pro' ? 'Pro' : 'Plus'}
-                                    </span>
-                                </Link>
-                            ))}
+                                {!ocrAccess.canAct && ocrAccess.lockReason === 'tier_locked' && (
+                                    <Link
+                                        href={`/billing?plan=${ocrAccess.requiredTier === 'free' ? 'plus' : ocrAccess.requiredTier}`}
+                                        className="min-h-[38px] rounded-full bg-[#1F3D2B] text-[#FAF8F3] hover:bg-[#13261B] px-3.5 font-label text-[12px] font-semibold inline-flex items-center gap-1 shrink-0 transition-colors"
+                                    >
+                                        <span>Upgrade</span>
+                                    </Link>
+                                )}
+                            </div>
+                        )}
                         {retOcrError && (
                             <p role="alert" className="font-body text-[12px] text-[#7A1F1A]">
                                 {retOcrError}

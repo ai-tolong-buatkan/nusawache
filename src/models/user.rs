@@ -43,6 +43,8 @@ pub struct User {
     pub role: String,
     #[default]
     pub plan_tier: String,
+    pub plan_expires_at: Option<Timestamp>,
+    pub trial_used_at: Option<Timestamp>,
     #[default]
     pub entity_name: String,
     #[default]
@@ -120,6 +122,24 @@ impl User {
 
     pub fn is_owner(&self) -> bool {
         self.role == ROLE_OWNER
+    }
+
+    pub fn is_paid_plan_expired(&self) -> bool {
+        if self.is_super_admin() {
+            return false;
+        }
+        matches!(self.plan_tier.trim(), PLAN_PLUS | PLAN_PRO)
+            && self
+                .plan_expires_at
+                .is_some_and(|exp| exp <= laravel::now().timestamp())
+    }
+
+    pub fn can_start_free_trial(&self) -> bool {
+        !self.is_super_admin()
+            && self.team_owner_id.is_none()
+            && !self.is_sandbox
+            && self.trial_used_at.is_none()
+            && (self.plan_tier.trim().is_empty() || self.plan_tier.trim() == PLAN_FREE)
     }
 
     pub fn is_locked(&self) -> bool {

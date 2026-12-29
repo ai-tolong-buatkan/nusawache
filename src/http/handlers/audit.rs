@@ -38,7 +38,14 @@ fn claim_status_label(status: &str) -> &'static str {
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let owner_id = user.owner_id();
-    let can_view_fin = user.can_view_financials();
+    let perms = crate::models::user_permissions(&user).await?;
+    let can_view_fin = user.can_view_financials()
+        || perms.iter().any(|perm| {
+            matches!(
+                perm.as_str(),
+                "sales.ingest" | "agent.run" | "tax.export" | "tax.coretax"
+            )
+        });
     if !can_view_fin {
         return Ok(inertia::render(
             "Audit/Index",
@@ -144,18 +151,16 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
         })
         .collect();
 
-    let perms = crate::models::user_permissions(&user).await?;
-
     Ok(inertia::render(
         "Audit/Index",
         props! {
             packs => pack_props,
             logs => log_props,
             teamMembers => team_members,
-            canExportTax => user.can_export_tax() && perms.iter().any(|p| p == "tax.coretax"),
-            canDispatchAlerts => user.can_dispatch_alerts() && perms.iter().any(|p| p == "alerts.dispatch"),
-            canUpdateClaimStatus => user.can_dispatch_alerts() && perms.iter().any(|p| p == "gate.approve_low"),
-            canManageTeam => user.can_manage_team() && perms.iter().any(|p| p == "team.manage"),
+            canExportTax => perms.iter().any(|p| p == "tax.coretax"),
+            canDispatchAlerts => perms.iter().any(|p| p == "alerts.dispatch"),
+            canUpdateClaimStatus => perms.iter().any(|p| p == "gate.approve_low"),
+            canManageTeam => user.team_owner_id.is_none() && perms.iter().any(|p| p == "team.manage"),
             isSandbox => user.is_sandbox,
             canViewFinancials => true,
         },
@@ -167,12 +172,7 @@ pub async fn update_pack_status(
     Params(id): Params<u64>,
     Valid(input): Valid<UpdatePackStatusInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_dispatch_alerts() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Pemilik Toko atau Admin Keuangan yang dapat memperbarui status klaim.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "gate.approve_low", "Perbarui Status Klaim").await?;
 
     let next_status = input.claim_status.trim().to_ascii_lowercase();
     if !ALLOWED_CLAIM_STATUSES.contains(&next_status.as_str()) {
@@ -270,7 +270,15 @@ pub async fn update_pack_status(
 }
 
 pub async fn download_pack(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<File> {
-    if !user.can_view_financials() {
+    let perms = crate::models::user_permissions(&user).await?;
+    let can_view_fin = user.can_view_financials()
+        || perms.iter().any(|perm| {
+            matches!(
+                perm.as_str(),
+                "sales.ingest" | "agent.run" | "tax.export" | "tax.coretax"
+            )
+        });
+    if !can_view_fin {
         return Err(laravel::abort_with(
             403,
             "Admin Gudang tidak memiliki akses mengunduh dokumen keuangan dan pajak.",
@@ -287,12 +295,6 @@ pub async fn download_pack(Authenticated(user): Authenticated<User>, Params(id):
         "coretax_csv" | "pmk37_letter_pdf" => {
             crate::models::ensure_user_permission(&user, "tax.coretax", "Unduh Dokumen Pajak Coretax PMK 37/2025")
                 .await?;
-            if !user.can_export_tax() {
-                return Err(laravel::abort_with(
-                    403,
-                    "Peran Anda tidak punya izin mengunduh dokumen pajak PMK 37/2025.",
-                ));
-            }
         }
         "pricing_snapshot" => {
             crate::models::ensure_user_permission(&user, "gate.approve_b", "Unduh Lampiran Revisi Harga Gerbang B")
@@ -311,12 +313,7 @@ pub async fn download_pack(Authenticated(user): Authenticated<User>, Params(id):
 }
 
 pub async fn dispatch_alerts(Authenticated(user): Authenticated<User>) -> laravel::Result<Redirect> {
-    if !user.can_dispatch_alerts() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Pemilik Toko atau Admin Keuangan yang dapat mengirim notifikasi peringatan keluar.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "alerts.dispatch", "Kirim Peringatan SLA").await?;
 
     let owner_id = user.owner_id();
     let rl_key = format!("nw_rl_alerts_{owner_id}");

@@ -32,6 +32,32 @@ export interface SubscriptionSyncResponse {
     message: string;
 }
 
+export interface SubscriptionCancelResponse {
+    status: string;
+    orderCode: string;
+    message: string;
+}
+
+export interface CheckoutQuoteResponse {
+    planTier: 'free' | 'plus' | 'pro';
+    billingCycle: BillingCycle;
+    itemName: string;
+    basePriceIdr: number;
+    prorateCreditIdr: number;
+    voucherDiscountIdr: number;
+    finalAmountIdr: number;
+    voucherCode?: string | null;
+    voucherDescription?: string | null;
+}
+
+export interface TrialActivationResponse {
+    mode: string;
+    orderCode: string;
+    planTier: string;
+    expiresAt?: string | null;
+    message: string;
+}
+
 interface MidtransSnapCallbacks {
     onSuccess?: (result: MidtransSnapResult) => void;
     onPending?: (result: MidtransSnapResult) => void;
@@ -50,6 +76,7 @@ declare global {
 
 let activeScriptUrl = '';
 let snapScriptPromise: Promise<boolean> | null = null;
+let checkoutInFlight = false;
 
 function readXsrfCookie(): string {
     if (typeof document === 'undefined') {
@@ -123,6 +150,84 @@ export async function syncSubscriptionOrder(orderCode: string): Promise<Subscrip
     };
 }
 
+export async function cancelSubscriptionOrder(orderCode: string): Promise<SubscriptionCancelResponse> {
+    const response = await fetch(`/billing/subscriptions/${encodeURIComponent(orderCode)}/cancel`, {
+        method: 'POST',
+        headers: {
+            Accept: 'application/json',
+            'X-XSRF-TOKEN': readXsrfCookie(),
+        },
+    });
+
+    const payload = (await response.json().catch(() => ({}))) as Partial<SubscriptionCancelResponse>;
+    if (!response.ok) {
+        throw new Error(payload.message ?? 'Gagal membatalkan invoice tertunda.');
+    }
+
+    return {
+        status: payload.status ?? 'canceled',
+        orderCode: payload.orderCode ?? orderCode,
+        message: payload.message ?? 'Invoice tertunda berhasil dibatalkan.',
+    };
+}
+
+export async function fetchCheckoutQuote(options: {
+    planTier: 'plus' | 'pro';
+    billingCycle: BillingCycle;
+    voucherCode?: string;
+}): Promise<CheckoutQuoteResponse> {
+    const params = new URLSearchParams({
+        plan_tier: options.planTier,
+        billing_cycle: options.billingCycle,
+    });
+    if (options.voucherCode?.trim()) {
+        params.set('voucher_code', options.voucherCode.trim());
+    }
+    const response = await fetch(`/billing/quote?${params.toString()}`, {
+        headers: { Accept: 'application/json' },
+    });
+    const payload = (await response.json().catch(() => ({}))) as Partial<CheckoutQuoteResponse> & {
+        message?: string;
+    };
+    if (!response.ok) {
+        throw new Error(payload.message ?? 'Kode voucher tidak dapat diterapkan.');
+    }
+    return {
+        planTier: (payload.planTier as 'plus' | 'pro') ?? options.planTier,
+        billingCycle: (payload.billingCycle as BillingCycle) ?? options.billingCycle,
+        itemName: payload.itemName ?? '',
+        basePriceIdr: payload.basePriceIdr ?? 0,
+        prorateCreditIdr: payload.prorateCreditIdr ?? 0,
+        voucherDiscountIdr: payload.voucherDiscountIdr ?? 0,
+        finalAmountIdr: payload.finalAmountIdr ?? 0,
+        voucherCode: payload.voucherCode ?? null,
+        voucherDescription: payload.voucherDescription ?? null,
+    };
+}
+
+export async function startSaasFreeTrial(planTier: 'plus' | 'pro'): Promise<TrialActivationResponse> {
+    const response = await fetch('/billing/trial', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-XSRF-TOKEN': readXsrfCookie(),
+        },
+        body: JSON.stringify({ plan_tier: planTier }),
+    });
+    const payload = (await response.json().catch(() => ({}))) as Partial<TrialActivationResponse>;
+    if (!response.ok) {
+        throw new Error(payload.message ?? 'Gagal mengaktifkan masa uji coba gratis.');
+    }
+    return {
+        mode: payload.mode ?? 'trial',
+        orderCode: payload.orderCode ?? '',
+        planTier: payload.planTier ?? planTier,
+        expiresAt: payload.expiresAt ?? null,
+        message: payload.message ?? 'Uji coba gratis 7 hari berhasil diaktifkan.',
+    };
+}
+
 export async function openMidtransSnapPopup(options: {
     token: string;
     redirectUrl?: string;
@@ -169,10 +274,12 @@ export async function openMidtransSnapPopup(options: {
                     });
             },
             onClose: () => {
-                onNotice?.(
-                    'Jendela Midtrans ditutup. Transaksi menunggu pembayaran tersimpan di menu Paket & Tagihan.',
-                );
-                router.reload();
+                onNotice?.('Jendela Midtrans ditutup. Memeriksa status terbaru transaksi di Paket & Tagihan...');
+                void syncSubscriptionOrder(orderCode)
+                    .catch(() => null)
+                    .finally(() => {
+                        router.reload();
+                    });
             },
         });
         return;
@@ -187,10 +294,12 @@ export async function openMidtransSnapPopup(options: {
 }
 
 interface CheckoutApiResponse {
-    mode?: 'free' | 'snap';
+    mode?: 'free' | 'snap' | 'voucher_free';
+    reused?: boolean;
     token?: string;
     redirectUrl?: string;
     orderCode?: string;
+    paymentExpiresAt?: string;
     planTier?: string;
     message?: string;
 }
@@ -198,47 +307,61 @@ interface CheckoutApiResponse {
 export async function checkoutSaasPlan(options: {
     planTier: 'free' | 'plus' | 'pro';
     billingCycle: BillingCycle;
+    voucherCode?: string;
     midtrans?: MidtransClientProp;
     onNotice?: (message: string) => void;
     onError?: (message: string) => void;
 }): Promise<void> {
-    const { planTier, billingCycle, midtrans, onNotice, onError } = options;
+    const { planTier, billingCycle, voucherCode, midtrans, onNotice, onError } = options;
 
-    const response = await fetch('/billing/checkout', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            'X-XSRF-TOKEN': readXsrfCookie(),
-        },
-        body: JSON.stringify({
-            plan_tier: planTier,
-            billing_cycle: billingCycle,
-        }),
-    });
-
-    const payload = (await response.json().catch(() => ({}))) as CheckoutApiResponse;
-    if (!response.ok) {
-        throw new Error(payload.message ?? 'Gagal membuat sesi pembayaran Midtrans.');
+    if (checkoutInFlight) {
+        throw new Error('Permintaan pembayaran sebelumnya masih diproses. Mohon tunggu sebentar.');
     }
 
-    if (payload.mode === 'free') {
-        onNotice?.(payload.message ?? 'Paket Free sudah aktif untuk toko Anda.');
-        router.reload();
-        return;
-    }
-
-    if (payload.mode === 'snap' && payload.token && payload.orderCode && midtrans) {
-        await openMidtransSnapPopup({
-            token: payload.token,
-            redirectUrl: payload.redirectUrl,
-            orderCode: payload.orderCode,
-            midtrans,
-            onNotice,
-            onError,
+    checkoutInFlight = true;
+    try {
+        const response = await fetch('/billing/checkout', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-XSRF-TOKEN': readXsrfCookie(),
+            },
+            body: JSON.stringify({
+                plan_tier: planTier,
+                billing_cycle: billingCycle,
+                voucher_code: voucherCode?.trim() || undefined,
+            }),
         });
-        return;
-    }
 
-    throw new Error('Respons pembayaran Midtrans tidak lengkap. Silakan muat ulang halaman.');
+        const payload = (await response.json().catch(() => ({}))) as CheckoutApiResponse;
+        if (!response.ok) {
+            throw new Error(payload.message ?? 'Gagal membuat sesi pembayaran Midtrans.');
+        }
+
+        if (payload.mode === 'free' || payload.mode === 'voucher_free') {
+            onNotice?.(payload.message ?? 'Paket langganan sudah aktif untuk toko Anda.');
+            router.reload();
+            return;
+        }
+
+        if (payload.mode === 'snap' && payload.token && payload.orderCode && midtrans) {
+            if (payload.reused && payload.message) {
+                onNotice?.(payload.message);
+            }
+            await openMidtransSnapPopup({
+                token: payload.token,
+                redirectUrl: payload.redirectUrl,
+                orderCode: payload.orderCode,
+                midtrans,
+                onNotice,
+                onError,
+            });
+            return;
+        }
+
+        throw new Error('Respons pembayaran Midtrans tidak lengkap. Silakan muat ulang halaman.');
+    } finally {
+        checkoutInFlight = false;
+    }
 }

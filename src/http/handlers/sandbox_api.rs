@@ -170,12 +170,7 @@ pub async fn check_ongkir(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<CheckOngkirInput>,
 ) -> laravel::Result<Json<Value>> {
-    if !user.can_view_financials() {
-        return Err(laravel::abort_with(
-            403,
-            "Admin Gudang tidak memiliki akses pengecekan tarif ongkir keuangan.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "sales.ingest", "Cek Tarif Ongkir Keuangan").await?;
 
     let rl_key = format!("nw_rl_ship_{}", user.owner_id());
     if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, SHIPPING_CHECK_MAX_PER_MIN, 60).await {
@@ -209,9 +204,7 @@ pub async fn check_tracking(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<CheckTrackingInput>,
 ) -> laravel::Result<Json<Value>> {
-    if !user.can_upload_evidence() && !user.can_view_financials() {
-        return Err(laravel::abort_with(403, "Peran Anda tidak diizinkan melacak resi."));
-    }
+    crate::models::ensure_user_permission(&user, "vault.upload", "Lacak Resi Pengiriman").await?;
 
     let rl_key = format!("nw_rl_track_{}", user.owner_id());
     if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, SHIPPING_CHECK_MAX_PER_MIN, 60).await {
@@ -232,12 +225,7 @@ pub async fn test_contract(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<TestContractInput>,
 ) -> laravel::Result<Json<Value>> {
-    if !user.can_view_financials() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Pemilik Toko, Admin Keuangan, atau Akuntan yang dapat menguji kontrak API.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "sales.ingest", "Uji Kontrak API Marketplace").await?;
 
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();

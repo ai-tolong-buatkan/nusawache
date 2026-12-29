@@ -10,6 +10,7 @@ use crate::services::totp::{constant_time_eq, random_bytes};
 
 pub const CYCLE_MONTHLY: &str = "monthly";
 pub const CYCLE_YEARLY: &str = "yearly";
+pub const SNAP_PAYMENT_TTL_MINUTES: i64 = 60;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -154,18 +155,23 @@ pub fn parse_midtrans_gross_amount_idr(raw: &str) -> Option<i64> {
 }
 
 pub fn map_midtrans_status(transaction_status: &str, fraud_status: Option<&str>) -> &'static str {
+    let fraud = fraud_status.map(str::trim).unwrap_or("");
+    if fraud.eq_ignore_ascii_case("deny") {
+        return "failed";
+    }
+
     match transaction_status.trim().to_ascii_lowercase().as_str() {
-        "settlement" => "paid",
-        "capture" => {
-            if fraud_status.is_some_and(|f| f.trim().eq_ignore_ascii_case("challenge")) {
+        "settlement" | "capture" => {
+            if fraud.eq_ignore_ascii_case("challenge") {
                 "pending"
             } else {
                 "paid"
             }
         }
-        "pending" => "pending",
+        "pending" | "authorize" => "pending",
         "expire" => "expired",
         "cancel" => "canceled",
+        "refund" | "partial_refund" | "chargeback" => "refunded",
         "deny" | "failure" => "failed",
         _ => "pending",
     }
@@ -228,7 +234,15 @@ pub async fn create_snap_transaction(
         },
         "credit_card": {
             "secure": true,
-        }
+        },
+        "expiry": {
+            "unit": "minute",
+            "duration": SNAP_PAYMENT_TTL_MINUTES,
+        },
+        "page_expiry": {
+            "duration": SNAP_PAYMENT_TTL_MINUTES,
+            "unit": "minute",
+        },
     });
 
     let resp = client::post(cfg.snap_api_url())
@@ -308,6 +322,39 @@ pub async fn fetch_transaction_status(cfg: &MidtransConfig, order_code: &str) ->
     })
 }
 
+/// Cancels an active pending VA/QRIS transaction on Midtrans Core API so older tokens cannot be paid twice.
+pub async fn cancel_transaction(cfg: &MidtransConfig, order_code: &str) -> Result<bool, String> {
+    let Some(server_key) = cfg.trimmed_server_key() else {
+        return Ok(false);
+    };
+
+    let url = cfg.core_cancel_url(order_code);
+    let resp = client::post(&url)
+        .basic_auth(server_key, "")
+        .accept_json()
+        .timeout(12.seconds())
+        .await
+        .map_err(|_| "Gagal membatalkan transaksi di server Midtrans.".to_string())?;
+
+    let status = resp.status().as_u16();
+    let raw_text = resp.text().into_owned();
+    let body: Value = serde_json::from_str(&raw_text).unwrap_or(Value::Null);
+
+    if (200..300).contains(&status) {
+        return Ok(true);
+    }
+
+    // Midtrans returns 404 when Snap token has not selected a payment method yet, or 412 when already expired/canceled.
+    if matches!(status, 404 | 412) {
+        return Ok(false);
+    }
+
+    let msg = body["status_message"]
+        .as_str()
+        .unwrap_or("Midtrans menolak pembatalan transaksi.");
+    Err(format!("{msg} (HTTP {status})"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,8 +386,15 @@ mod tests {
         assert_eq!(map_midtrans_status("settlement", None), "paid");
         assert_eq!(map_midtrans_status("capture", Some("accept")), "paid");
         assert_eq!(map_midtrans_status("capture", Some("challenge")), "pending");
+        assert_eq!(map_midtrans_status("capture", Some("deny")), "failed");
+        assert_eq!(map_midtrans_status("settlement", Some("deny")), "failed");
         assert_eq!(map_midtrans_status("expire", None), "expired");
+        assert_eq!(map_midtrans_status("cancel", None), "canceled");
+        assert_eq!(map_midtrans_status("refund", None), "refunded");
+        assert_eq!(map_midtrans_status("partial_refund", None), "refunded");
+        assert_eq!(map_midtrans_status("chargeback", None), "refunded");
         assert_eq!(map_midtrans_status("deny", None), "failed");
+        assert_eq!(SNAP_PAYMENT_TTL_MINUTES, 60);
     }
 
     #[test]

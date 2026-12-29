@@ -611,6 +611,224 @@ pub async fn send_new_login_alert_email(
     .await
 }
 
+#[allow(clippy::too_many_arguments)]
+pub async fn send_saas_payment_paid_email(
+    to_email: &str,
+    recipient_name: &str,
+    entity_name: &str,
+    order_code: &str,
+    plan_label: &str,
+    cycle_label: &str,
+    amount_formatted: &str,
+    payment_method: &str,
+    active_until_wib: &str,
+) -> String {
+    let origin = laravel::config().app.url.trim_end_matches('/').to_string();
+    let billing_url = format!("{origin}/billing");
+    let receipt_url = format!("{origin}/billing/subscriptions/{order_code}/receipt");
+
+    let details = detail_card(format!(
+        "{}{}{}{}{}",
+        detail_row(
+            ICON_CHECK_URL,
+            "No. Order",
+            &format!("<strong>{}</strong>", escape_html(order_code)),
+            false
+        ),
+        detail_row(
+            ICON_MONITOR_URL,
+            "Paket & Usaha",
+            &format!(
+                "<strong>Paket {} ({})</strong> &middot; {}",
+                escape_html(plan_label),
+                escape_html(cycle_label),
+                escape_html(entity_name)
+            ),
+            false
+        ),
+        detail_row(
+            ICON_SHIELD_URL,
+            "Total Dibayar",
+            &format!(
+                "<strong>{}</strong> ({})",
+                escape_html(amount_formatted),
+                escape_html(payment_method)
+            ),
+            false
+        ),
+        detail_row(
+            ICON_CLOCK_URL,
+            "Aktif Hingga",
+            &format!("<strong>{}</strong>", escape_html(active_until_wib)),
+            false
+        ),
+        detail_row(
+            ICON_MAIL_URL,
+            "Kwitansi Resmi PDF",
+            &format!(
+                "<a href=\"{}\" style=\"color:#1f3d2b;font-weight:600;\">Unduh Kwitansi SaaS</a>",
+                escape_html(&receipt_url)
+            ),
+            true
+        ),
+    ));
+
+    let cta = cta_button("Buka Paket & Tagihan", &escape_html(&billing_url));
+    let body = format!(
+        r#"<p style="margin:0 auto 22px;max-width:460px;font-size:15px;line-height:1.65;color:#355240;text-align:center;">Halo <strong style="color:#1f3d2b;">{}</strong>, pembayaran langganan Nusawache untuk toko Anda telah berhasil diverifikasi dan seluruh fitur paket sudah aktif.</p>
+      {details}
+      {cta}"#,
+        escape_html(recipient_name)
+    );
+
+    let html = email_shell(
+        ICON_CHECK_URL,
+        &format!(
+            "Paket {} aktif untuk {}",
+            escape_html(plan_label),
+            escape_html(entity_name)
+        ),
+        &body,
+        "Email ini merupakan bukti konfirmasi transaksi resmi dari Nusawache. Simpan untuk arsip pembukuan UMKM Anda.",
+        &origin,
+        &sender_address(),
+    );
+
+    let text = format!(
+        "Halo {recipient_name},\n\nPembayaran langganan Nusawache untuk {entity_name} telah lunas.\n- Order: {order_code}\n- Paket: {plan_label} ({cycle_label})\n- Nominal: {amount_formatted} ({payment_method})\n- Aktif hingga: {active_until_wib}\n- Kwitansi PDF: {receipt_url}\n\n© 2026 Nusawache."
+    );
+
+    send_resend_email(
+        to_email,
+        &format!("Bukti Pembayaran & Aktivasi Paket {plan_label} ({order_code})"),
+        html,
+        text,
+        "saas_payment_paid",
+    )
+    .await
+}
+
+pub async fn send_saas_expiry_reminder_email(
+    to_email: &str,
+    recipient_name: &str,
+    entity_name: &str,
+    plan_label: &str,
+    days_left: i64,
+    active_until_wib: &str,
+) -> String {
+    let origin = laravel::config().app.url.trim_end_matches('/').to_string();
+    let billing_url = format!("{origin}/billing");
+    let day_text = if days_left <= 1 {
+        "kurang dari 24 jam".to_string()
+    } else {
+        format!("{days_left} hari lagi")
+    };
+
+    let details = detail_card(format!(
+        "{}{}",
+        detail_row(
+            ICON_CLOCK_URL,
+            "Sisa Masa Aktif",
+            &format!(
+                "<strong>{}</strong> (berakhir {})",
+                escape_html(&day_text),
+                escape_html(active_until_wib)
+            ),
+            false
+        ),
+        detail_row(
+            ICON_WARN_URL,
+            "Dampak Jika Berakhir",
+            "Paket otomatis turun ke <strong>Free</strong>; data lama tetap aman, fitur Plus/Pro dan tambahan kuota toko akan terkunci.",
+            true
+        ),
+    ));
+
+    let cta = cta_button("Perpanjang Paket Sekarang", &escape_html(&billing_url));
+    let body = format!(
+        r#"<p style="margin:0 auto 22px;max-width:460px;font-size:15px;line-height:1.65;color:#355240;text-align:center;">Halo <strong style="color:#1f3d2b;">{}</strong>, masa aktif paket <strong style="color:#1f3d2b;">{}</strong> untuk <strong>{}</strong> segera berakhir.</p>
+      {details}
+      {cta}"#,
+        escape_html(recipient_name),
+        escape_html(plan_label),
+        escape_html(entity_name)
+    );
+
+    let html = email_shell(
+        ICON_CLOCK_URL,
+        &format!("Pengingat Masa Aktif Paket {}", escape_html(plan_label)),
+        &body,
+        "Perpanjangan sebelum jatuh tempo akan langsung menambah durasi dari sisa hari aktif Anda saat ini.",
+        &origin,
+        &sender_address(),
+    );
+
+    let text = format!(
+        "Halo {recipient_name},\n\nMasa aktif paket {plan_label} untuk {entity_name} tinggal {day_text} (berakhir {active_until_wib}).\nPerpanjang sebelum jatuh tempo di {billing_url} agar tidak turun ke paket Free.\n\n© 2026 Nusawache."
+    );
+
+    send_resend_email(
+        to_email,
+        &format!("Pengingat: Paket {plan_label} {entity_name} Berakhir Dalam {day_text}"),
+        html,
+        text,
+        "saas_expiry_reminder",
+    )
+    .await
+}
+
+pub async fn send_saas_status_notice_email(
+    to_email: &str,
+    recipient_name: &str,
+    entity_name: &str,
+    order_code: &str,
+    plan_label: &str,
+    heading: &str,
+    message_text: &str,
+) -> String {
+    let origin = laravel::config().app.url.trim_end_matches('/').to_string();
+    let billing_url = format!("{origin}/billing");
+
+    let details = detail_card(format!(
+        "{}{}",
+        detail_row(
+            ICON_MONITOR_URL,
+            "Entitas & Paket",
+            &format!(
+                "<strong>{}</strong> &middot; {} ({})",
+                escape_html(entity_name),
+                escape_html(plan_label),
+                escape_html(order_code)
+            ),
+            false
+        ),
+        detail_row(ICON_SHIELD_URL, "Keterangan", &escape_html(message_text), true),
+    ));
+
+    let cta = cta_button("Kelola Paket di Nusawache", &escape_html(&billing_url));
+    let body = format!(
+        r#"<p style="margin:0 auto 22px;max-width:460px;font-size:15px;line-height:1.65;color:#355240;text-align:center;">Halo <strong style="color:#1f3d2b;">{}</strong>, ada pembaruan status langganan untuk workspace toko Anda.</p>
+      {details}
+      {cta}"#,
+        escape_html(recipient_name)
+    );
+
+    let html = email_shell(
+        ICON_SHIELD_URL,
+        &escape_html(heading),
+        &body,
+        "Seluruh riwayat mutasi penjualan, foto bukti SHA-256, dan arsip audit toko tetap tersimpan aman.",
+        &origin,
+        &sender_address(),
+    );
+
+    let text = format!(
+        "Halo {recipient_name},\n\n{heading} ({entity_name} · {plan_label} · {order_code}):\n{message_text}\n\nKelola di {billing_url}\n\n© 2026 Nusawache."
+    );
+
+    send_resend_email(to_email, heading, html, text, "saas_status_notice").await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

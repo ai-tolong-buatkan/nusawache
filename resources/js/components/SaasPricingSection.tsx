@@ -1,7 +1,13 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
-import { checkoutSaasPlan, type BillingCycle, type MidtransClientProp, type SaasPlanProp } from '../lib/midtransSnap';
+import {
+    checkoutSaasPlan,
+    type BillingCycle,
+    type CheckoutQuoteResponse,
+    type MidtransClientProp,
+    type SaasPlanProp,
+} from '../lib/midtransSnap';
 import { PlanTierBadge, StatusBadge } from './StatusBadge';
 
 interface SaasPricingSectionProps {
@@ -12,6 +18,9 @@ interface SaasPricingSectionProps {
     midtrans?: MidtransClientProp;
     initialHighlightPlan?: string | null;
     initialCycle?: BillingCycle;
+    voucherCode?: string;
+    quotesByTier?: Partial<Record<'plus' | 'pro', CheckoutQuoteResponse | null>>;
+    onCycleChange?: (cycle: BillingCycle) => void;
     variant?: 'public' | 'workspace';
     onNotice?: (message: string) => void;
     onError?: (message: string) => void;
@@ -36,6 +45,9 @@ export function SaasPricingSection({
     midtrans,
     initialHighlightPlan = null,
     initialCycle = 'monthly',
+    voucherCode,
+    quotesByTier,
+    onCycleChange,
     variant = 'public',
     onNotice,
     onError,
@@ -75,6 +87,7 @@ export function SaasPricingSection({
             await checkoutSaasPlan({
                 planTier: tier,
                 billingCycle: cycle,
+                voucherCode,
                 midtrans,
                 onNotice: reportNotice,
                 onError: reportError,
@@ -98,7 +111,10 @@ export function SaasPricingSection({
                     <button
                         type="button"
                         aria-pressed={cycle === 'monthly'}
-                        onClick={() => setCycle('monthly')}
+                        onClick={() => {
+                            setCycle('monthly');
+                            onCycleChange?.('monthly');
+                        }}
                         className={
                             cycle === 'monthly'
                                 ? 'min-h-[44px] px-5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-label text-[13.5px] font-semibold transition-colors'
@@ -110,7 +126,10 @@ export function SaasPricingSection({
                     <button
                         type="button"
                         aria-pressed={cycle === 'yearly'}
-                        onClick={() => setCycle('yearly')}
+                        onClick={() => {
+                            setCycle('yearly');
+                            onCycleChange?.('yearly');
+                        }}
                         className={
                             cycle === 'yearly'
                                 ? 'min-h-[44px] px-5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-label text-[13.5px] font-semibold transition-colors'
@@ -175,8 +194,11 @@ export function SaasPricingSection({
                     const isActive = signedIn && currentPlan === plan.tier;
                     const isHighlighted = initialHighlightPlan === plan.tier && !isActive;
                     const activePrice = cycle === 'yearly' ? plan.yearlyPriceIdr : plan.monthlyPriceIdr;
+                    const quote = plan.tier === 'plus' || plan.tier === 'pro' ? quotesByTier?.[plan.tier] : null;
+                    const effectivePrice = quote ? quote.finalAmountIdr : activePrice;
+                    const hasDiscount = Boolean(quote && quote.finalAmountIdr < activePrice);
                     const monthlyEquivalent =
-                        cycle === 'yearly' && activePrice > 0 ? Math.round(activePrice / 12) : null;
+                        cycle === 'yearly' && effectivePrice > 0 ? Math.round(effectivePrice / 12) : null;
 
                     const cardClass = isPro
                         ? `rounded-[24px] bg-[#1F3D2B] border border-[#1F3D2B] text-[#FAF8F3] credix-shadow p-6 flex flex-col justify-between gap-6 ${
@@ -232,6 +254,17 @@ export function SaasPricingSection({
                                 </div>
 
                                 <div>
+                                    {hasDiscount && (
+                                        <p
+                                            className={
+                                                isPro
+                                                    ? 'font-mono text-[13px] line-through text-[#E8DCC4]/60 tabular-nums mb-1'
+                                                    : 'font-mono text-[13px] line-through text-[#355240]/60 tabular-nums mb-1'
+                                            }
+                                        >
+                                            {formatRupiah(activePrice)}
+                                        </p>
+                                    )}
                                     <div className="flex items-baseline gap-1.5 flex-wrap">
                                         <span
                                             className={
@@ -240,7 +273,7 @@ export function SaasPricingSection({
                                                     : 'font-mono text-[30px] sm:text-[32px] font-bold text-[#1F3D2B] tabular-nums leading-none'
                                             }
                                         >
-                                            {formatRupiah(activePrice)}
+                                            {formatRupiah(effectivePrice)}
                                         </span>
                                         <span
                                             className={
@@ -249,9 +282,35 @@ export function SaasPricingSection({
                                                     : 'font-body text-[13px] text-[#355240]'
                                             }
                                         >
-                                            {activePrice === 0 ? 'Selamanya' : cycle === 'yearly' ? '/tahun' : '/bulan'}
+                                            {effectivePrice === 0
+                                                ? plan.tier === 'free'
+                                                    ? 'Selamanya'
+                                                    : 'Gratis (Promo)'
+                                                : cycle === 'yearly'
+                                                  ? '/tahun'
+                                                  : '/bulan'}
                                         </span>
                                     </div>
+                                    {quote && (quote.prorateCreditIdr > 0 || quote.voucherDiscountIdr > 0) && (
+                                        <p
+                                            className={
+                                                isPro
+                                                    ? 'mt-1.5 font-body text-[12px] text-[#C2D275]'
+                                                    : 'mt-1.5 font-body text-[12px] text-[#15473E]'
+                                            }
+                                        >
+                                            {[
+                                                quote.prorateCreditIdr > 0
+                                                    ? `Prorate -${formatRupiah(quote.prorateCreditIdr)}`
+                                                    : null,
+                                                quote.voucherDiscountIdr > 0
+                                                    ? `Voucher -${formatRupiah(quote.voucherDiscountIdr)}`
+                                                    : null,
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                        </p>
+                                    )}
                                     {monthlyEquivalent !== null && (
                                         <p
                                             className={

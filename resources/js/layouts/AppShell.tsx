@@ -18,6 +18,9 @@ export type NavKey =
     | 'admin'
     | 'admin-users'
     | 'admin-rbac'
+    | 'admin-features'
+    | 'admin-subscriptions'
+    | 'admin-settings'
     | 'admin-audits';
 
 interface SharedUser {
@@ -44,9 +47,32 @@ interface PendingGatePreview {
 
 interface MaintenanceBannerState {
     enabled: boolean;
+    manual_enabled?: boolean;
+    auto_enable?: boolean;
+    is_upcoming?: boolean;
+    bypass_active?: boolean;
     message: string;
+    estimated_duration?: string;
+    scheduled_start_wib?: string | null;
+    scheduled_end_wib?: string | null;
     updated_by?: string | null;
     updated_at?: string | null;
+}
+
+export interface PlatformConfigProp {
+    siteName?: string;
+    siteTagline?: string;
+    supportEmail?: string;
+    contactWhatsapp?: string;
+    footerCopyright?: string;
+    announcementEnabled?: boolean;
+    announcementText?: string;
+    registrationEnabled?: boolean;
+    sandboxEnabled?: boolean;
+    googleOauthEnabled?: boolean;
+    enforceEmailVerification?: boolean;
+    maxUploadMb?: number;
+    timezoneDisplay?: string;
 }
 
 export type SaasPlanTier = 'free' | 'plus' | 'pro';
@@ -57,6 +83,9 @@ export interface SharedPageProps {
     auth?: {
         user?: SharedUser | null;
         permissions?: string[];
+        rolePermissions?: string[];
+        userAllowedPermissions?: string[];
+        userDeniedPermissions?: string[];
         planTier?: SaasPlanTier;
         accessTier?: PlanTierDisplay;
         permissionTiers?: Record<string, PlanTierDisplay>;
@@ -67,6 +96,7 @@ export interface SharedPageProps {
     aiEngineMode?: 'gemini_live' | 'deterministic_fallback';
     aiModelName?: string;
     maintenanceMode?: MaintenanceBannerState | null;
+    platformConfig?: PlatformConfigProp | null;
     status?: string | null;
 }
 
@@ -137,6 +167,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
     const storeCount = page.props.storeCount ?? 0;
     const engineMode = page.props.aiEngineMode ?? 'deterministic_fallback';
     const maintenanceMode = page.props.maintenanceMode ?? null;
+    const platformConfig = page.props.platformConfig ?? null;
     const flashToast = typeof page.flash?.toast === 'string' ? page.flash.toast : null;
     const isSuperAdmin = user?.role === 'super_admin';
     const isSandbox = Boolean(user?.is_sandbox);
@@ -177,6 +208,24 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                           href: '/admin/rbac',
                           icon: 'key',
                           label: 'Atur Hak Akses',
+                      },
+                      {
+                          key: 'admin-features',
+                          href: '/admin/features',
+                          icon: 'tune',
+                          label: 'Atur Fitur User',
+                      },
+                      {
+                          key: 'admin-subscriptions',
+                          href: '/admin/subscriptions',
+                          icon: 'payments',
+                          label: 'Transaksi SaaS',
+                      },
+                      {
+                          key: 'admin-settings',
+                          href: '/admin/settings',
+                          icon: 'settings',
+                          label: 'Konfigurasi',
                       },
                       {
                           key: 'admin-audits',
@@ -320,11 +369,22 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                     {user?.entity_name || user?.name || t('preview.storeFallback')}
                                 </p>
                             </div>
-                            <div className="mt-1 flex items-center gap-1.5">
+                            <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                                 <PlanTierBadge tier={resolvedAccessTier} />
                                 <span className="font-mono text-[10.5px] text-[#355240] truncate">
                                     {isSuperAdmin ? 'Platform' : t('app.activeStores', { count: storeCount })}
                                 </span>
+                                {user?.role === 'owner' &&
+                                    page.props.auth?.planTier &&
+                                    page.props.auth.planTier !== 'pro' && (
+                                        <Link
+                                            href="/billing?plan=pro"
+                                            onClick={onNavigate}
+                                            className="font-label text-[10.5px] font-semibold text-[#4A551F] underline underline-offset-2 hover:text-[#1F3D2B]"
+                                        >
+                                            Upgrade
+                                        </Link>
+                                    )}
                             </div>
                         </div>
                     </div>
@@ -511,6 +571,32 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                         </div>
                     </header>
 
+                    {maintenanceMode?.bypass_active && (
+                        <div
+                            role="status"
+                            className="rounded-[16px] bg-[#1F3D2B] text-[#FAF8F3] px-5 py-3 flex flex-wrap items-center justify-between gap-3 font-body text-[13px]"
+                        >
+                            <div className="flex items-center gap-2">
+                                <span
+                                    className="material-symbols-outlined text-[18px] text-[#ACBD5E]"
+                                    aria-hidden="true"
+                                >
+                                    vpn_key
+                                </span>
+                                <span>
+                                    Mode Bypass Maintenance AKTIF di browser ini (publik tetap melihat halaman 503).
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => router.post('/maintenance/bypass/clear')}
+                                className="rounded-full bg-[#ACBD5E] text-[#13261B] hover:bg-[#C2D275] px-3.5 py-1.5 font-label text-[12px] font-semibold shrink-0"
+                            >
+                                Cabut Bypass
+                            </button>
+                        </div>
+                    )}
+
                     {maintenanceMode?.enabled && isSuperAdmin && (
                         <div
                             role="status"
@@ -520,14 +606,53 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                 Mode Maintenance Website sedang AKTIF (pengunjung &amp; akun UMKM dialihkan ke halaman
                                 503). Anda tetap dapat mengakses platform sebagai Super Admin.
                             </span>
-                            {activeNav !== 'admin' && (
+                            {activeNav !== 'admin-settings' && (
                                 <Link
-                                    href="/admin"
+                                    href="/admin/settings"
                                     className="font-label text-[12.5px] font-semibold underline underline-offset-2"
                                 >
                                     Kelola Maintenance
                                 </Link>
                             )}
+                        </div>
+                    )}
+
+                    {!maintenanceMode?.enabled && maintenanceMode?.is_upcoming && (
+                        <div
+                            role="status"
+                            className="rounded-[16px] bg-[#F7EEDB] border border-[#855718]/28 px-5 py-3 flex flex-wrap items-center justify-between gap-3 font-body text-[13px] text-[#613E0E]"
+                        >
+                            <div className="flex items-center gap-2.5">
+                                <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
+                                    schedule
+                                </span>
+                                <span>
+                                    <strong>Pemeliharaan Terjadwal:</strong> dimulai{' '}
+                                    {maintenanceMode.scheduled_start_wib ?? 'segera'}
+                                    {maintenanceMode.scheduled_end_wib
+                                        ? ` s/d ${maintenanceMode.scheduled_end_wib}`
+                                        : ''}
+                                    {maintenanceMode.estimated_duration
+                                        ? ` (${maintenanceMode.estimated_duration})`
+                                        : ''}
+                                    . {maintenanceMode.message}
+                                </span>
+                            </div>
+                        </div>
+                    )}
+
+                    {platformConfig?.announcementEnabled && platformConfig?.announcementText && (
+                        <div
+                            role="status"
+                            className="rounded-[16px] bg-white border border-[#4A551F]/22 px-5 py-3 flex items-center gap-2.5 font-body text-[13px] text-[#1F3D2B]"
+                        >
+                            <span
+                                className="material-symbols-outlined text-[18px] text-[#4A551F] shrink-0"
+                                aria-hidden="true"
+                            >
+                                campaign
+                            </span>
+                            <span>{platformConfig.announcementText}</span>
                         </div>
                     )}
 

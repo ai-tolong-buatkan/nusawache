@@ -9,6 +9,7 @@ use laravel::validation::{InvalidInput, ValidRequest, invalid};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::actions::platform_settings::get_site_server_settings;
 use crate::actions::sandbox;
 use crate::config::services::NusawacheIntegrations;
 use crate::http::handlers::{dashboard, security};
@@ -92,6 +93,7 @@ pub struct RegisterInput {
 pub async fn show_login() -> Page {
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
+    let site_cfg = get_site_server_settings().await;
     let seed_shortcuts = if app_cfg.app.env.is_local() {
         json!([
             {
@@ -107,13 +109,13 @@ pub async fn show_login() -> Page {
     inertia::render(
         "Auth/Login",
         props! {
-            googleAuthEnabled => cfg.has_google_oauth(),
+            googleAuthEnabled => cfg.has_google_oauth() && site_cfg.google_oauth_enabled,
             seedShortcuts => seed_shortcuts,
         },
     )
 }
 
-async fn record_failed_login(guard_key: &str, ip_guard_key: &str, now_sec: i64) -> String {
+async fn record_failed_login(guard_key: &str, ip_guard_key: &str, now_sec: i64, max_attempts: u32) -> String {
     let mut state = cache::get::<LoginThrottleState>(guard_key)
         .await
         .ok()
@@ -145,7 +147,7 @@ async fn record_failed_login(guard_key: &str, ip_guard_key: &str, now_sec: i64) 
     }
 
     state.fails = state.fails.saturating_add(1);
-    if state.fails >= MAX_FAILED_LOGIN_ATTEMPTS {
+    if state.fails >= max_attempts {
         state.locked_until = now_sec + LOGIN_LOCKOUT_SECS;
         let _ = cache::put(guard_key, &state, (LOGIN_LOCKOUT_SECS + 60).seconds()).await;
         tracing::warn!(
@@ -154,19 +156,24 @@ async fn record_failed_login(guard_key: &str, ip_guard_key: &str, now_sec: i64) 
             "Login locked after max failed attempts"
         );
         return format!(
-            "Percobaan gagal mencapai batas {MAX_FAILED_LOGIN_ATTEMPTS}/{MAX_FAILED_LOGIN_ATTEMPTS}. Silakan tunggu {LOGIN_LOCKOUT_SECS} detik sebelum mencoba lagi."
+            "Percobaan gagal mencapai batas {max_attempts}/{max_attempts}. Silakan tunggu {LOGIN_LOCKOUT_SECS} detik sebelum mencoba lagi."
         );
     }
 
-    let remaining = MAX_FAILED_LOGIN_ATTEMPTS - state.fails;
+    let remaining = max_attempts.saturating_sub(state.fails);
     let _ = cache::put(guard_key, &state, LOGIN_FAIL_WINDOW_SECS.seconds()).await;
     format!("Email atau kata sandi tidak cocok. Sisa {remaining} percobaan sebelum tunggu {LOGIN_LOCKOUT_SECS} detik.")
 }
 
-async fn increment_db_failed_attempts(account: &mut User, client_ip: &str) -> laravel::Result<()> {
+async fn increment_db_failed_attempts(
+    account: &mut User,
+    client_ip: &str,
+    max_attempts: i32,
+    lockout_minutes: i64,
+) -> laravel::Result<()> {
     let attempts = account.failed_login_attempts + 1;
-    if attempts >= 5 {
-        let lock_until = laravel::now().plus(15.minutes()).timestamp();
+    if attempts >= max_attempts {
+        let lock_until = laravel::now().plus(lockout_minutes.minutes()).timestamp();
         update!(account {
             failed_login_attempts: attempts,
             locked_until: Some(lock_until),
@@ -178,7 +185,7 @@ async fn increment_db_failed_attempts(account: &mut User, client_ip: &str) -> la
             "SECURITY",
             &account.name,
             "security",
-            "ACCOUNT_LOCKED · Akun dikunci 15 menit setelah 5 percobaan gagal",
+            &format!("ACCOUNT_LOCKED · Akun dikunci {lockout_minutes} menit setelah {max_attempts} percobaan gagal"),
             &format!("USER-{}", account.id),
             &json!({ "attempts": attempts, "ip": client_ip }),
             "Terkunci",
@@ -264,6 +271,10 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel
             .into());
     }
 
+    let site_cfg = get_site_server_settings().await;
+    let max_attempts = u32::try_from(site_cfg.login_max_attempts.clamp(3, 15)).unwrap_or(MAX_FAILED_LOGIN_ATTEMPTS);
+    let lockout_mins = i64::from(site_cfg.login_lockout_minutes.clamp(1, 120));
+
     // Check per-account+IP lockout before bcrypt so repeated attempts do not flood server CPU/logs.
     let state = cache::get::<LoginThrottleState>(&guard_key)
         .await
@@ -273,14 +284,14 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel
     if state.locked_until > now_sec {
         let wait_secs = state.locked_until - now_sec;
         let message = format!(
-            "Terlalu banyak percobaan gagal ({MAX_FAILED_LOGIN_ATTEMPTS}/{MAX_FAILED_LOGIN_ATTEMPTS}). Silakan tunggu {wait_secs} detik sebelum mencoba lagi."
+            "Terlalu banyak percobaan gagal ({max_attempts}/{max_attempts}). Silakan tunggu {wait_secs} detik sebelum mencoba lagi."
         );
         return Err(InvalidInput::new().with("email", message).into());
     }
 
     let user_opt = User::first_where(User::email.eq(&form.email)).await?;
     let Some(mut user) = user_opt else {
-        let msg = record_failed_login(&guard_key, &ip_guard_key, now_sec).await;
+        let msg = record_failed_login(&guard_key, &ip_guard_key, now_sec, max_attempts).await;
         return Err(InvalidInput::new().with("email", msg).into());
     };
 
@@ -300,14 +311,14 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel
     }
 
     let Some(ref password_hash) = user.password else {
-        increment_db_failed_attempts(&mut user, &raw_ip).await?;
-        let msg = record_failed_login(&guard_key, &ip_guard_key, now_sec).await;
+        increment_db_failed_attempts(&mut user, &raw_ip, max_attempts as i32, lockout_mins).await?;
+        let msg = record_failed_login(&guard_key, &ip_guard_key, now_sec, max_attempts).await;
         return Err(InvalidInput::new().with("email", msg).into());
     };
 
     if !hash::check(form.password.as_str(), password_hash).await {
-        increment_db_failed_attempts(&mut user, &raw_ip).await?;
-        let msg = record_failed_login(&guard_key, &ip_guard_key, now_sec).await;
+        increment_db_failed_attempts(&mut user, &raw_ip, max_attempts as i32, lockout_mins).await?;
+        let msg = record_failed_login(&guard_key, &ip_guard_key, now_sec, max_attempts).await;
         return Err(InvalidInput::new().with("email", msg).into());
     }
 
@@ -370,8 +381,12 @@ pub async fn authenticate_with_security(
         None => false,
     };
 
+    let site_cfg = get_site_server_settings().await;
+    let max_attempts = site_cfg.login_max_attempts.clamp(3, 15);
+    let lockout_mins = i64::from(site_cfg.login_lockout_minutes.clamp(1, 120));
+
     if !valid_password {
-        increment_db_failed_attempts(&mut user, &client_ip).await?;
+        increment_db_failed_attempts(&mut user, &client_ip, max_attempts, lockout_mins).await?;
         invalid!(email => "Email atau kata sandi tidak sesuai dengan catatan kami.");
     }
 
@@ -403,15 +418,24 @@ pub async fn authenticate_with_security(
 pub async fn show_register() -> Page {
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
+    let site_cfg = get_site_server_settings().await;
     inertia::render(
         "Auth/Register",
         props! {
-            googleAuthEnabled => cfg.has_google_oauth(),
+            googleAuthEnabled => cfg.has_google_oauth() && site_cfg.google_oauth_enabled,
+            registrationEnabled => site_cfg.registration_enabled,
         },
     )
 }
 
 pub async fn register(auth: Auth<User>, input: ValidRequest<RegisterInput>) -> laravel::Result<Redirect> {
+    let site_cfg = get_site_server_settings().await;
+    if !site_cfg.registration_enabled {
+        return Err(laravel::abort_with(
+            403,
+            "Pendaftaran akun baru sementara ditutup oleh Super Admin. Hubungi administrator platform.",
+        ));
+    }
     let (form, request) = input.into_parts();
     let now_sec = laravel::now().timestamp().as_second();
     let reg_key = register_ip_guard_key(&request.ip_network());

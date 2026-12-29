@@ -2,7 +2,7 @@ import { Link, router, useForm } from '@inertiajs/react';
 import { useState, type FormEvent } from 'react';
 
 import { DataTable, type DataTableColumn } from '../../components/DataTable';
-import { FeatureGate } from '../../components/FeatureGate';
+import { FeatureGate, useFeatureAccess } from '../../components/FeatureGate';
 import { IconTabs, type IconTabItem } from '../../components/IconTabs';
 import { Modal } from '../../components/Modal';
 import { PageHeader } from '../../components/PageHeader';
@@ -255,6 +255,11 @@ export default function ApprovalsIndex({
     const [selectedTaxItem, setSelectedTaxItem] = useState<TaxGateItemProp | null>(null);
     const [selectedReturn, setSelectedReturn] = useState<ReturnReviewProp | null>(null);
 
+    const gateAAccess = useFeatureAccess({ permission: 'gate.approve_low', minTier: 'free' });
+    const gateBAccess = useFeatureAccess({ permission: 'gate.approve_b', minTier: 'plus' });
+    const gateCAccess = useFeatureAccess({ permission: 'gate.approve_c', minTier: 'pro' });
+    const opsAccess = useFeatureAccess({ permission: 'ops.manage', minTier: 'plus' });
+
     const ruleForm = useForm({
         rule_type: 'max_price_increase_pct',
         target_key: 'ALL',
@@ -417,6 +422,7 @@ export default function ApprovalsIndex({
             icon: 'gavel',
             count: gateAItems.length,
             tone: gateA?.status === 'approved' ? 'ok' : 'warn',
+            locked: !gateAAccess.canAct,
         },
         {
             key: 'GATE_B',
@@ -424,6 +430,8 @@ export default function ApprovalsIndex({
             icon: 'sell',
             count: gateBItems.length,
             tone: gateB?.status === 'approved' ? 'ok' : 'warn',
+            locked: !gateBAccess.canAct,
+            tierBadge: gateBAccess.requiredTier,
         },
         {
             key: 'GATE_C',
@@ -431,6 +439,8 @@ export default function ApprovalsIndex({
             icon: 'account_balance',
             count: gateCItems.length,
             tone: gateC?.status === 'approved' ? 'ok' : 'warn',
+            locked: !gateCAccess.canAct,
+            tierBadge: gateCAccess.requiredTier,
         },
         {
             key: 'OPS',
@@ -438,6 +448,8 @@ export default function ApprovalsIndex({
             icon: 'rule_folder',
             count: pendingOpsCount,
             tone: pendingOpsCount > 0 ? 'warn' : 'ok',
+            locked: !opsAccess.canAct,
+            tierBadge: opsAccess.requiredTier,
         },
     ];
 
@@ -1080,15 +1092,20 @@ export default function ApprovalsIndex({
                 idPrefix="approvals"
             />
 
-            {/* Banners for active gate */}
-            {activeGate && !activeGate.can_decide && activeGate.permission_message && (
-                <div className="rounded-[16px] bg-[#F7E4E2] border border-[#9B2C26]/25 px-4 py-3 flex items-center gap-2.5 font-body text-[13px] text-[#7A1F1A]">
-                    <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
-                        gpp_bad
-                    </span>
-                    <span>{activeGate.permission_message}</span>
-                </div>
-            )}
+            {/* Banners for active gate (only when unlocked at tier level, so FeatureGate upgrade header is not duplicated) */}
+            {activeGate &&
+                !activeGate.can_decide &&
+                activeGate.permission_message &&
+                ((activeTab === 'GATE_A' && gateAAccess.canAct) ||
+                    (activeTab === 'GATE_B' && gateBAccess.canAct) ||
+                    (activeTab === 'GATE_C' && gateCAccess.canAct)) && (
+                    <div className="rounded-[16px] bg-[#F7E4E2] border border-[#9B2C26]/25 px-4 py-3 flex items-center gap-2.5 font-body text-[13px] text-[#7A1F1A]">
+                        <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
+                            gpp_bad
+                        </span>
+                        <span>{activeGate.permission_message}</span>
+                    </div>
+                )}
 
             {financeExceedsCap && (
                 <div className="rounded-[16px] bg-[#F7EEDB] border border-[#855718]/25 px-4 py-3 flex items-center gap-2.5 font-body text-[13px] text-[#613E0E]">

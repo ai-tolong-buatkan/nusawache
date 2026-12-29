@@ -85,6 +85,111 @@ pub fn build_pdf_document(
     assemble_pdf(&pages_content)
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn generate_billing_invoice_pdf(
+    order_code: &str,
+    entity_name: &str,
+    npwp16: &str,
+    buyer_name: &str,
+    buyer_email: &str,
+    plan_label: &str,
+    cycle_label: &str,
+    payment_method: &str,
+    status_label: &str,
+    paid_at_wib: &str,
+    expires_at_wib: &str,
+    base_price_idr: i64,
+    prorate_credit_idr: i64,
+    discount_idr: i64,
+    final_amount_idr: i64,
+    voucher_code: Option<&str>,
+    midtrans_tx_id: Option<&str>,
+) -> Vec<u8> {
+    use crate::services::crypto::{format_idr, sha256_hex};
+
+    let seal_payload =
+        format!("{order_code}|{entity_name}|{plan_label}|{final_amount_idr}|{status_label}|{paid_at_wib}");
+    let sha_seal = sha256_hex(seal_payload.as_bytes());
+    let npwp_disp = if npwp16.trim().is_empty() { "-" } else { npwp16.trim() };
+
+    let metadata = vec![
+        ("Nomor Invoice / Order".to_string(), order_code.to_string()),
+        ("Status Pembayaran".to_string(), status_label.to_string()),
+        (
+            "Tanggal Pembayaran".to_string(),
+            if paid_at_wib.is_empty() {
+                "-".to_string()
+            } else {
+                paid_at_wib.to_string()
+            },
+        ),
+        (
+            "Masa Aktif Hingga".to_string(),
+            if expires_at_wib.is_empty() {
+                "-".to_string()
+            } else {
+                expires_at_wib.to_string()
+            },
+        ),
+        ("Nama Usaha (UMKM)".to_string(), entity_name.to_string()),
+        ("NPWP / NIK".to_string(), npwp_disp.to_string()),
+        ("Penanggung Jawab".to_string(), format!("{buyer_name} ({buyer_email})")),
+        ("Metode Pembayaran".to_string(), payment_method.to_string()),
+        (
+            "Referensi Midtrans".to_string(),
+            midtrans_tx_id.unwrap_or("-").to_string(),
+        ),
+    ];
+
+    let headers = vec!["DESKRIPSI ITEM".to_string(), "SIKLUS".to_string(), "NILAI".to_string()];
+
+    let mut rows = vec![vec![
+        format!("Langganan Nusawache Paket {plan_label}"),
+        cycle_label.to_string(),
+        format_idr(base_price_idr),
+    ]];
+
+    if prorate_credit_idr > 0 {
+        rows.push(vec![
+            "Kredit Prorate Sisa Masa Aktif Sebelumnya".to_string(),
+            "Potongan".to_string(),
+            format!("- {}", format_idr(prorate_credit_idr)),
+        ]);
+    }
+    if discount_idr > 0 {
+        let code_note = voucher_code
+            .map(|c| format!("Diskon Voucher Promo ({c})"))
+            .unwrap_or_else(|| "Diskon Promo".to_string());
+        rows.push(vec![
+            code_note,
+            "Promo".to_string(),
+            format!("- {}", format_idr(discount_idr)),
+        ]);
+    }
+    rows.push(vec![
+        "TOTAL TAGIHAN DIBAYAR".to_string(),
+        status_label.to_string(),
+        format_idr(final_amount_idr),
+    ]);
+
+    let footnotes = vec![
+        "Dokumen ini diterbitkan secara otomatis oleh sistem Nusawache sebagai bukti pembayaran langganan SaaS UMKM."
+            .to_string(),
+        "Harga paket sudah final dalam mata uang Rupiah (IDR). Hubungi support@nusawache.web.id untuk bantuan faktur."
+            .to_string(),
+    ];
+
+    build_pdf_document(
+        "KWITANSI PEMBAYARAN LANGGANAN NUSAWACHE",
+        "Nusawache · Platform Audit Pencairan Marketplace & Kepatuhan Pajak PMK 37/2025",
+        &metadata,
+        &headers,
+        &rows,
+        &footnotes,
+        &sha_seal,
+    )
+}
+
 fn push_footer(buf: &mut String, page_no: usize, sha256_seal: &str) {
     push_line(buf, 48, 52, 547, 52);
     push_text(

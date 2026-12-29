@@ -5,6 +5,7 @@ use laravel::inertia;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
+use crate::actions::platform_settings::get_site_server_settings;
 use crate::http::handlers::{auth as auth_handler, dashboard, security};
 use crate::models::{PLAN_FREE, ROLE_OWNER, User, sync_user_role_pivot};
 use crate::services::{audit, sanitize};
@@ -12,6 +13,12 @@ use crate::services::{audit, sanitize};
 pub async fn redirect(Params(provider): Params<Provider>, request: Request) -> laravel::Result<Redirect> {
     if provider != Provider::GOOGLE {
         return Err(laravel::abort_with(404, "Penyedia login tidak tersedia."));
+    }
+    if !get_site_server_settings().await.google_oauth_enabled {
+        return Err(laravel::abort_with(
+            403,
+            "Login menggunakan Google OAuth dinonaktifkan sementara oleh Super Admin.",
+        ));
     }
 
     let mut flow = social::provider(provider).with([("prompt", "select_account")]);
@@ -29,6 +36,12 @@ pub async fn callback(
 ) -> laravel::Result<Redirect> {
     if provider != Provider::GOOGLE {
         return Err(laravel::abort_with(404, "Penyedia login tidak tersedia."));
+    }
+    if !get_site_server_settings().await.google_oauth_enabled {
+        return Err(laravel::abort_with(
+            403,
+            "Login menggunakan Google OAuth dinonaktifkan sementara oleh Super Admin.",
+        ));
     }
 
     let mut flow = social::provider(provider);

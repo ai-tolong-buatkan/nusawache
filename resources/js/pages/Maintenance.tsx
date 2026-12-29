@@ -6,6 +6,9 @@ interface MaintenancePageProps {
     maintenance: {
         enabled: boolean;
         message: string;
+        estimated_duration?: string;
+        scheduled_start_wib?: string | null;
+        scheduled_end_wib?: string | null;
         updated_by?: string | null;
         updated_at?: string | null;
     };
@@ -43,6 +46,23 @@ export default function Maintenance({ maintenance }: MaintenancePageProps) {
                             {maintenance?.message ||
                                 'Platform Nusawache sedang dalam pemeliharaan terjadwal oleh Super Admin. Data transaksi, bukti gudang, dan arsip pajak tetap aman.'}
                         </p>
+
+                        {(maintenance?.estimated_duration ||
+                            maintenance?.scheduled_start_wib ||
+                            maintenance?.scheduled_end_wib) && (
+                            <div className="flex flex-wrap gap-2">
+                                {maintenance.estimated_duration && (
+                                    <span className="rounded-full bg-white/12 border border-[#E8DCC4]/25 px-3 py-1 font-mono text-[12px] text-[#ACBD5E]">
+                                        Estimasi: {maintenance.estimated_duration}
+                                    </span>
+                                )}
+                                {maintenance.scheduled_end_wib && (
+                                    <span className="rounded-full bg-white/12 border border-[#E8DCC4]/25 px-3 py-1 font-mono text-[12px] text-[#E8DCC4]">
+                                        Selesai: {maintenance.scheduled_end_wib}
+                                    </span>
+                                )}
+                            </div>
+                        )}
 
                         {(maintenance?.updated_at || maintenance?.updated_by) && (
                             <p className="font-mono text-[12px] text-[#E8DCC4]/80">

@@ -1,13 +1,15 @@
-use app::actions::billing::activate_plan_for_workspace;
+use app::actions::billing::{activate_plan_for_workspace, sync_expired_plans_and_pending_orders};
 use app::actions::sandbox;
 use app::config::services::MidtransConfig;
+use app::jobs::SendSaasBillingEmail;
 use app::models::{
     ApprovalGate, AuditLog, PLAN_FREE, PLAN_PLUS, PLAN_PRO, Permission, ROLE_FINANCE_ADMIN, ROLE_OWNER,
-    ROLE_SUPER_ADMIN, SaasSubscription, User, user_permissions,
+    ROLE_SUPER_ADMIN, SaasSubscription, SaasVoucher, Store, User, user_permissions,
 };
 use app::services::midtrans::compute_midtrans_signature;
 use laravel::http::client;
 use laravel::model::{create, update};
+use laravel::queue;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 
@@ -84,7 +86,13 @@ async fn public_pricing_and_landing_expose_saas_catalog_and_register_funnel(app:
         .assert_ok()
         .assert_inertia()
         .equals("auth.planTier", PLAN_FREE)
-        .equals("auth.accessTier", PLAN_FREE);
+        .equals("auth.accessTier", PLAN_FREE)
+        .satisfies("auth.rolePermissions", |perms: Vec<String>| {
+            perms.iter().any(|p| p == "gate.approve_c") && perms.iter().any(|p| p == "tax.coretax")
+        })
+        .satisfies("auth.permissions", |perms: Vec<String>| {
+            !perms.iter().any(|p| p == "gate.approve_c") && !perms.iter().any(|p| p == "tax.coretax")
+        });
 
     app.get("/billing")
         .acting_as(&plain_user)
@@ -208,6 +216,7 @@ async fn pull_sync_settles_subscription_and_upgrades_workspace_owner_and_team(ap
             "gross_amount": "3490000.00",
         }),
     );
+    let queue = queue::fake();
 
     // Staff cannot trigger payment sync
     app.patch(format!("/billing/subscriptions/{order_code}"))
@@ -243,6 +252,7 @@ async fn pull_sync_settles_subscription_and_upgrades_workspace_owner_and_team(ap
         .await?;
     assert_eq!(payment_logs, 1);
     http.assert_sent_count(1);
+    queue.assert_pushed::<SendSaasBillingEmail>();
 
     Ok(())
 }
@@ -553,6 +563,519 @@ async fn spatie_enforces_free_plus_and_pro_tier_boundaries_and_dynamic_super_adm
         .json(json!({ "query": "Kamis Batik Modern" }))
         .await
         .assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn anti_double_checkout_reuses_same_plan_cancels_old_and_enforces_expiry_and_refund(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut owner = User::factory().with_role(ROLE_OWNER).create().await?;
+    update!(owner {
+        plan_tier: PLAN_FREE.to_string(),
+    })
+    .await?;
+
+    let mut staff = User::factory().with_role(ROLE_FINANCE_ADMIN).create().await?;
+    update!(staff {
+        team_owner_id: Some(owner.id),
+        plan_tier: PLAN_FREE.to_string(),
+    })
+    .await?;
+
+    let http = client::fake()
+        .with(
+            "app.sandbox.midtrans.com/snap/v1/transactions",
+            client::sequence()
+                .push(json!({
+                    "token": "snap-reuse-plus-1",
+                    "redirect_url": "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-reuse-plus-1",
+                }))
+                .push(json!({
+                    "token": "snap-new-pro-2",
+                    "redirect_url": "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-new-pro-2",
+                })),
+        )
+        .with(
+            "api.sandbox.midtrans.com/v2/*/status",
+            client::response().status(404).json(json!({
+                "status_code": "404",
+                "status_message": "Transaction doesn't exist.",
+            })),
+        )
+        .with(
+            "api.sandbox.midtrans.com/v2/*/cancel",
+            client::response().status(200).json(json!({
+                "status_code": "200",
+                "transaction_status": "cancel",
+            })),
+        );
+
+    // 1. First checkout creates Plus Monthly with 60-minute expiry window
+    let first = app
+        .post("/billing/checkout")
+        .acting_as(&owner)
+        .json(json!({ "plan_tier": PLAN_PLUS, "billing_cycle": "monthly" }))
+        .await;
+    first.assert_ok();
+    let first_body: Value = first.json();
+    assert_eq!(first_body["token"], "snap-reuse-plus-1");
+    assert_eq!(first_body["reused"], false);
+    let plus_order = first_body["orderCode"].as_str().expect("plus orderCode").to_string();
+
+    http.assert_sent(|req| req.url().contains("/snap/v1/transactions") && req.data()["expiry"]["duration"] == 60);
+
+    // 2. Clicking same plan/cycle again reuses active Snap token without double invoice
+    let second = app
+        .post("/billing/checkout")
+        .acting_as(&owner)
+        .json(json!({ "plan_tier": PLAN_PLUS, "billing_cycle": "monthly" }))
+        .await;
+    second.assert_ok();
+    let second_body: Value = second.json();
+    assert_eq!(second_body["reused"], true);
+    assert_eq!(second_body["token"], "snap-reuse-plus-1");
+    assert_eq!(second_body["orderCode"], plus_order);
+    assert_eq!(
+        SaasSubscription::query()
+            .filter(SaasSubscription::user_id.eq(owner.id))
+            .count()
+            .await?,
+        1
+    );
+
+    // 3. Switching checkout to Pro Monthly cancels old Plus order on Midtrans & issues Pro order
+    let third = app
+        .post("/billing/checkout")
+        .acting_as(&owner)
+        .json(json!({ "plan_tier": PLAN_PRO, "billing_cycle": "monthly" }))
+        .await;
+    third.assert_ok();
+    let third_body: Value = third.json();
+    assert_eq!(third_body["reused"], false);
+    assert_eq!(third_body["token"], "snap-new-pro-2");
+    let pro_order = third_body["orderCode"].as_str().expect("pro orderCode").to_string();
+
+    let canceled_plus = SaasSubscription::query()
+        .filter(SaasSubscription::order_code.eq(&plus_order))
+        .first_or_fail()
+        .await?;
+    assert_eq!(canceled_plus.status, "canceled");
+
+    // 4. Explicit owner cancel endpoint marks pending Pro order as canceled safely
+    app.post(format!("/billing/subscriptions/{pro_order}/cancel"))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    let canceled_pro = SaasSubscription::query()
+        .filter(SaasSubscription::order_code.eq(&pro_order))
+        .first_or_fail()
+        .await?;
+    assert_eq!(canceled_pro.status, "canceled");
+
+    // 5. Paid subscription sets plan_expires_at, stays immutable on stale webhook, and auto-downgrades after 31d
+    let server_key = laravel::config()
+        .section::<MidtransConfig>()
+        .trimmed_server_key()
+        .expect("server_key")
+        .to_string();
+    let live_order = format!("NW-PLUS-EXP-{}", owner.id);
+    create!(SaasSubscription {
+        user_id: owner.id,
+        order_code: &live_order,
+        plan_tier: PLAN_PLUS,
+        billing_cycle: "monthly",
+        gross_amount_idr: 149_000,
+        status: "pending",
+    })
+    .await?;
+
+    let paid_sig = compute_midtrans_signature(&live_order, "200", "149000.00", &server_key);
+    app.post("/api/midtrans/notification")
+        .json(json!({
+            "order_id": live_order,
+            "status_code": "200",
+            "gross_amount": "149000.00",
+            "signature_key": paid_sig,
+            "transaction_status": "settlement",
+            "fraud_status": "accept",
+            "payment_type": "qris",
+        }))
+        .await
+        .assert_ok();
+
+    let settled_owner = User::find_or_fail(owner.id).await?;
+    let settled_staff = User::find_or_fail(staff.id).await?;
+    assert_eq!(settled_owner.plan_tier, PLAN_PLUS);
+    assert_eq!(settled_staff.plan_tier, PLAN_PLUS);
+    assert!(settled_owner.plan_expires_at.is_some());
+
+    // Stale expire notification must NOT undo settled order
+    let stale_expire_sig = compute_midtrans_signature(&live_order, "407", "149000.00", &server_key);
+    app.post("/api/midtrans/notification")
+        .json(json!({
+            "order_id": live_order,
+            "status_code": "407",
+            "gross_amount": "149000.00",
+            "signature_key": stale_expire_sig,
+            "transaction_status": "expire",
+        }))
+        .await
+        .assert_ok();
+    assert_eq!(
+        SaasSubscription::query()
+            .filter(SaasSubscription::order_code.eq(&live_order))
+            .first_or_fail()
+            .await?
+            .status,
+        "paid"
+    );
+
+    // Travel 31 days -> workspace automatically downgrades to Free
+    app.travel(31.days());
+
+    app.get("/billing")
+        .acting_as(&settled_owner)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("currentPlan", PLAN_FREE);
+
+    assert_eq!(User::find_or_fail(owner.id).await?.plan_tier, PLAN_FREE);
+    assert_eq!(User::find_or_fail(staff.id).await?.plan_tier, PLAN_FREE);
+    assert!(User::find_or_fail(owner.id).await?.plan_expires_at.is_none());
+
+    // Scheduled expiry sync also respects manual Super Admin grant (plan_expires_at = None)
+    activate_plan_for_workspace(owner.id, PLAN_PRO).await?;
+    app.travel(45.days());
+    let (downgraded, _, _) = sync_expired_plans_and_pending_orders().await?;
+    assert_eq!(downgraded, 0);
+    assert_eq!(User::find_or_fail(owner.id).await?.plan_tier, PLAN_PRO);
+
+    // 6. Refund webhook reverts workspace plan back to Free
+    let refund_order = format!("NW-PLUS-REF-{}", owner.id);
+    create!(SaasSubscription {
+        user_id: owner.id,
+        order_code: &refund_order,
+        plan_tier: PLAN_PLUS,
+        billing_cycle: "monthly",
+        gross_amount_idr: 149_000,
+        status: "pending",
+    })
+    .await?;
+    let sig_settle = compute_midtrans_signature(&refund_order, "200", "149000.00", &server_key);
+    app.post("/api/midtrans/notification")
+        .json(json!({
+            "order_id": refund_order,
+            "status_code": "200",
+            "gross_amount": "149000.00",
+            "signature_key": sig_settle,
+            "transaction_status": "settlement",
+            "fraud_status": "accept",
+        }))
+        .await
+        .assert_ok();
+    assert_eq!(User::find_or_fail(owner.id).await?.plan_tier, PLAN_PLUS);
+
+    let sig_refund = compute_midtrans_signature(&refund_order, "200", "149000.00", &server_key);
+    app.post("/api/midtrans/notification")
+        .json(json!({
+            "order_id": refund_order,
+            "status_code": "200",
+            "gross_amount": "149000.00",
+            "signature_key": sig_refund,
+            "transaction_status": "refund",
+        }))
+        .await
+        .assert_ok();
+
+    assert_eq!(
+        SaasSubscription::query()
+            .filter(SaasSubscription::order_code.eq(&refund_order))
+            .first_or_fail()
+            .await?
+            .status,
+        "refunded"
+    );
+    assert_eq!(User::find_or_fail(owner.id).await?.plan_tier, PLAN_FREE);
+    assert_eq!(User::find_or_fail(staff.id).await?.plan_tier, PLAN_FREE);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn vouchers_prorate_trial_receipt_pdf_h3_reminder_and_store_management_work(
+    app: Application,
+) -> laravel::Result<()> {
+    let mut owner = User::factory().with_role(ROLE_OWNER).create().await?;
+    update!(owner {
+        plan_tier: PLAN_FREE.to_string(),
+    })
+    .await?;
+
+    let other_owner = User::factory().with_role(ROLE_OWNER).create().await?;
+
+    let queue = queue::fake();
+
+    // 1. Free plan store management (max 1 active store)
+    app.post("/ingest/stores")
+        .from("/ingest")
+        .acting_as(&owner)
+        .json(json!({
+            "name": "Toko Shopee Utama",
+            "platform": "shopee",
+            "contract_fee_bps": 650,
+        }))
+        .await
+        .assert_redirect_back();
+
+    app.post("/ingest/stores")
+        .from("/ingest")
+        .acting_as(&owner)
+        .json(json!({
+            "name": "Toko TikTok Kedua",
+            "platform": "tiktok",
+            "contract_fee_bps": 600,
+        }))
+        .await
+        .assert_forbidden();
+
+    // Cross-tenant store toggle rejected with 404
+    let shopee_store = Store::query()
+        .filter(Store::user_id.eq(owner.id) & Store::platform.eq("shopee"))
+        .first_or_fail()
+        .await?;
+    app.patch(format!("/ingest/stores/{}", shopee_store.id))
+        .acting_as(&other_owner)
+        .json(json!({ "active": false }))
+        .await
+        .assert_not_found();
+
+    // 2. 7-day Free Trial unlocks Plus/Pro without credit card (single-use per workspace)
+    let trial_resp = app
+        .post("/billing/trial")
+        .acting_as(&owner)
+        .json(json!({ "plan_tier": PLAN_PRO }))
+        .await;
+    trial_resp.assert_ok();
+    let trial_body: Value = trial_resp.json();
+    assert_eq!(trial_body["mode"], "trial");
+    assert_eq!(trial_body["planTier"], PLAN_PRO);
+
+    // 2nd trial attempt is blocked cleanly
+    app.post("/billing/trial")
+        .acting_as(&User::find_or_fail(owner.id).await?)
+        .json(json!({ "plan_tier": PLAN_PLUS }))
+        .await
+        .assert_status(422);
+
+    // While on Pro trial, adding 2nd store works; after 8 days it downgrades back to Free (over-quota)
+    app.post("/ingest/stores")
+        .from("/ingest")
+        .acting_as(&User::find_or_fail(owner.id).await?)
+        .json(json!({
+            "name": "Toko TikTok Utama",
+            "platform": "tiktok",
+            "contract_fee_bps": 600,
+        }))
+        .await
+        .assert_redirect_back();
+
+    app.travel(8.days());
+    app.get("/billing")
+        .acting_as(&User::find_or_fail(owner.id).await?)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("currentPlan", PLAN_FREE)
+        .equals("isOverQuota", true)
+        .equals("storeCount", 2);
+
+    let tiktok_store = Store::query()
+        .filter(Store::user_id.eq(owner.id) & Store::platform.eq("tiktok"))
+        .first_or_fail()
+        .await?;
+
+    // Owner on Free can deactivate excess store to restore compliance, and cannot re-enable while Free
+    app.patch(format!("/ingest/stores/{}", tiktok_store.id))
+        .from("/ingest")
+        .acting_as(&User::find_or_fail(owner.id).await?)
+        .json(json!({ "active": false }))
+        .await
+        .assert_redirect_back();
+    assert!(!Store::find_or_fail(tiktok_store.id).await?.active);
+
+    app.patch(format!("/ingest/stores/{}", tiktok_store.id))
+        .acting_as(&User::find_or_fail(owner.id).await?)
+        .json(json!({ "active": true }))
+        .await
+        .assert_forbidden();
+
+    // 3. Prorate Credit (Plus -> Pro) + Promo Voucher + Kwitansi PDF Receipt + H-3 Reminder
+    let voucher = create!(SaasVoucher {
+        code: "HEMAT20",
+        description: "Diskon 20% Upgrade Pro",
+        discount_percent: 20,
+        discount_amount_idr: 0,
+        min_plan_tier: PLAN_PLUS,
+        max_uses: Some(5),
+        used_count: 0,
+        active: true,
+    })
+    .await?;
+
+    let server_key = laravel::config()
+        .section::<MidtransConfig>()
+        .trimmed_server_key()
+        .expect("server_key")
+        .to_string();
+
+    let plus_order = format!("NW-PLUS-BASE-{}", owner.id);
+    create!(SaasSubscription {
+        user_id: owner.id,
+        order_code: &plus_order,
+        plan_tier: PLAN_PLUS,
+        billing_cycle: "monthly",
+        gross_amount_idr: 149_000,
+        status: "pending",
+    })
+    .await?;
+    let plus_sig = compute_midtrans_signature(&plus_order, "200", "149000.00", &server_key);
+    app.post("/api/midtrans/notification")
+        .json(json!({
+            "order_id": plus_order,
+            "status_code": "200",
+            "gross_amount": "149000.00",
+            "signature_key": plus_sig,
+            "transaction_status": "settlement",
+            "fraud_status": "accept",
+            "payment_type": "qris",
+        }))
+        .await
+        .assert_ok();
+
+    app.travel(15.days());
+
+    // Quote calculates remaining Plus prorate credit + 20% voucher discount cleanly
+    let active_plus_owner = User::find_or_fail(owner.id).await?;
+    let quote_resp = app
+        .get("/billing/quote?plan_tier=pro&billing_cycle=monthly&voucher_code=HEMAT20")
+        .acting_as(&active_plus_owner)
+        .await;
+    quote_resp.assert_ok();
+    let quote_json: Value = quote_resp.json();
+    let prorate = quote_json["prorateCreditIdr"].as_i64().unwrap_or(0);
+    let discount = quote_json["voucherDiscountIdr"].as_i64().unwrap_or(0);
+    let final_amt = quote_json["finalAmountIdr"].as_i64().unwrap_or(0);
+    assert!(prorate > 0);
+    assert!(discount > 0);
+    assert_eq!(final_amt, 349_000 - prorate - discount);
+
+    // Invalid voucher fails 422 cleanly
+    app.get("/billing/quote?plan_tier=pro&billing_cycle=monthly&voucher_code=INVALIDCODE")
+        .acting_as(&active_plus_owner)
+        .await
+        .assert_status(422);
+
+    // Checkout Pro with prorate + voucher sends exact discounted amount to Midtrans Snap
+    let snap_http = client::fake().with(
+        "app.sandbox.midtrans.com/snap/v1/transactions",
+        json!({
+            "token": "snap-pro-promo-tok",
+            "redirect_url": "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-pro-promo-tok",
+        }),
+    );
+
+    let pro_checkout = app
+        .post("/billing/checkout")
+        .acting_as(&active_plus_owner)
+        .json(json!({
+            "plan_tier": PLAN_PRO,
+            "billing_cycle": "monthly",
+            "voucher_code": "HEMAT20",
+        }))
+        .await;
+    pro_checkout.assert_ok();
+    let pro_checkout_json: Value = pro_checkout.json();
+    let pro_order = pro_checkout_json["orderCode"]
+        .as_str()
+        .expect("pro orderCode")
+        .to_string();
+
+    snap_http.assert_sent(|req| {
+        req.url().contains("/snap/v1/transactions") && req.data()["transaction_details"]["gross_amount"] == final_amt
+    });
+
+    // Unpaid invoice receipt is blocked (422)
+    app.get(format!("/billing/subscriptions/{pro_order}/receipt"))
+        .acting_as(&active_plus_owner)
+        .await
+        .assert_status(422);
+
+    // Settle Pro discounted invoice via webhook -> increments voucher used_count & enables Kwitansi PDF
+    let gross_str = format!("{final_amt}.00");
+    let pro_sig = compute_midtrans_signature(&pro_order, "200", &gross_str, &server_key);
+    app.post("/api/midtrans/notification")
+        .json(json!({
+            "order_id": pro_order,
+            "status_code": "200",
+            "gross_amount": gross_str,
+            "signature_key": pro_sig,
+            "transaction_status": "settlement",
+            "fraud_status": "accept",
+            "payment_type": "bank_transfer",
+            "transaction_id": "mid-pro-pdf-1",
+        }))
+        .await
+        .assert_ok();
+
+    assert_eq!(SaasVoucher::find_or_fail(voucher.id).await?.used_count, 1);
+
+    // Download Kwitansi PDF -> starts with PDF header; cross-tenant receives 404
+    let pdf_resp = app
+        .get(format!("/billing/subscriptions/{pro_order}/receipt"))
+        .acting_as(&active_plus_owner)
+        .await;
+    pdf_resp.assert_ok();
+    assert!(pdf_resp.text().starts_with("%PDF-1.4"));
+
+    app.get(format!("/billing/subscriptions/{pro_order}/receipt"))
+        .acting_as(&other_owner)
+        .await
+        .assert_not_found();
+
+    // Travel 28 days (within 3-day window before expiry) -> H-3 reminder triggers once
+    app.travel(28.days());
+    let (_, _, _) = sync_expired_plans_and_pending_orders().await?;
+    let (_, _, _) = sync_expired_plans_and_pending_orders().await?;
+    let reminder_logs = AuditLog::query()
+        .filter(AuditLog::user_id.eq(owner.id) & AuditLog::action.contains("SAAS_EXPIRY_REMINDER"))
+        .count()
+        .await?;
+    assert_eq!(reminder_logs, 1);
+    queue.assert_pushed::<SendSaasBillingEmail>();
+
+    // Execute queued billing email job directly with fake HTTP
+    drop(snap_http);
+    let _resend_http = client::fake().with("api.resend.com/*", json!({ "id": "re_test_billing_job" }));
+    app.job(SendSaasBillingEmail {
+        kind: "paid".into(),
+        to_email: active_plus_owner.email,
+        recipient_name: active_plus_owner.name,
+        entity_name: active_plus_owner.entity_name,
+        order_code: pro_order,
+        plan_label: "Pro".into(),
+        cycle_label: "Bulanan".into(),
+        amount_formatted: "Rp 220.000".into(),
+        payment_method: "Virtual Account".into(),
+        active_until_wib: "29 Jan 2027 00:00 WIB".into(),
+        days_left: 30,
+        heading: String::new(),
+        message_text: String::new(),
+    })
+    .await
+    .assert_succeeded();
 
     Ok(())
 }

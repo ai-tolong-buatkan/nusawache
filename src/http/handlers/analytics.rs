@@ -9,7 +9,15 @@ use crate::services::forensics;
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let owner_id = user.owner_id();
-    if !user.can_view_financials() {
+    let perms = crate::models::user_permissions(&user).await?;
+    let can_view_fin = user.can_view_financials()
+        || perms.iter().any(|perm| {
+            matches!(
+                perm.as_str(),
+                "sales.ingest" | "agent.run" | "tax.export" | "tax.coretax"
+            )
+        });
+    if !can_view_fin {
         return Ok(inertia::render(
             "Analytics/Index",
             props! {
@@ -180,8 +188,8 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             entityName => entity_name,
             isTaxExempt => is_exempt,
             isOwner => user.is_owner(),
-            canManageFin => user.can_ingest_csv(),
-            canScreenCod => user.can_upload_evidence(),
+            canManageFin => perms.iter().any(|p| p == "ops.manage" || p == "sales.ingest"),
+            canScreenCod => perms.iter().any(|p| p == "cod.screen"),
             canViewFinancials => true,
             serpapiConfigured => cfg.has_serpapi(),
         },

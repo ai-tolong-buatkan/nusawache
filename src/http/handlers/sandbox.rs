@@ -4,6 +4,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
+use crate::actions::platform_settings::get_site_server_settings;
 use crate::actions::sandbox;
 use crate::http::handlers::dashboard;
 use crate::models::{
@@ -42,6 +43,14 @@ fn normalize_role(raw: Option<&str>) -> &'static str {
 }
 
 pub async fn enter(auth: Auth<User>, input: ValidRequest<SandboxEnterInput>) -> laravel::Result<Redirect> {
+    let site_cfg = get_site_server_settings().await;
+    if !site_cfg.sandbox_enabled {
+        return Err(laravel::abort_with(
+            403,
+            "Akses Judge Sandbox sedang dinonaktifkan sementara oleh Super Admin.",
+        ));
+    }
+
     let (form, request) = input.into_parts();
     let rl_key = format!("nw_rl_sandbox_{}", sha256_hex(request.ip_network().as_bytes()));
     if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, SANDBOX_ENTER_MAX_PER_MIN, 60).await {

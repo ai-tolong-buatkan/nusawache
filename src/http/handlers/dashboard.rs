@@ -14,7 +14,14 @@ use crate::services::forensics;
 #[laravel::auth::page(home)]
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
     let owner_id = user.owner_id();
-    let can_view_financials = user.can_view_financials();
+    let perms = crate::models::user_permissions(&user).await?;
+    let can_view_financials = user.can_view_financials()
+        || perms.iter().any(|perm| {
+            matches!(
+                perm.as_str(),
+                "sales.ingest" | "agent.run" | "tax.export" | "tax.coretax"
+            )
+        });
     let evidence_count = EvidenceItem::query()
         .filter(EvidenceItem::user_id.eq(owner_id))
         .count()

@@ -1,5 +1,5 @@
-import { router } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { Link, router } from '@inertiajs/react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { DataTable, type DataTableColumn } from '../../components/DataTable';
 import { Modal } from '../../components/Modal';
@@ -9,10 +9,14 @@ import { StatCard } from '../../components/StatCard';
 import { PlanTierBadge, StatusBadge, type BadgeTone, type PlanTierDisplay } from '../../components/StatusBadge';
 import { AppShell } from '../../layouts/AppShell';
 import {
+    cancelSubscriptionOrder,
     checkoutSaasPlan,
+    fetchCheckoutQuote,
     openMidtransSnapPopup,
+    startSaasFreeTrial,
     syncSubscriptionOrder,
     type BillingCycle,
+    type CheckoutQuoteResponse,
     type MidtransClientProp,
     type SaasPlanProp,
 } from '../../lib/midtransSnap';
@@ -25,17 +29,32 @@ interface SubscriptionRowProp {
     billingCycle: BillingCycle;
     grossAmountIdr: number;
     grossAmountFormatted: string;
+    voucherCode?: string | null;
+    discountIdr?: number;
+    prorateCreditIdr?: number;
+    isTrial?: boolean;
     status: string;
     paymentType?: string | null;
     snapToken?: string | null;
+    receiptUrl?: string | null;
     paidAt?: string | null;
     expiresAt?: string | null;
+    paymentExpiresAt?: string | null;
+    isPaymentExpired?: boolean;
     createdAt?: string | null;
 }
 
 interface BillingPageProps {
     currentPlan: PlanTierDisplay;
     activeUntil?: string | null;
+    daysRemaining?: number | null;
+    storeCount?: number;
+    maxStores?: number | null;
+    staffCount?: number;
+    maxStaff?: number | null;
+    isOverQuota?: boolean;
+    canStartTrial?: boolean;
+    hasUsedTrial?: boolean;
     plans: SaasPlanProp[];
     subscriptions: SubscriptionRowProp[];
     canPurchase: boolean;
@@ -48,6 +67,8 @@ function formatPaymentType(raw?: string | null): string {
     }
     const clean = raw.trim().toLowerCase();
     const map: Record<string, string> = {
+        free_trial: 'Trial Gratis 7 Hari',
+        voucher_100: 'Voucher 100%',
         qris: 'QRIS',
         gopay: 'GoPay',
         shopeepay: 'ShopeePay',
@@ -70,6 +91,8 @@ function statusBadgeProps(status: string): { label: string; tone: BadgeTone; ico
             return { label: 'Kedaluwarsa', tone: 'neutral', icon: 'timer_off' };
         case 'canceled':
             return { label: 'Dibatalkan', tone: 'danger', icon: 'cancel' };
+        case 'refunded':
+            return { label: 'Refund', tone: 'warn', icon: 'currency_exchange' };
         default:
             return { label: 'Gagal', tone: 'danger', icon: 'error' };
     }
@@ -78,6 +101,13 @@ function statusBadgeProps(status: string): { label: string; tone: BadgeTone; ico
 export default function BillingIndex({
     currentPlan,
     activeUntil,
+    daysRemaining,
+    storeCount = 0,
+    maxStores = null,
+    staffCount = 0,
+    maxStaff = null,
+    isOverQuota = false,
+    canStartTrial = false,
     plans,
     subscriptions,
     canPurchase,
@@ -85,12 +115,56 @@ export default function BillingIndex({
 }: BillingPageProps) {
     const [intendedPlan, setIntendedPlan] = useState<'plus' | 'pro' | null>(null);
     const [intendedCycle, setIntendedCycle] = useState<BillingCycle>('monthly');
+    const [selectedCycle, setSelectedCycle] = useState<BillingCycle>('monthly');
+    const [voucherDraft, setVoucherDraft] = useState('');
+    const [appliedVoucher, setAppliedVoucher] = useState('');
+    const [voucherNote, setVoucherNote] = useState<string | null>(null);
+    const [quotesByTier, setQuotesByTier] = useState<Partial<Record<'plus' | 'pro', CheckoutQuoteResponse | null>>>({});
+    const [applyingVoucher, setApplyingVoucher] = useState(false);
+    const [trialBusy, setTrialBusy] = useState<'plus' | 'pro' | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [syncingOrder, setSyncingOrder] = useState<string | null>(null);
     const [resumingOrder, setResumingOrder] = useState<string | null>(null);
+    const [cancelingOrder, setCancelingOrder] = useState<string | null>(null);
+    const [confirmCancelSub, setConfirmCancelSub] = useState<SubscriptionRowProp | null>(null);
     const [quickCheckoutBusy, setQuickCheckoutBusy] = useState(false);
     const [selectedSub, setSelectedSub] = useState<SubscriptionRowProp | null>(null);
+
+    const refreshQuotes = useCallback(
+        async (cycleValue: BillingCycle, codeValue: string, showFeedback: boolean) => {
+            if (!canPurchase) {
+                return;
+            }
+            if (showFeedback) {
+                setApplyingVoucher(true);
+                setError(null);
+            }
+            try {
+                const [plusQ, proQ] = await Promise.all([
+                    fetchCheckoutQuote({ planTier: 'plus', billingCycle: cycleValue, voucherCode: codeValue }),
+                    fetchCheckoutQuote({ planTier: 'pro', billingCycle: cycleValue, voucherCode: codeValue }),
+                ]);
+                setQuotesByTier({ plus: plusQ, pro: proQ });
+                const normalized = proQ.voucherCode ?? plusQ.voucherCode ?? '';
+                setAppliedVoucher(normalized);
+                const desc = proQ.voucherDescription ?? plusQ.voucherDescription;
+                setVoucherNote(normalized ? `${normalized}${desc ? ` · ${desc}` : ''}` : null);
+            } catch (err) {
+                if (showFeedback) {
+                    setError(err instanceof Error ? err.message : 'Kode voucher tidak valid.');
+                    setAppliedVoucher('');
+                    setVoucherNote(null);
+                    setQuotesByTier({});
+                }
+            } finally {
+                if (showFeedback) {
+                    setApplyingVoucher(false);
+                }
+            }
+        },
+        [canPurchase],
+    );
 
     useEffect(() => {
         if (typeof window === 'undefined') {
@@ -104,8 +178,42 @@ export default function BillingIndex({
         const cycleParam = params.get('cycle')?.trim().toLowerCase();
         if (cycleParam === 'yearly') {
             setIntendedCycle('yearly');
+            setSelectedCycle('yearly');
         }
     }, []);
+
+    useEffect(() => {
+        if (canPurchase) {
+            void refreshQuotes(selectedCycle, appliedVoucher, false);
+        }
+    }, [canPurchase, selectedCycle, appliedVoucher, currentPlan, refreshQuotes]);
+
+    const handleApplyVoucher = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        const code = voucherDraft.trim().toUpperCase();
+        if (!code) {
+            setAppliedVoucher('');
+            setVoucherNote(null);
+            void refreshQuotes(selectedCycle, '', false);
+            return;
+        }
+        void refreshQuotes(selectedCycle, code, true);
+    };
+
+    const handleStartTrial = async (tier: 'plus' | 'pro') => {
+        setTrialBusy(tier);
+        setNotice(null);
+        setError(null);
+        try {
+            const res = await startSaasFreeTrial(tier);
+            setNotice(res.message);
+            router.reload();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Gagal memulai uji coba gratis.');
+        } finally {
+            setTrialBusy(null);
+        }
+    };
 
     const handleSyncOrder = async (orderCode: string) => {
         setSyncingOrder(orderCode);
@@ -144,6 +252,27 @@ export default function BillingIndex({
         }
     };
 
+    const handleConfirmCancelOrder = async () => {
+        if (!confirmCancelSub) {
+            return;
+        }
+        const targetCode = confirmCancelSub.orderCode;
+        setCancelingOrder(targetCode);
+        setNotice(null);
+        setError(null);
+        try {
+            const res = await cancelSubscriptionOrder(targetCode);
+            setNotice(res.message);
+            setConfirmCancelSub(null);
+            router.reload();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Gagal membatalkan invoice Midtrans.');
+            setConfirmCancelSub(null);
+        } finally {
+            setCancelingOrder(null);
+        }
+    };
+
     const handleQuickIntendedCheckout = async () => {
         if (!intendedPlan) {
             return;
@@ -174,6 +303,11 @@ export default function BillingIndex({
                 <div className="flex flex-col">
                     <span className="font-mono text-[12.5px] font-semibold text-[#1F3D2B]">{row.orderCode}</span>
                     {row.createdAt && <span className="font-body text-[11.5px] text-[#355240]">{row.createdAt}</span>}
+                    {row.status === 'pending' && row.paymentExpiresAt && (
+                        <span className="font-body text-[11px] text-[#855718]">
+                            Batas bayar: {row.paymentExpiresAt}
+                        </span>
+                    )}
                 </div>
             ),
         },
@@ -252,6 +386,20 @@ export default function BillingIndex({
                         </button>
                     )}
 
+                    {canPurchase && row.status === 'pending' && (
+                        <button
+                            type="button"
+                            disabled={cancelingOrder === row.orderCode}
+                            onClick={() => setConfirmCancelSub(row)}
+                            className="min-h-[34px] rounded-full bg-[#F7E4E2] text-[#7A1F1A] hover:bg-[#F2D3D0] px-3 font-label text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                        >
+                            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                close
+                            </span>
+                            <span>Batalkan</span>
+                        </button>
+                    )}
+
                     <button
                         type="button"
                         onClick={() => setSelectedSub(row)}
@@ -259,6 +407,18 @@ export default function BillingIndex({
                     >
                         Detail
                     </button>
+
+                    {row.receiptUrl && (
+                        <a
+                            href={row.receiptUrl}
+                            className="min-h-[34px] rounded-full bg-[#EDF1DC] text-[#1F3D2B] hover:bg-[#DFE6C2] px-3 font-label text-[12px] font-semibold inline-flex items-center gap-1 transition-colors"
+                        >
+                            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                receipt
+                            </span>
+                            <span>Kwitansi</span>
+                        </a>
+                    )}
                 </div>
             ),
         },
@@ -362,8 +522,75 @@ export default function BillingIndex({
                 </div>
             )}
 
-            {/* 3 KPI Summary Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {canPurchase && canStartTrial && (
+                <div className="rounded-[20px] bg-[#EDF1DC] border border-[#4A551F]/30 p-5 flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-[12px] bg-[#1F3D2B] text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
+                            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                                rocket_launch
+                            </span>
+                        </div>
+                        <div className="min-w-0">
+                            <p className="font-title text-[15px] font-semibold text-[#1F3D2B]">
+                                Coba Gratis 7 Hari Tanpa Kartu Kredit
+                            </p>
+                            <p className="font-body text-[13px] text-[#355240]">
+                                Aktifkan masa uji coba Plus atau Pro sekarang. Setelah 7 hari otomatis kembali ke Free
+                                bila belum berlangganan.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            disabled={trialBusy !== null}
+                            onClick={() => void handleStartTrial('plus')}
+                            className="min-h-[42px] rounded-full bg-white border border-[#1F3D2B]/20 text-[#1F3D2B] hover:bg-[#E8DCC4] px-4 font-label text-[13px] font-semibold transition-colors disabled:opacity-60"
+                        >
+                            {trialBusy === 'plus' ? 'Mengaktifkan...' : 'Trial Plus 7 Hari'}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={trialBusy !== null}
+                            onClick={() => void handleStartTrial('pro')}
+                            className="min-h-[42px] rounded-full bg-[#1F3D2B] text-[#FAF8F3] hover:bg-[#13261B] px-5 font-label text-[13px] font-semibold transition-colors disabled:opacity-60"
+                        >
+                            {trialBusy === 'pro' ? 'Mengaktifkan...' : 'Trial Pro 7 Hari'}
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Quota warning after auto-downgrade or exceeding limits */}
+            {isOverQuota && (
+                <div
+                    role="status"
+                    className="rounded-[16px] bg-[#F7EEDB] border border-[#855718]/25 px-5 py-3 flex flex-wrap items-center justify-between gap-3 font-body text-[13.5px] text-[#613E0E]"
+                >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="material-symbols-outlined text-[20px] shrink-0" aria-hidden="true">
+                            warning
+                        </span>
+                        <span>
+                            Penggunaan toko ({storeCount}/{maxStores ?? 'Tak terbatas'}) atau staf ({staffCount}/
+                            {maxStaff ?? 'Tak terbatas'}) melebihi kuota paket {planTitle}. Data lama tetap aman, namun
+                            penambahan toko atau staf baru dikunci hingga upgrade paket atau penyesuaian toko.
+                        </span>
+                    </div>
+                    <Link
+                        href="/ingest"
+                        className="min-h-[36px] rounded-full bg-[#1F3D2B] text-[#FAF8F3] hover:bg-[#13261B] px-4 font-label text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+                    >
+                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                            store
+                        </span>
+                        <span>Atur Toko Aktif</span>
+                    </Link>
+                </div>
+            )}
+
+            {/* 4 KPI Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <StatCard
                     tone="hero"
                     icon="workspace_premium"
@@ -374,12 +601,25 @@ export default function BillingIndex({
                 <StatCard
                     icon="event_available"
                     label="Masa Aktif"
-                    value={activeUntil ?? 'Tanpa Batas'}
+                    value={typeof daysRemaining === 'number' ? `${daysRemaining} Hari` : (activeUntil ?? 'Tanpa Batas')}
                     hint={
                         currentPlan === 'free'
                             ? 'Paket dasar tanpa tagihan bulanan'
-                            : 'Aktivasi instan setelah pembayaran lunas'
+                            : activeUntil
+                              ? `Perpanjangan sebelum ${activeUntil}`
+                              : 'Aktif permanen dari admin platform'
                     }
+                />
+                <StatCard
+                    icon="storefront"
+                    label="Kuota Toko & Tim"
+                    value={`${storeCount}/${typeof maxStores === 'number' ? maxStores : 'Tak terbatas'} toko`}
+                    badge={
+                        <StatusBadge tone={isOverQuota ? 'warn' : 'ok'} icon={isOverQuota ? 'warning' : 'groups'}>
+                            {`${staffCount}/${typeof maxStaff === 'number' ? maxStaff : 'Tak terbatas'} staf`}
+                        </StatusBadge>
+                    }
+                    hint="Kapasitas kanal marketplace & akun staf"
                 />
                 <StatCard
                     icon="payments"
@@ -395,7 +635,7 @@ export default function BillingIndex({
                             {midtrans.configured ? 'Snap JS Siap' : 'Konfigurasi'}
                         </StatusBadge>
                     }
-                    hint="QRIS, Virtual Account, e-Wallet, Kartu"
+                    hint="Anti-ganda & kedaluwarsa otomatis 60 menit"
                 />
             </div>
 
@@ -405,9 +645,35 @@ export default function BillingIndex({
                     <div>
                         <h2 className="font-title text-[18px] font-semibold text-[#1F3D2B]">Pilih Paket Langganan</h2>
                         <p className="font-body text-[13px] text-[#355240]">
-                            Upgrade berlaku otomatis untuk Owner dan seluruh staf dalam workspace yang sama.
+                            Upgrade berlaku otomatis untuk Owner dan seluruh staf; upgrade dari Plus aktif otomatis
+                            memotong sisa hari prorate.
                         </p>
                     </div>
+
+                    {canPurchase && (
+                        <form onSubmit={handleApplyVoucher} className="flex flex-wrap items-center gap-2">
+                            <input
+                                type="text"
+                                value={voucherDraft}
+                                onChange={(e) => setVoucherDraft(e.target.value.toUpperCase())}
+                                placeholder="Kode voucher promo..."
+                                aria-label="Kode voucher promo"
+                                className="rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/18 px-4 min-h-[38px] font-mono text-[12.5px] uppercase text-[#1F3D2B] w-[190px]"
+                            />
+                            <button
+                                type="submit"
+                                disabled={applyingVoucher}
+                                className="min-h-[38px] rounded-full bg-[#E8DCC4] text-[#1F3D2B] hover:bg-[#DFD1B4] px-4 font-label text-[12.5px] font-semibold disabled:opacity-60"
+                            >
+                                {applyingVoucher ? 'Cek...' : 'Terapkan'}
+                            </button>
+                            {voucherNote && (
+                                <StatusBadge tone="ok" icon="sell">
+                                    {voucherNote}
+                                </StatusBadge>
+                            )}
+                        </form>
+                    )}
                 </div>
 
                 <SaasPricingSection
@@ -418,6 +684,9 @@ export default function BillingIndex({
                     midtrans={midtrans}
                     initialHighlightPlan={intendedPlan}
                     initialCycle={intendedCycle}
+                    voucherCode={appliedVoucher}
+                    quotesByTier={quotesByTier}
+                    onCycleChange={(next) => setSelectedCycle(next)}
                     variant="workspace"
                     onNotice={(msg) => setNotice(msg)}
                     onError={(msg) => setError(msg)}
@@ -514,6 +783,12 @@ export default function BillingIndex({
                             <dd className="font-mono text-[12.5px] text-[#1F3D2B]">{selectedSub.createdAt ?? '-'}</dd>
                         </div>
                         <div className="flex items-center justify-between gap-3 border-b border-[#1F3D2B]/10 pb-2.5">
+                            <dt className="text-[#355240]">Batas Bayar</dt>
+                            <dd className="font-mono text-[12.5px] text-[#1F3D2B]">
+                                {selectedSub.paymentExpiresAt ?? '-'}
+                            </dd>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 border-b border-[#1F3D2B]/10 pb-2.5">
                             <dt className="text-[#355240]">Dibayar</dt>
                             <dd className="font-mono text-[12.5px] text-[#1F3D2B]">{selectedSub.paidAt ?? '-'}</dd>
                         </div>
@@ -521,7 +796,76 @@ export default function BillingIndex({
                             <dt className="text-[#355240]">Berlaku Hingga</dt>
                             <dd className="font-mono text-[12.5px] text-[#1F3D2B]">{selectedSub.expiresAt ?? '-'}</dd>
                         </div>
+                        {(selectedSub.prorateCreditIdr ?? 0) > 0 && (
+                            <div className="flex items-center justify-between gap-3 border-t border-[#1F3D2B]/10 pt-2.5">
+                                <dt className="text-[#355240]">Kredit Prorate Plus</dt>
+                                <dd className="font-mono text-[12.5px] text-[#15473E]">
+                                    -Rp {(selectedSub.prorateCreditIdr ?? 0).toLocaleString('id-ID')}
+                                </dd>
+                            </div>
+                        )}
+                        {(selectedSub.discountIdr ?? 0) > 0 && (
+                            <div className="flex items-center justify-between gap-3 border-t border-[#1F3D2B]/10 pt-2.5">
+                                <dt className="text-[#355240]">
+                                    Diskon Voucher {selectedSub.voucherCode ? `(${selectedSub.voucherCode})` : ''}
+                                </dt>
+                                <dd className="font-mono text-[12.5px] text-[#15473E]">
+                                    -Rp {(selectedSub.discountIdr ?? 0).toLocaleString('id-ID')}
+                                </dd>
+                            </div>
+                        )}
+                        {selectedSub.receiptUrl && (
+                            <div className="pt-2 flex justify-end">
+                                <a
+                                    href={selectedSub.receiptUrl}
+                                    className="min-h-[38px] rounded-full bg-[#EDF1DC] text-[#1F3D2B] hover:bg-[#DFE6C2] px-4 font-label text-[12.5px] font-semibold inline-flex items-center gap-1.5"
+                                >
+                                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                        download
+                                    </span>
+                                    <span>Unduh Kwitansi PDF</span>
+                                </a>
+                            </div>
+                        )}
                     </dl>
+                )}
+            </Modal>
+
+            <Modal
+                open={confirmCancelSub !== null}
+                onClose={() => !cancelingOrder && setConfirmCancelSub(null)}
+                title="Batalkan Tagihan Tertunda?"
+                subtitle={confirmCancelSub?.orderCode}
+                icon="cancel"
+                size="sm"
+                footer={
+                    <div className="flex items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            autoFocus
+                            disabled={cancelingOrder !== null}
+                            onClick={() => setConfirmCancelSub(null)}
+                            className="min-h-[40px] rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/16 text-[#1F3D2B] hover:bg-[#E8DCC4]/60 px-4 font-label text-[13px] font-semibold"
+                        >
+                            Kembali
+                        </button>
+                        <button
+                            type="button"
+                            disabled={cancelingOrder !== null}
+                            onClick={() => void handleConfirmCancelOrder()}
+                            className="min-h-[40px] rounded-full bg-[#9B2C26] text-[#FAF8F3] hover:bg-[#7A1F1A] px-5 font-label text-[13px] font-semibold disabled:opacity-60"
+                        >
+                            {cancelingOrder ? 'Membatalkan...' : 'Ya, Batalkan'}
+                        </button>
+                    </div>
+                }
+            >
+                {confirmCancelSub && (
+                    <p className="font-body text-[13.5px] text-[#355240]">
+                        Tagihan <strong className="font-mono text-[#1F3D2B]">{confirmCancelSub.orderCode}</strong>{' '}
+                        senilai <strong className="text-[#1F3D2B]">{confirmCancelSub.grossAmountFormatted}</strong> akan
+                        dibatalkan di Midtrans dan di database agar VA/QRIS lama tidak terbayar secara tidak sengaja.
+                    </p>
                 )}
             </Modal>
         </AppShell>

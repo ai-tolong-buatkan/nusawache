@@ -1,11 +1,15 @@
 import { useId, useRef, type KeyboardEvent } from 'react';
 
+import { PlanTierBadge, type PlanTierDisplay } from './StatusBadge';
+
 export interface IconTabItem<T extends string> {
     key: T;
     label: string;
     icon: string;
     count?: number;
     tone?: 'ok' | 'warn' | 'danger' | 'accent';
+    locked?: boolean;
+    tierBadge?: PlanTierDisplay;
 }
 
 interface IconTabsProps<T extends string> {
@@ -108,6 +112,15 @@ export function IconTabs<T extends string>({ ariaLabel, tabs, activeKey, onChang
                                 }`}
                             >
                                 {tab.count}
+                            </span>
+                        )}
+                        {tab.locked && tab.tierBadge && <PlanTierBadge tier={tab.tierBadge} />}
+                        {tab.locked && !tab.tierBadge && (
+                            <span
+                                className="material-symbols-outlined text-[15px] text-[#855718]"
+                                aria-label="Fitur terkunci"
+                            >
+                                lock
                             </span>
                         )}
                     </button>

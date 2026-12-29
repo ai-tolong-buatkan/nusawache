@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { DataTable, type DataTableColumn } from '../../components/DataTable';
@@ -242,17 +242,25 @@ export default function SuperAdminRbac({ rbacMatrix }: { rbacMatrix: RbacMatrix 
                     </StatusBadge>
                 }
                 actions={
-                    <button
-                        type="button"
-                        disabled={seedingRbac}
-                        onClick={handleSeedRbac}
-                        className="credix-btn h-[40px] px-4 text-[12.5px]"
-                    >
-                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                            sync
-                        </span>
-                        <span>{seedingRbac ? 'Menyinkronkan...' : 'Sinkronkan Default'}</span>
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Link href="/admin/features" className="credix-btn-purple h-[40px] px-4 text-[12.5px]">
+                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                tune
+                            </span>
+                            <span>Atur Fitur Per User</span>
+                        </Link>
+                        <button
+                            type="button"
+                            disabled={seedingRbac}
+                            onClick={handleSeedRbac}
+                            className="credix-btn h-[40px] px-4 text-[12.5px]"
+                        >
+                            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                sync
+                            </span>
+                            <span>{seedingRbac ? 'Menyinkronkan...' : 'Sinkronkan Default'}</span>
+                        </button>
+                    </div>
                 }
             />
 

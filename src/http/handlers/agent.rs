@@ -34,7 +34,14 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     let owner_id = user.owner_id();
     let app_cfg = laravel::config();
     let cfg = app_cfg.section::<NusawacheIntegrations>();
-    let can_view_fin = user.can_view_financials();
+    let perms = crate::models::user_permissions(&user).await?;
+    let can_view_fin = user.can_view_financials()
+        || perms.iter().any(|perm| {
+            matches!(
+                perm.as_str(),
+                "sales.ingest" | "agent.run" | "tax.export" | "tax.coretax"
+            )
+        });
 
     if !can_view_fin {
         return Ok(inertia::render(
@@ -176,7 +183,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             findingsCards => findings_cards,
             availablePeriods => available_periods,
             aiEngineMode => cfg.engine_mode(),
-            canRunAgent => user.can_run_agent(),
+            canRunAgent => perms.iter().any(|p| p == "agent.run"),
             canViewFinancials => true,
         },
     ))
@@ -186,12 +193,7 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     Valid(input): Valid<RunAgentInput>,
 ) -> laravel::Result<Redirect> {
-    if !user.can_run_agent() {
-        return Err(laravel::abort_with(
-            403,
-            "Hanya Pemilik Toko atau Admin Keuangan yang dapat menjalankan pemeriksaan toko otomatis.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "agent.run", "Cek Toko Otomatis").await?;
 
     let rl_key = format!("nw_rl_agent_{}", user.owner_id());
     if let Err(wait_secs) = sanitize::check_rate_limit(&rl_key, AGENT_RUN_MAX_PER_MIN, 60).await {
@@ -226,12 +228,7 @@ pub async fn store(
 }
 
 pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<u64>) -> laravel::Result<Streamed> {
-    if !user.can_view_financials() {
-        return Err(laravel::abort_with(
-            403,
-            "Admin Gudang tidak memiliki akses ke jejak audit keuangan.",
-        ));
-    }
+    crate::models::ensure_user_permission(&user, "agent.run", "Stream Jejak Audit Otomatis").await?;
 
     let owner_id = user.owner_id();
     let run = AgentRun::query()
