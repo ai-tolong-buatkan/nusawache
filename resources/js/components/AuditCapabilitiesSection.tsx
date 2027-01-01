@@ -458,7 +458,7 @@ export function AuditCapabilitiesSection() {
     const { t } = useTranslation();
 
     return (
-        <section id="fitur" className="bg-[#FAF8F3] py-[72px] sm:py-[92px] scroll-mt-20 border-b border-[#1F3D2B]/12">
+        <section id="fitur" className="bg-[#FAF8F3] pt-8 pb-[56px] sm:py-[92px] scroll-mt-20 border-b border-[#1F3D2B]/12">
             <div className="credix-container flex flex-col gap-[40px] sm:gap-[48px]">
                 <div className="flex flex-col items-center text-center gap-[12px]">
                     <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">

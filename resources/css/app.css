@@ -1637,6 +1637,10 @@ html[data-nw-motion='ready'] .kc-wf-stage[data-active='true'] .kc-wf-desc {
     html:has([data-nw-toast-active='true']) .nw-a11y-trigger {
         transform: translate3d(0, -64px, 0);
     }
+
+    html:has(.nw-mobile-drawer-shell[data-open='true']) .nw-a11y-trigger.left-4 {
+        transform: translate3d(calc(100vw - 80px), 0, 0);
+    }
 }
 
 .credix-input-glass {

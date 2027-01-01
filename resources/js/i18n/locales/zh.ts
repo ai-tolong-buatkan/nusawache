@@ -281,7 +281,7 @@ export const zh: TranslationSchema = {
         gateCCode: '闸门 C',
         gateCLabel: '锁定 Coretax',
         gateCImpact: '5 亿上限',
-        gateCAuth: '仅限店主 (HTTP 403)',
+        gateCAuth: '仅限店主',
         gateCSummary: '核对店铺优惠券税基后锁定 PMK 37/2025 工作表。',
         gateCOutput: 'Coretax CSV 与 PPh 22 PDF',
         wfEyebrow: '工作流程',

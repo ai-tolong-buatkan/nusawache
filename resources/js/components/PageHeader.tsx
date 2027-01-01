@@ -29,9 +29,7 @@ export function PageHeader({ icon, title, accent, subtitle, badge, actions }: Pa
                         )}
                     </h1>
                     {subtitle && (
-                        <p className="font-body text-[13.5px] text-[#355240] mt-0.5 truncate sm:whitespace-normal">
-                            {subtitle}
-                        </p>
+                        <p className="font-body text-[13.5px] text-[#355240] leading-snug mt-0.5">{subtitle}</p>
                     )}
                 </div>
             </div>

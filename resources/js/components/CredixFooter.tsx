@@ -31,7 +31,7 @@ export function CredixFooter({ withOverlapOffset = false, onEnterSandbox }: Cred
     return (
         <footer
             className={`bg-[#E8DCC4] text-[#1F3D2B] pb-[64px] ${
-                withOverlapOffset ? 'pt-[240px] lg:pt-[330px]' : 'pt-[72px]'
+                withOverlapOffset ? 'pt-[240px] lg:pt-[250px]' : 'pt-[72px]'
             }`}
         >
             <div className="credix-container grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] gap-10 lg:gap-12 items-start">

@@ -86,12 +86,17 @@ export function LanguageSwitcher({ variant = 'nav-solid', onSelect }: LanguageSw
         variant === 'nav-overlay'
             ? 'h-[38px] px-3 rounded-full bg-white/12 border border-white/25 text-[#FAF8F3] hover:bg-white/20 font-label text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ACBD5E]'
             : variant === 'app'
-              ? 'h-[36px] px-3 rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 text-[#1F3D2B] hover:bg-[#E8DCC4] font-label text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
+              ? 'h-[32px] sm:h-[36px] px-2 sm:px-3 rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 text-[#1F3D2B] hover:bg-[#E8DCC4] font-label text-[11px] sm:text-[12px] font-semibold inline-flex items-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
               : variant === 'footer'
                 ? 'h-[38px] px-3.5 rounded-full bg-[#FAF8F3]/75 border border-[#1F3D2B]/20 text-[#1F3D2B] hover:bg-[#FAF8F3] font-label text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]'
                 : 'h-[38px] px-3 rounded-full bg-[#E8DCC4]/65 border border-[#1F3D2B]/18 text-[#1F3D2B] hover:bg-[#E8DCC4] font-label text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1F3D2B]';
 
-    const panelPositionClass = variant === 'footer' ? 'bottom-full mb-2 start-0' : 'top-full mt-2 end-0';
+    const panelPositionClass =
+        variant === 'footer'
+            ? 'absolute bottom-full mb-2 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:start-0'
+            : variant === 'app'
+              ? 'fixed top-[68px] left-1/2 -translate-x-1/2 sm:absolute sm:top-full sm:mt-2 sm:left-auto sm:translate-x-0 sm:end-0'
+              : 'absolute top-full mt-2 end-0';
 
     return (
         <div ref={containerRef} className="relative inline-block">
@@ -104,15 +109,17 @@ export function LanguageSwitcher({ variant = 'nav-solid', onSelect }: LanguageSw
                 onClick={() => setOpen((prev) => !prev)}
                 className={triggerClass}
             >
-                <span className="material-symbols-outlined text-[16px]" style={{ fontSize: '16px' }} aria-hidden="true">
+                <span
+                    className="material-symbols-outlined text-[14px]! sm:text-[16px]!"
+                    aria-hidden="true"
+                >
                     language
                 </span>
                 <span className="font-mono tracking-[0.02em]">{current.short}</span>
                 <span
-                    className={`material-symbols-outlined text-[16px] transition-transform duration-200 ${
+                    className={`material-symbols-outlined text-[14px]! sm:text-[16px]! transition-transform duration-200 ${
                         open ? 'rotate-180' : ''
                     }`}
-                    style={{ fontSize: '16px' }}
                     aria-hidden="true"
                 >
                     expand_more
@@ -124,7 +131,7 @@ export function LanguageSwitcher({ variant = 'nav-solid', onSelect }: LanguageSw
                     id={menuId}
                     role="menu"
                     aria-label={t('common.chooseLanguage')}
-                    className={`absolute ${panelPositionClass} w-[232px] rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/18 p-1.5 shadow-[0_14px_34px_rgba(19,38,27,0.18)] z-50 flex flex-col gap-0.5`}
+                    className={`${panelPositionClass} w-[232px] max-w-[calc(100vw-32px)] rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/18 p-1.5 shadow-[0_14px_34px_rgba(19,38,27,0.18)] z-50 flex flex-col gap-0.5`}
                 >
                     {SUPPORTED_LANGUAGES.map((lang) => {
                         const active = lang.code === current.code;

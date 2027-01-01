@@ -286,7 +286,7 @@ export const pt: TranslationSchema = {
         gateCCode: 'Porta C',
         gateCLabel: 'Travar Coretax',
         gateCImpact: 'Limite 500M',
-        gateCAuth: 'Somente proprietário (HTTP 403)',
+        gateCAuth: 'Somente proprietário',
         gateCSummary: 'Confira a base de cupons e trave a planilha PMK 37/2025.',
         gateCOutput: 'CSV Coretax e PDF PPh 22',
         wfEyebrow: 'Fluxo de trabalho',

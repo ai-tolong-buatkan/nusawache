@@ -55,6 +55,14 @@ export function SaasPricingSection({
 }: SaasPricingSectionProps) {
     const { section: copy } = usePricingContent();
     const [cycle, setCycle] = useState<BillingCycle>(initialCycle);
+    const [activeTier, setActiveTier] = useState<SaasPlanProp['tier']>(
+        () =>
+            plans.find((p) => p.tier === initialHighlightPlan)?.tier ??
+            (signedIn ? plans.find((p) => p.tier === currentPlan)?.tier : undefined) ??
+            plans.find((p) => p.tier === 'pro')?.tier ??
+            plans[0]?.tier ??
+            'free',
+    );
     const [busyTier, setBusyTier] = useState<SaasPlanProp['tier'] | null>(null);
     const [localNotice, setLocalNotice] = useState<string | null>(null);
     const [localError, setLocalError] = useState<string | null>(null);
@@ -62,6 +70,17 @@ export function SaasPricingSection({
     useEffect(() => {
         setCycle(initialCycle);
     }, [initialCycle]);
+
+    useEffect(() => {
+        if (initialHighlightPlan && plans.some((p) => p.tier === initialHighlightPlan)) {
+            setActiveTier(initialHighlightPlan as SaasPlanProp['tier']);
+        }
+    }, [initialHighlightPlan, plans]);
+
+    const activeIdx = Math.max(
+        0,
+        plans.findIndex((p) => p.tier === activeTier),
+    );
 
     const reportNotice = (message: string) => {
         setLocalError(null);
@@ -188,9 +207,60 @@ export function SaasPricingSection({
                 </div>
             )}
 
-            {/* Equal-gap Editorial Ledger Cards: Free (White), Plus (Sand), Pro (Forest Anchor) */}
-            <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[1fr_1fr_1.06fr]">
-                {plans.map((plan) => {
+            {/* Mobile Deck Tier Switcher (matches Gerbang A/B/C glowing sliding pill) */}
+            {plans.length > 1 && (
+                <div
+                    role="tablist"
+                    aria-label="Pilih paket SaaS"
+                    className="relative rounded-full bg-[#1F3D2B] p-1.5 shadow-[0_12px_28px_-18px_rgba(19,38,27,0.55)] lg:hidden"
+                    onKeyDown={(event) => {
+                        if (event.key === 'ArrowRight') {
+                            event.preventDefault();
+                            setActiveTier(plans[(activeIdx + 1) % plans.length].tier);
+                        } else if (event.key === 'ArrowLeft') {
+                            event.preventDefault();
+                            setActiveTier(plans[(activeIdx - 1 + plans.length) % plans.length].tier);
+                        }
+                    }}
+                >
+                    <div
+                        className="relative grid rounded-full bg-white/8"
+                        style={{ gridTemplateColumns: `repeat(${plans.length}, minmax(0, 1fr))` }}
+                    >
+                        <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute top-0 left-0 z-0 h-full rounded-full bg-[#ACBD5E] shadow-[0_4px_14px_rgba(172,189,94,0.34)] transition-transform duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+                            style={{
+                                width: `${100 / plans.length}%`,
+                                transform: `translate3d(${activeIdx * 100}%, 0, 0)`,
+                            }}
+                        />
+                        {plans.map((plan) => {
+                            const selected = plan.tier === plans[activeIdx]?.tier;
+                            return (
+                                <button
+                                    key={`tab-${plan.tier}`}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={selected}
+                                    onClick={() => setActiveTier(plan.tier)}
+                                    className={
+                                        selected
+                                            ? 'relative z-10 min-h-[38px] cursor-pointer rounded-full py-1.5 font-label text-[13px] font-bold text-[#1F3D2B] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ACBD5E]'
+                                            : 'relative z-10 min-h-[38px] cursor-pointer rounded-full py-1.5 font-label text-[13px] font-medium text-[#E8DCC4]/85 transition-colors duration-200 hover:text-[#FAF8F3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ACBD5E]'
+                                    }
+                                >
+                                    {plan.name}
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
+            {/* Mobile: Stacked Card Deck; Desktop (lg+): Equal-gap 3-column Editorial Ledger Cards */}
+            <div className="relative z-0 isolate grid grid-cols-1 items-stretch pb-8 lg:grid-cols-[1fr_1fr_1.06fr] lg:gap-5 lg:pb-0">
+                {plans.map((plan, idx) => {
                     const isPro = plan.tier === 'pro';
                     const isPlus = plan.tier === 'plus';
                     const isActive = signedIn && currentPlan === plan.tier;
@@ -206,16 +276,25 @@ export function SaasPricingSection({
                         cycle === 'yearly' && plan.tier !== 'free'
                             ? `/register?plan=${plan.tier}&cycle=yearly`
                             : `/register?plan=${plan.tier}`;
+                    const deckDepth = (idx - activeIdx + plans.length) % plans.length;
+                    const isDeckFront = deckDepth === 0;
+                    const deckClasses =
+                        deckDepth === 0
+                            ? 'z-30 translate-y-0 scale-100 opacity-100'
+                            : deckDepth === 1
+                              ? 'z-20 translate-y-4 scale-[0.955] cursor-pointer opacity-95'
+                              : 'z-10 translate-y-8 scale-[0.91] cursor-pointer opacity-90';
 
                     return (
                         <article
                             key={plan.tier}
-                            className={`flex flex-col justify-between gap-6 rounded-[16px] border p-6 sm:p-7 ${
+                            onClick={isDeckFront ? undefined : () => setActiveTier(plan.tier)}
+                            className={`col-start-1 row-start-1 origin-bottom flex flex-col justify-between gap-6 rounded-[16px] border p-6 transition-all duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:p-7 lg:col-auto lg:row-auto lg:z-auto lg:translate-y-0 lg:scale-100 lg:cursor-default lg:opacity-100 ${deckClasses} ${
                                 isPro
                                     ? 'border-[#13261B] bg-[#1F3D2B] text-[#FAF8F3] shadow-[0_18px_38px_-22px_rgba(19,38,27,0.48)]'
                                     : isPlus
-                                      ? 'border-[#1F3D2B]/18 bg-[#F2EBDC] text-[#1F3D2B]'
-                                      : 'border-[#1F3D2B]/16 bg-white text-[#1F3D2B]'
+                                      ? 'border-[#1F3D2B]/18 bg-[#F2EBDC] text-[#1F3D2B] shadow-[0_12px_26px_-18px_rgba(19,38,27,0.28)] lg:shadow-none'
+                                      : 'border-[#1F3D2B]/16 bg-white text-[#1F3D2B] shadow-[0_12px_26px_-18px_rgba(19,38,27,0.22)] lg:shadow-none'
                             } ${
                                 isHighlighted
                                     ? isPro
@@ -224,7 +303,7 @@ export function SaasPricingSection({
                                     : ''
                             }`}
                         >
-                            <div className="flex flex-col gap-5">
+                            <div className={`flex flex-col gap-5 ${isDeckFront ? '' : 'pointer-events-none lg:pointer-events-auto'}`}>
                                 <div className="flex items-start justify-between gap-3">
                                     <div>
                                         <h3
@@ -357,7 +436,7 @@ export function SaasPricingSection({
                                 </ul>
                             </div>
 
-                            <div className="pt-2">
+                            <div className={`pt-2 ${isDeckFront ? '' : 'pointer-events-none lg:pointer-events-auto'}`}>
                                 {!signedIn ? (
                                     <Link
                                         href={registerHref}
@@ -446,15 +525,18 @@ export function SaasPricingSection({
             </div>
 
             {/* Supported Midtrans Payment Channels */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1F3D2B]/14 pt-4">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center justify-between gap-2.5 sm:gap-3 border-t border-[#1F3D2B]/14 pt-4">
                 <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">{copy.paymentMethodsLabel}</span>
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 sm:gap-x-5 sm:gap-y-2">
                     {PAYMENT_CHANNELS.map((item) => (
                         <span
                             key={item.icon}
-                            className="inline-flex items-center gap-1.5 font-body text-[12.5px] text-[#355240]"
+                            className="inline-flex items-center gap-2 sm:gap-1.5 font-body text-[12.5px] text-[#355240]"
                         >
-                            <span className="material-symbols-outlined text-[16px] text-[#4A551F]" aria-hidden="true">
+                            <span
+                                className="material-symbols-outlined shrink-0 text-[16px]! text-[#4A551F]"
+                                aria-hidden="true"
+                            >
                                 {item.icon}
                             </span>
                             <span>{item.icon === 'credit_card' ? copy.paymentCardLabel : item.label}</span>

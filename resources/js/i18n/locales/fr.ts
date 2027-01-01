@@ -287,7 +287,7 @@ export const fr: TranslationSchema = {
         gateCCode: 'Porte C',
         gateCLabel: 'Verrou Coretax',
         gateCImpact: 'Plafond 500M',
-        gateCAuth: 'Propriétaire seul (HTTP 403)',
+        gateCAuth: 'Propriétaire seul',
         gateCSummary: 'Vérifiez la base fiscale des bons puis verrouillez la feuille PMK 37/2025.',
         gateCOutput: 'CSV Coretax et PDF PPh 22',
         wfEyebrow: 'Processus',

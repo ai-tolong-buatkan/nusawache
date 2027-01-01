@@ -14,8 +14,8 @@ const WORDMARK_LETTERS = [
     { char: 'E', accent: true },
 ] as const;
 
-const SPLASH_COPY: Record<SupportedLocale, { tagline: string; skip: string }> = {
-    id: { tagline: 'Kawal Dana, Oleh Nusantara', skip: 'Ketuk atau tekan Esc untuk lewati' },
+const SPLASH_COPY: Record<SupportedLocale, { tagline: string; skip: string; skipMobile?: string }> = {
+    id: { tagline: 'Kawal Dana, Oleh Nusantara', skip: 'Ketuk atau tekan Esc untuk lewati', skipMobile: 'Ketuk untuk lewati' },
     en: { tagline: 'Guard Funds, By Nusantara', skip: 'Click or press Esc to skip' },
     zh: { tagline: '守护资金，源自努桑塔拉', skip: '点击或按 Esc 跳过' },
     hi: { tagline: 'धन की रक्षा, नुसंतारा द्वारा', skip: 'छोड़ने के लिए क्लिक करें या Esc दबाएँ' },
@@ -235,7 +235,14 @@ export function SplashScreen({ onDone }: SplashScreenProps) {
                     phase === 'exit' ? 'opacity-0' : 'opacity-100'
                 }`}
             >
-                {copy.skip}
+                {copy.skipMobile ? (
+                    <>
+                        <span className="sm:hidden">{copy.skipMobile}</span>
+                        <span className="hidden sm:inline">{copy.skip}</span>
+                    </>
+                ) : (
+                    copy.skip
+                )}
             </span>
         </div>
     );

@@ -92,9 +92,58 @@ export function DataTable<T>({
         }
     };
 
+    const selectCol = columns.find((col) => col.key === 'select');
+    const detailCols = selectCol ? columns.filter((col) => col.key !== 'select') : columns;
+
     return (
         <div className="flex flex-col gap-3">
-            <div tabIndex={0} role="region" aria-labelledby={captionId} className="overflow-x-auto">
+            {/* Mobile: stacked row cards so nothing overflows horizontally */}
+            <div className="flex flex-col gap-2.5 md:hidden" role="region" aria-label={caption}>
+                {selectCol && (
+                    <div className="flex items-center gap-2 px-1 pb-1 font-label text-[11.5px] font-semibold uppercase tracking-wider text-[#355240]">
+                        {selectCol.header}
+                        <span>{t('common.selectAll', { defaultValue: 'Pilih semua' })}</span>
+                    </div>
+                )}
+                {visibleRows.map((row, idx) => {
+                    const rowIndex = startIndex + idx;
+                    const primaryCol = detailCols[0];
+                    const restCols = detailCols.slice(1);
+                    return (
+                        <div
+                            key={rowKey(row, rowIndex)}
+                            className={`rounded-[14px] border border-[#1F3D2B]/12 bg-[#FAF8F3]/75 p-3.5 flex flex-col gap-2 ${rowClassName ? rowClassName(row) : ''}`}
+                        >
+                            {primaryCol && (
+                                <div className="flex items-center justify-between gap-3 pb-2 border-b border-[#1F3D2B]/10">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        {selectCol && (
+                                            <span className="shrink-0">{selectCol.render(row, rowIndex)}</span>
+                                        )}
+                                        <div className="min-w-0">{primaryCol.render(row, rowIndex)}</div>
+                                    </div>
+                                    <span className="font-label text-[10.5px] uppercase tracking-wider text-[#355240] shrink-0">
+                                        {primaryCol.header}
+                                    </span>
+                                </div>
+                            )}
+                            {restCols.map((col) => (
+                                <div key={col.key} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                                    <span className="font-label text-[10.5px] uppercase tracking-wider text-[#355240] shrink-0">
+                                        {col.header}
+                                    </span>
+                                    <div className="min-w-0 max-w-full font-body text-[12.5px] text-[#1F3D2B]">
+                                        {col.render(row, rowIndex)}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    );
+                })}
+            </div>
+
+            {/* Desktop / Tablet (md+): classic horizontal table */}
+            <div tabIndex={0} role="region" aria-labelledby={captionId} className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                     <caption id={captionId} className="sr-only">
                         {caption}

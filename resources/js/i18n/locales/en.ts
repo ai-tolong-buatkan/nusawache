@@ -288,7 +288,7 @@ export const en: TranslationSchema = {
         gateCCode: 'Gate C',
         gateCLabel: 'Coretax Lock',
         gateCImpact: '500M Limit',
-        gateCAuth: 'Owner Only (HTTP 403)',
+        gateCAuth: 'Owner Only',
         gateCSummary: 'Verify seller-voucher tax bases and lock the PMK 37/2025 worksheet.',
         gateCOutput: 'Coretax CSV and PPh 22 PDF',
         wfEyebrow: 'Workflow',

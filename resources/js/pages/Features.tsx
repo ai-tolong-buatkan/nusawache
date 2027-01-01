@@ -263,10 +263,10 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                 {MARQUEE_ITEMS.map((item) => (
                                     <div
                                         key={`a-${item.name}`}
-                                        className="flex items-center gap-2.5 px-8 text-[#1F3D2B]/70 font-display text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap"
+                                        className="flex items-center gap-1.5 sm:gap-2.5 px-4 sm:px-8 text-[#1F3D2B]/70 font-display text-[14px] sm:text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap"
                                     >
                                         <span
-                                            className="material-symbols-outlined text-[22px] text-[#4A551F]"
+                                            className="material-symbols-outlined text-[18px] sm:text-[22px] text-[#4A551F]"
                                             aria-hidden="true"
                                         >
                                             {item.icon}
@@ -282,10 +282,10 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                     {MARQUEE_ITEMS.map((item) => (
                                         <div
                                             key={`b-${item.name}`}
-                                            className="flex items-center gap-2.5 px-8 text-[#1F3D2B]/70 font-display text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap"
+                                            className="flex items-center gap-1.5 sm:gap-2.5 px-4 sm:px-8 text-[#1F3D2B]/70 font-display text-[14px] sm:text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap"
                                         >
                                             <span
-                                                className="material-symbols-outlined text-[22px] text-[#4A551F]"
+                                                className="material-symbols-outlined text-[18px] sm:text-[22px] text-[#4A551F]"
                                                 aria-hidden="true"
                                             >
                                                 {item.icon}

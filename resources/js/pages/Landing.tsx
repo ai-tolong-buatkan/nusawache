@@ -647,6 +647,20 @@ export default function Landing({
         threshold: 0.2,
     });
     const workflowTabRefs = useRef<Partial<Record<WorkflowTabKey, HTMLButtonElement | null>>>({});
+    const workflowSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
+    const stepWorkflow = (delta: number) => {
+        const nextIdx = Math.max(0, Math.min(WORKFLOW_KEYS.length - 1, activeWorkflowIndex + delta));
+        if (nextIdx === activeWorkflowIndex) return;
+        const nextKey = WORKFLOW_KEYS[nextIdx];
+        setActiveWorkflow(nextKey);
+        if (typeof window !== 'undefined' && window.innerWidth < 640) {
+            workflowTabRefs.current[nextKey]?.scrollIntoView({
+                behavior: reducedMotion ? 'auto' : 'smooth',
+                block: 'nearest',
+                inline: 'center',
+            });
+        }
+    };
     const [enteringRole, setEnteringRole] = useState<string | null>(null);
 
     const heroStageRef = useRef<HTMLDivElement | null>(null);
@@ -983,7 +997,7 @@ export default function Landing({
                 </section>
 
                 {/* 2. Continuous Ecosystem Logo Marquee (Credix Style) */}
-                <section aria-label="Ekosistem yang Didukung" className="py-10 sm:py-12">
+                <section aria-label="Ekosistem yang Didukung" className="pt-8 pb-5 sm:py-12">
                     <div className="credix-container">
                         <div className="relative overflow-hidden py-2">
                             <div
@@ -998,10 +1012,10 @@ export default function Landing({
                                 {MARQUEE_ITEMS.map((item) => (
                                     <div
                                         key={`a-${item.name}`}
-                                        className="flex items-center gap-2.5 px-8 text-[#1F3D2B]/70 font-display text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap"
+                                        className="flex items-center gap-1.5 sm:gap-2.5 px-4 sm:px-8 text-[#1F3D2B]/70 font-display text-[14px] sm:text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap"
                                     >
                                         <span
-                                            className="material-symbols-outlined text-[22px] text-[#4A551F]"
+                                            className="material-symbols-outlined text-[18px] sm:text-[22px] text-[#4A551F]"
                                             aria-hidden="true"
                                         >
                                             {item.icon}
@@ -1017,10 +1031,10 @@ export default function Landing({
                                     {MARQUEE_ITEMS.map((item) => (
                                         <div
                                             key={`b-${item.name}`}
-                                            className="flex items-center gap-2.5 px-8 text-[#1F3D2B]/70 font-display text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap"
+                                            className="flex items-center gap-1.5 sm:gap-2.5 px-4 sm:px-8 text-[#1F3D2B]/70 font-display text-[14px] sm:text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap"
                                         >
                                             <span
-                                                className="material-symbols-outlined text-[22px] text-[#4A551F]"
+                                                className="material-symbols-outlined text-[18px] sm:text-[22px] text-[#4A551F]"
                                                 aria-hidden="true"
                                             >
                                                 {item.icon}
@@ -1031,7 +1045,7 @@ export default function Landing({
                                 </div>
                             </div>
                         </div>
-                        <div className="credix-line mt-8" />
+                        <div className="credix-line mt-5 sm:mt-8" />
                     </div>
                 </section>
 
@@ -1298,15 +1312,16 @@ export default function Landing({
                                                     : 'opacity-100 lg:opacity-92 lg:hover:opacity-100'
                                             }`}
                                         >
-                                            <picture>
+                                            <picture className="pointer-events-none absolute inset-0 block w-full h-full">
                                                 <source srcSet={slide.webp} type="image/webp" />
                                                 <img
                                                     src={slide.image}
                                                     alt={slide.imageAlt}
-                                                    loading="lazy"
+                                                    loading="eager"
+                                                    decoding="async"
                                                     width={1280}
                                                     height={853}
-                                                    className={`pointer-events-none absolute inset-0 w-full h-full object-cover ${
+                                                    className={`pointer-events-none block w-full h-full object-cover text-transparent ${
                                                         slide.objectPosition ?? 'object-center'
                                                     }`}
                                                 />
@@ -1689,7 +1704,22 @@ export default function Landing({
                                 role="tabpanel"
                                 aria-labelledby={`kc-wf-tab-${activeWorkflow}`}
                                 data-active={workflowVisible ? 'true' : 'false'}
-                                className="kc-wf-stage w-full max-w-[1066px] flex flex-col items-center gap-[16px]"
+                                onTouchStart={(event) => {
+                                    const t = event.touches[0];
+                                    workflowSwipeStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+                                }}
+                                onTouchEnd={(event) => {
+                                    const start = workflowSwipeStartRef.current;
+                                    workflowSwipeStartRef.current = null;
+                                    const t = event.changedTouches[0];
+                                    if (!start || !t) return;
+                                    const dx = t.clientX - start.x;
+                                    const dy = t.clientY - start.y;
+                                    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                                        stepWorkflow((dx < 0 ? 1 : -1) * (isRtl ? -1 : 1));
+                                    }
+                                }}
+                                className="kc-wf-stage touch-pan-y w-full max-w-[1066px] flex flex-col items-center gap-[16px]"
                             >
                                 <div className="relative w-full min-h-[300px] sm:min-h-[336px] rounded-[16px] bg-[#E8DCC4] border border-[#1F3D2B]/12 px-6 py-9 sm:px-10 sm:py-10 flex flex-col items-center justify-center text-center overflow-hidden">
                                     <svg
@@ -1874,7 +1904,7 @@ export default function Landing({
 
                 {/* 8.5. Public SaaS Pricing & Midtrans Snap Section */}
                 {plans.length > 0 && (
-                    <section id="harga" className="py-[72px] scroll-mt-20">
+                    <section id="harga" className="pt-[60px] pb-10 sm:py-[72px] scroll-mt-20">
                         <div className="credix-container flex flex-col gap-[36px]">
                             <div className="flex flex-col items-center text-center gap-[9px]">
                                 <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
@@ -1903,7 +1933,7 @@ export default function Landing({
                 )}
 
                 {/* 9. FAQ Stacking Cards */}
-                <section id="faq" className="py-[76px] scroll-mt-20">
+                <section id="faq" className="pt-10 pb-[60px] sm:py-[76px] scroll-mt-20">
                     <div className="credix-container flex flex-col gap-[40px]">
                         <div className="flex flex-col items-center text-center gap-[9px]">
                             <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">

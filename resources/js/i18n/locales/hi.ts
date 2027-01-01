@@ -283,7 +283,7 @@ export const hi: TranslationSchema = {
         gateCCode: 'गेट C',
         gateCLabel: 'Coretax लॉक',
         gateCImpact: '500M सीमा',
-        gateCAuth: 'केवल स्वामी (HTTP 403)',
+        gateCAuth: 'केवल स्वामी',
         gateCSummary: 'वाउचर कर आधार जांचें और PMK 37/2025 वर्कशीट लॉक करें।',
         gateCOutput: 'Coretax CSV और PPh 22 PDF',
         wfEyebrow: 'कार्यप्रणाली',

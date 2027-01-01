@@ -288,7 +288,7 @@ export const id = {
         gateCCode: 'Gerbang C',
         gateCLabel: 'Kunci Coretax',
         gateCImpact: 'Batas 500 Jt',
-        gateCAuth: 'Khusus Pemilik (HTTP 403)',
+        gateCAuth: 'Khusus Pemilik',
         gateCSummary: 'Cek dasar pajak voucher toko lalu kunci kertas kerja PMK 37/2025.',
         gateCOutput: 'CSV Coretax dan PDF PPh 22',
         wfEyebrow: 'Alur Kerja',

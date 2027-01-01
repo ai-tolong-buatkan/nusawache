@@ -346,9 +346,9 @@ export function HeroSandboxPreview({
                 </div>
             </aside>
 
-            <div className="flex-1 min-w-0 bg-[#FAF8F3] md:m-2.5 md:ms-0 md:rounded-[24px] md:border md:border-[#1F3D2B]/10 p-4 flex flex-col gap-3 overflow-hidden text-left">
+            <div className="flex-1 min-w-0 bg-[#FAF8F3] md:m-2.5 md:ms-0 md:rounded-[24px] md:border md:border-[#1F3D2B]/10 p-3 sm:p-4 flex flex-col gap-2 sm:gap-3 overflow-hidden text-left">
                 <div
-                    className="flex md:hidden items-center gap-1.5 overflow-x-auto snap-x snap-proximity nw-snap-strip pb-1"
+                    className="flex md:hidden items-center gap-1.5 overflow-x-auto snap-x snap-proximity nw-snap-strip pb-0.5"
                     role="tablist"
                     aria-label={t('nav.mobileAria')}
                 >
@@ -370,8 +370,8 @@ export function HeroSandboxPreview({
                                 }}
                                 className={
                                     active
-                                        ? 'snap-start px-3 py-1.5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-label text-[11.5px] font-semibold whitespace-nowrap shrink-0'
-                                        : 'snap-start px-3 py-1.5 rounded-full bg-[#E8DCC4]/75 text-[#355240] font-label text-[11.5px] font-medium whitespace-nowrap shrink-0'
+                                        ? 'snap-start px-2.5 py-1 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-label text-[10.5px] font-semibold whitespace-nowrap shrink-0'
+                                        : 'snap-start px-2.5 py-1 rounded-full bg-[#E8DCC4]/75 text-[#355240] font-label text-[10.5px] font-medium whitespace-nowrap shrink-0'
                                 }
                             >
                                 {t(item.labelKey)}
@@ -381,7 +381,7 @@ export function HeroSandboxPreview({
                 </div>
 
                 {/* Topbar matching real AppShell */}
-                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#1F3D2B]/10">
+                <div className="flex items-center justify-between gap-2 pb-2 sm:pb-2.5 border-b border-[#1F3D2B]/10">
                     <span className="font-body text-[11px] text-[#355240] truncate">
                         Nusawache <span className="opacity-45 mx-1">/</span>{' '}
                         <strong className="font-semibold text-[#1F3D2B]">{t(activeTabItem.labelKey)}</strong>
@@ -422,27 +422,26 @@ export function HeroSandboxPreview({
                 </div>
 
                 {activeTab === 'dashboard' && (
-                    <div key="tab-dashboard" className="kc-tab-enter flex-1 flex flex-col gap-2.5 min-h-0">
+                    <div key="tab-dashboard" className="kc-tab-enter flex-1 flex flex-col gap-2 sm:gap-2.5 min-h-0">
                         {/* Page header matching real Dashboard */}
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="w-8 h-8 rounded-[10px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-[9px] sm:rounded-[10px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
                                     <span
-                                        className="material-symbols-outlined text-[17px]"
-                                        style={{ fontSize: '17px' }}
+                                        className="material-symbols-outlined text-[15px]! sm:text-[17px]!"
                                         aria-hidden="true"
                                     >
                                         space_dashboard
                                     </span>
                                 </span>
                                 <div className="min-w-0 leading-tight">
-                                    <h3 className="font-display text-[17px] sm:text-[19px] font-bold text-[#1F3D2B] truncate">
+                                    <h3 className="font-display text-[15.5px] sm:text-[19px] font-bold text-[#1F3D2B] sm:truncate">
                                         {t('dashboard.titlePrefix')}{' '}
                                         <span className="text-[#4A551F]">
                                             {t('dashboard.titleHighlight')} {t('dashboard.titleSuffix')}
                                         </span>
                                     </h3>
-                                    <p className="font-body text-[10.5px] text-[#355240] truncate">
+                                    <p className="font-body text-[10px] sm:text-[10.5px] text-[#355240] sm:truncate">
                                         {t('dashboard.subtitle', { total: 0, december: 0, anomalies: 0 })}
                                     </p>
                                 </div>
@@ -450,11 +449,10 @@ export function HeroSandboxPreview({
                             <button
                                 type="button"
                                 onClick={() => setActiveTab('agent')}
-                                className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-[#ACBD5E] hover:bg-[#9DAD4F] text-[#1F3D2B] font-label text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0"
+                                className="self-start sm:self-auto inline-flex items-center gap-1 h-7 sm:h-8 px-2.5 sm:px-3 rounded-full bg-[#ACBD5E] hover:bg-[#9DAD4F] text-[#1F3D2B] font-label text-[10.5px] sm:text-[11px] font-semibold transition-colors whitespace-nowrap shrink-0"
                             >
                                 <span
-                                    className="material-symbols-outlined text-[14px]"
-                                    style={{ fontSize: '14px' }}
+                                    className="material-symbols-outlined text-[13px]! sm:text-[14px]!"
                                     aria-hidden="true"
                                 >
                                     play_arrow
@@ -464,20 +462,19 @@ export function HeroSandboxPreview({
                         </div>
 
                         {/* Empty-state banner matching real Dashboard */}
-                        <div className="rounded-[14px] bg-[#E8DCC4]/70 border border-[#1F3D2B]/14 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="rounded-[12px] sm:rounded-[14px] bg-[#E8DCC4]/70 border border-[#1F3D2B]/14 px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 min-w-0">
                                 <span
-                                    className="material-symbols-outlined text-[18px] text-[#1F3D2B] shrink-0"
-                                    style={{ fontSize: '18px' }}
+                                    className="material-symbols-outlined text-[16px]! sm:text-[18px]! text-[#1F3D2B] shrink-0 mt-0.5 sm:mt-0"
                                     aria-hidden="true"
                                 >
                                     upload_file
                                 </span>
                                 <div className="min-w-0 leading-tight">
-                                    <p className="font-title text-[12px] font-semibold text-[#1F3D2B] truncate">
+                                    <p className="font-title text-[11.5px] sm:text-[12px] font-semibold text-[#1F3D2B] sm:truncate">
                                         {t('dashboard.emptyTitle')}
                                     </p>
-                                    <p className="font-body text-[10.5px] text-[#355240] truncate">
+                                    <p className="font-body text-[10px] sm:text-[10.5px] text-[#355240] leading-snug sm:truncate">
                                         {t('dashboard.emptyDesc')}
                                     </p>
                                 </div>
@@ -485,29 +482,27 @@ export function HeroSandboxPreview({
                             <button
                                 type="button"
                                 onClick={() => setActiveTab('ingest')}
-                                className="h-7 px-3 rounded-full bg-[#1F3D2B] hover:bg-[#162E20] text-[#FAF8F3] font-label text-[10.5px] font-semibold transition-colors whitespace-nowrap shrink-0"
+                                className="h-7 px-2.5 sm:px-3 rounded-full bg-[#1F3D2B] hover:bg-[#162E20] text-[#FAF8F3] font-label text-[10px] sm:text-[10.5px] font-semibold transition-colors whitespace-nowrap shrink-0"
                             >
                                 {t('dashboard.emptyCta')}
                             </button>
                         </div>
 
                         {/* 4 Core KPI Cards */}
-                        <div className="grid grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_1fr] gap-2.5">
-                            <div className="col-span-2 lg:col-span-1 rounded-[16px] bg-gradient-to-br from-[#13261B] via-[#1F3D2B] to-[#264A34] text-[#FAF8F3] p-3 flex flex-col justify-between shadow-[0_8px_18px_rgba(19,38,27,0.16)] min-h-[104px]">
+                        <div className="grid grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_1fr] gap-2 sm:gap-2.5">
+                            <div className="col-span-2 lg:col-span-1 rounded-[13px] sm:rounded-[16px] bg-gradient-to-br from-[#13261B] via-[#1F3D2B] to-[#264A34] text-[#FAF8F3] p-2.5 sm:p-3 flex flex-col justify-between shadow-[0_8px_18px_rgba(19,38,27,0.16)] min-h-[84px] sm:min-h-[104px]">
                                 <div className="flex items-center justify-between gap-2">
-                                    <span className="w-7 h-7 rounded-[9px] bg-white/12 text-[#C2D275] inline-flex items-center justify-center shrink-0">
+                                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-[8px] sm:rounded-[9px] bg-white/12 text-[#C2D275] inline-flex items-center justify-center shrink-0">
                                         <span
-                                            className="material-symbols-outlined text-[15px]"
-                                            style={{ fontSize: '15px' }}
+                                            className="material-symbols-outlined text-[13px]! sm:text-[15px]!"
                                             aria-hidden="true"
                                         >
                                             verified_user
                                         </span>
                                     </span>
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FAF8F3] text-[#1F3D2B] font-label text-[9.5px] font-semibold whitespace-nowrap">
+                                    <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-[#FAF8F3] text-[#1F3D2B] font-label text-[8.5px] sm:text-[9.5px] font-semibold whitespace-nowrap">
                                         <span
-                                            className="material-symbols-outlined text-[11px]"
-                                            style={{ fontSize: '11px' }}
+                                            className="material-symbols-outlined text-[10px]! sm:text-[11px]!"
                                             aria-hidden="true"
                                         >
                                             verified
@@ -515,96 +510,93 @@ export function HeroSandboxPreview({
                                         {translateBackendText('Siap diajukan', t)}
                                     </span>
                                 </div>
-                                <div className="mt-2">
-                                    <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#E8DCC4]/80">
+                                <div className="mt-1.5 sm:mt-2">
+                                    <p className="font-mono text-[8px] sm:text-[8.5px] uppercase tracking-[0.06em] text-[#E8DCC4]/80">
                                         {translateBackendText('Kas Terpulihkan', t)}
                                     </p>
-                                    <p className="font-display text-[19px] font-bold leading-tight">Rp 0</p>
-                                    <p className="font-body text-[9.5px] text-[#E8DCC4]/85 mt-0.5 truncate">
+                                    <p className="font-display text-[16px] sm:text-[19px] font-bold leading-tight">Rp 0</p>
+                                    <p className="font-body text-[9px] sm:text-[9.5px] text-[#E8DCC4]/85 mt-0.5 leading-tight sm:truncate">
                                         {translateBackendText('Belum ada klaim cair · Potensi Rp 0 dari 0 pesanan', t)}
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-3 flex flex-col justify-between min-h-[104px]">
-                                <div className="flex items-center justify-between gap-1.5">
-                                    <span className="w-7 h-7 rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
+                            <div className="rounded-[13px] sm:rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-2.5 sm:p-3 flex flex-col justify-between min-h-[82px] sm:min-h-[104px]">
+                                <div className="flex items-center justify-between gap-1">
+                                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-[8px] sm:rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
                                         <span
-                                            className="material-symbols-outlined text-[14px]"
-                                            style={{ fontSize: '14px' }}
+                                            className="material-symbols-outlined text-[13px]! sm:text-[14px]!"
                                             aria-hidden="true"
                                         >
                                             receipt_long
                                         </span>
                                     </span>
-                                    <span className="px-2 py-0.5 rounded-full bg-[#E3EDF7] text-[#1E3A5F] font-label text-[9.5px] font-semibold whitespace-nowrap">
+                                    <span className="px-1.5 sm:px-2 py-0.5 rounded-full bg-[#E3EDF7] text-[#1E3A5F] font-label text-[8.5px] sm:text-[9.5px] font-semibold whitespace-nowrap">
                                         {translateBackendText('0 pesanan', t)}
                                     </span>
                                 </div>
-                                <div className="mt-2">
-                                    <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
+                                <div className="mt-1.5 sm:mt-2">
+                                    <p className="font-mono text-[8px] sm:text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
                                         {translateBackendText('Payout Tertahan', t)}
                                     </p>
-                                    <p className="font-display text-[17px] font-bold text-[#1F3D2B] leading-tight">
+                                    <p className="font-display text-[15px] sm:text-[17px] font-bold text-[#1F3D2B] leading-tight">
                                         Rp 0
                                     </p>
-                                    <p className="font-body text-[9.5px] text-[#355240] mt-0.5 truncate">
+                                    <p className="font-body text-[9px] sm:text-[9.5px] text-[#355240] mt-0.5 leading-tight line-clamp-2 sm:line-clamp-none sm:truncate">
                                         {translateBackendText('0 pesanan mendesak sisa waktu di bawah 48 jam', t)}
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-3 flex flex-col justify-between min-h-[104px]">
-                                <div className="flex items-center justify-between gap-1.5">
-                                    <span className="w-7 h-7 rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
+                            <div className="rounded-[13px] sm:rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-2.5 sm:p-3 flex flex-col justify-between min-h-[82px] sm:min-h-[104px]">
+                                <div className="flex items-center justify-between gap-1">
+                                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-[8px] sm:rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
                                         <span
-                                            className="material-symbols-outlined text-[14px]"
-                                            style={{ fontSize: '14px' }}
+                                            className="material-symbols-outlined text-[13px]! sm:text-[14px]!"
                                             aria-hidden="true"
                                         >
                                             account_balance
                                         </span>
                                     </span>
-                                    <span className="px-2 py-0.5 rounded-full bg-[#D9EEE7] text-[#15473E] font-label text-[9.5px] font-semibold whitespace-nowrap">
+                                    <span className="px-1.5 sm:px-2 py-0.5 rounded-full bg-[#D9EEE7] text-[#15473E] font-label text-[8.5px] sm:text-[9.5px] font-semibold whitespace-nowrap">
                                         {translateBackendText('Aman', t)}
                                     </span>
                                 </div>
-                                <div className="mt-2">
-                                    <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
+                                <div className="mt-1.5 sm:mt-2">
+                                    <p className="font-mono text-[8px] sm:text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
                                         {translateBackendText('Kuota PMK 37/2025', t)}
                                     </p>
-                                    <p className="font-display text-[17px] font-bold text-[#1F3D2B] leading-tight">
+                                    <p className="font-display text-[15px] sm:text-[17px] font-bold text-[#1F3D2B] leading-tight">
                                         0,0%
                                     </p>
-                                    <p className="font-body text-[9.5px] text-[#355240] mt-0.5 truncate">
+                                    <p className="font-body text-[9px] sm:text-[9.5px] text-[#355240] mt-0.5 leading-tight line-clamp-2 sm:line-clamp-none sm:truncate">
                                         {translateBackendText('Rp 0 dari batas bebas Rp 500 juta', t)}
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="col-span-2 lg:col-span-1 rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-3 flex flex-col justify-between min-h-[104px]">
-                                <div className="flex items-center justify-between gap-1.5">
-                                    <span className="w-7 h-7 rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
+                            <div className="col-span-2 lg:col-span-1 rounded-[13px] sm:rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-2.5 sm:p-3 flex flex-col justify-between min-h-[82px] sm:min-h-[104px]">
+                                <div className="flex items-center justify-between gap-1">
+                                    <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-[8px] sm:rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
                                         <span
-                                            className="material-symbols-outlined text-[14px]"
-                                            style={{ fontSize: '14px' }}
+                                            className="material-symbols-outlined text-[13px]! sm:text-[14px]!"
                                             aria-hidden="true"
                                         >
                                             trending_down
                                         </span>
                                     </span>
-                                    <span className="px-2 py-0.5 rounded-full bg-[#D9EEE7] text-[#15473E] font-label text-[9.5px] font-semibold whitespace-nowrap">
+                                    <span className="px-1.5 sm:px-2 py-0.5 rounded-full bg-[#D9EEE7] text-[#15473E] font-label text-[8.5px] sm:text-[9.5px] font-semibold whitespace-nowrap">
                                         {translateBackendText('Sehat', t)}
                                     </span>
                                 </div>
-                                <div className="mt-2">
-                                    <p className="font-mono text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
+                                <div className="mt-1.5 sm:mt-2">
+                                    <p className="font-mono text-[8px] sm:text-[8.5px] uppercase tracking-[0.06em] text-[#355240]">
                                         {translateBackendText('SKU Merugi', t)}
                                     </p>
-                                    <p className="font-display text-[17px] font-bold text-[#1F3D2B] leading-tight">
+                                    <p className="font-display text-[15px] sm:text-[17px] font-bold text-[#1F3D2B] leading-tight">
                                         {translateBackendText('0 SKU', t)}
                                     </p>
-                                    <p className="font-body text-[9.5px] text-[#355240] mt-0.5 truncate">
+                                    <p className="font-body text-[9px] sm:text-[9.5px] text-[#355240] mt-0.5 leading-tight sm:truncate">
                                         {translateBackendText('Potensi penghematan Rp 0/bulan', t)}
                                     </p>
                                 </div>
@@ -612,21 +604,20 @@ export function HeroSandboxPreview({
                         </div>
 
                         {/* Priority Tasks Card */}
-                        <div className="rounded-[16px] bg-white border border-[#1F3D2B]/10 px-3.5 py-2.5 flex flex-col gap-2">
-                            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#1F3D2B]/10">
-                                <div className="flex items-center gap-1.5">
+                        <div className="rounded-[13px] sm:rounded-[16px] bg-white border border-[#1F3D2B]/10 px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-col gap-1.5 sm:gap-2">
+                            <div className="flex items-start sm:items-center justify-between gap-2 pb-1.5 border-b border-[#1F3D2B]/10">
+                                <div className="flex items-center gap-1.5 min-w-0">
                                     <span
-                                        className="material-symbols-outlined text-[15px] text-[#4A551F]"
-                                        style={{ fontSize: '15px' }}
+                                        className="material-symbols-outlined text-[14px]! sm:text-[15px]! text-[#4A551F] shrink-0"
                                         aria-hidden="true"
                                     >
                                         checklist
                                     </span>
-                                    <span className="font-title text-[12px] font-semibold text-[#1F3D2B]">
+                                    <span className="font-title text-[11px] sm:text-[12px] font-semibold leading-snug text-[#1F3D2B]">
                                         {t('dashboard.actionTitle')}
                                     </span>
                                 </div>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E3EDF7] text-[#1E3A5F] font-label text-[9.5px] font-semibold">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E3EDF7] text-[#1E3A5F] font-label text-[9px] sm:text-[9.5px] font-semibold whitespace-nowrap shrink-0">
                                     <span
                                         className="material-symbols-outlined text-[11px]"
                                         style={{ fontSize: '11px' }}
@@ -887,17 +878,17 @@ export function HeroSandboxPreview({
                             {gateSpecs.map((gate) => (
                                 <div
                                     key={gate.code}
-                                    className="rounded-[14px] bg-white border border-[#1F3D2B]/14 p-3.5 flex items-center justify-between gap-3"
+                                    className="rounded-[14px] bg-white border border-[#1F3D2B]/14 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-3"
                                 >
                                     <div className="min-w-0">
                                         <span className="font-mono text-[10.5px] font-bold text-[#4A551F]">
                                             {gate.code} · {gate.authority}
                                         </span>
-                                        <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B] truncate">
+                                        <p className="font-label text-[12.5px] font-semibold text-[#1F3D2B] sm:truncate">
                                             {gate.title}
                                         </p>
                                     </div>
-                                    <span className="font-body text-[11.5px] font-medium text-[#355240] shrink-0">
+                                    <span className="font-body text-[11.5px] font-medium text-[#355240] sm:shrink-0">
                                         {gate.output}
                                     </span>
                                 </div>
@@ -918,7 +909,7 @@ export function HeroSandboxPreview({
                             {MARGIN_ZONES.map((item) => (
                                 <div
                                     key={item.codeKey}
-                                    className="rounded-[14px] bg-[#E8DCC4]/55 border border-[#1F3D2B]/10 p-3.5 flex items-center justify-between gap-3"
+                                    className="rounded-[14px] bg-[#E8DCC4]/55 border border-[#1F3D2B]/10 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-3"
                                 >
                                     <div className="min-w-0">
                                         <p className={`font-mono text-[10.5px] font-bold ${item.tone}`}>
@@ -928,7 +919,7 @@ export function HeroSandboxPreview({
                                             {t(item.nameKey)}
                                         </p>
                                     </div>
-                                    <span className="font-body text-[11.5px] text-[#355240] shrink-0">
+                                    <span className="font-body text-[11.5px] text-[#355240] sm:shrink-0">
                                         {t(item.ruleKey)}
                                     </span>
                                 </div>
@@ -966,14 +957,16 @@ export function HeroSandboxPreview({
 
                 {activeTab === 'billing' && (
                     <div key="tab-billing" className="kc-tab-enter flex-1 flex flex-col gap-3">
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                             <div>
                                 <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
                                     {t('app.billingTab')}
                                 </h3>
                                 <p className="font-body text-[12px] text-[#355240]">{t('preview.billingSub')}</p>
                             </div>
-                            {renderActionLink('/billing', signedIn ? t('common.openPage') : t('common.tryInSandbox'))}
+                            <div className="self-start sm:self-auto shrink-0">
+                                {renderActionLink('/billing', signedIn ? t('common.openPage') : t('common.tryInSandbox'))}
+                            </div>
                         </div>
                         <div className="flex flex-col gap-2.5">
                             {PREVIEW_PLAN_ITEMS.map((item) => (
@@ -999,20 +992,22 @@ export function HeroSandboxPreview({
 
                 {activeTab === 'security' && (
                     <div key="tab-security" className="kc-tab-enter flex-1 flex flex-col gap-3">
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                             <div>
                                 <h3 className="font-display text-[18px] font-bold text-[#1F3D2B]">
                                     {t('app.securityTab')}
                                 </h3>
                                 <p className="font-body text-[12px] text-[#355240]">{t('preview.securitySub')}</p>
                             </div>
-                            {renderActionLink('/security', signedIn ? t('common.openPage') : t('common.tryInSandbox'))}
+                            <div className="self-start sm:self-auto shrink-0">
+                                {renderActionLink('/security', signedIn ? t('common.openPage') : t('common.tryInSandbox'))}
+                            </div>
                         </div>
                         <div className="flex flex-col gap-2.5">
                             {PREVIEW_SECURITY_ITEMS.map((item) => (
                                 <div
                                     key={item.idKey}
-                                    className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex items-center justify-between gap-3"
+                                    className="rounded-[14px] bg-white border border-[#1F3D2B]/12 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-3"
                                 >
                                     <div className="min-w-0">
                                         <p className="font-mono text-[10.5px] font-bold text-[#4A551F]">
@@ -1022,7 +1017,7 @@ export function HeroSandboxPreview({
                                             {t(item.nameKey)}
                                         </p>
                                     </div>
-                                    <span className="font-body text-[11.5px] text-[#355240] shrink-0">
+                                    <span className="font-body text-[11.5px] text-[#355240] sm:shrink-0">
                                         {t(item.descKey)}
                                     </span>
                                 </div>

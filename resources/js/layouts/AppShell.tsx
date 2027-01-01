@@ -763,16 +763,19 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                 {/* Rounded Alabaster Inner Workspace Stage */}
                 <div className="flex-1 min-w-0 overflow-x-clip flex flex-col gap-5 bg-[#FAF8F3] lg:my-3 lg:me-3 lg:rounded-[28px] lg:border lg:border-[#1F3D2B]/12 p-4 sm:p-6 lg:p-7 pb-[calc(96px+env(safe-area-inset-bottom,0px))] lg:pb-20">
                     {/* Top Workspace Bar */}
-                    <header className="min-h-14 sticky top-3 z-30 rounded-full bg-white border border-[#1F3D2B]/12 px-4 sm:px-5 py-2 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(31,61,43,0.04)]">
-                        <div className="flex items-center gap-2 font-label text-[13px] text-[#355240] min-w-0">
+                    <header className="min-h-11 sm:min-h-14 sticky top-3 z-30 rounded-full bg-white border border-[#1F3D2B]/12 px-2 sm:px-5 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-3 shadow-[0_2px_10px_rgba(31,61,43,0.04)]">
+                        <div className="flex items-center gap-2 font-label text-[13px] text-[#355240] min-w-0 shrink">
                             <button
                                 type="button"
                                 aria-label={t('app.openMobileMenuAria')}
                                 aria-expanded={mobileMenuOpen}
                                 onClick={() => setMobileMenuOpen(true)}
-                                className="lg:hidden w-9 h-9 rounded-full bg-[#E8DCC4]/75 inline-flex items-center justify-center text-[#1F3D2B] shrink-0"
+                                className="lg:hidden w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#E8DCC4]/75 inline-flex items-center justify-center text-[#1F3D2B] shrink-0"
                             >
-                                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                                <span
+                                    className="material-symbols-outlined text-[16px]! sm:text-[18px]!"
+                                    aria-hidden="true"
+                                >
                                     menu
                                 </span>
                             </button>
@@ -780,10 +783,10 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                 Nusawache
                             </Link>
                             <span className="hidden sm:inline text-[#1F3D2B]/35">/</span>
-                            <span className="font-semibold text-[#1F3D2B] truncate">{breadcrumb}</span>
+                            <span className="hidden sm:inline font-semibold text-[#1F3D2B] truncate">{breadcrumb}</span>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
                             <LanguageSwitcher variant="app" />
 
                             {isSandbox && !isSuperAdmin ? (
@@ -795,7 +798,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                         id="rbac-role"
                                         value={user?.role ?? 'owner'}
                                         onChange={(event) => handleRoleChange(event.target.value)}
-                                        className="rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-medium text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors"
+                                        className="h-8 sm:h-auto max-w-[116px] sm:max-w-none truncate rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-2 sm:px-3.5 py-0 sm:py-1.5 font-label text-[11px] sm:text-[12.5px] font-medium text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors"
                                     >
                                         {SANDBOX_ROLE_OPTIONS.map((item) => (
                                             <option key={item.value} value={item.value}>
@@ -807,7 +810,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             ) : (
                                 <span
                                     title={isSuperAdmin ? t('app.platformOwner') : t('app.ownerAccountTitle')}
-                                    className="rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B]"
+                                    className="hidden sm:inline-flex rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 px-3.5 py-1.5 font-label text-[12.5px] font-semibold text-[#1F3D2B]"
                                 >
                                     {activeRoleLabel}
                                 </span>
@@ -831,9 +834,12 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                         aria-label={t('app.pendingApprovals', { count: badgeCount })}
                                         aria-expanded={notifOpen}
                                         onClick={() => setNotifOpen((prev) => !prev)}
-                                        className="w-9 h-9 rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 inline-flex items-center justify-center text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors relative"
+                                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#E8DCC4]/75 border border-[#1F3D2B]/16 inline-flex items-center justify-center text-[#1F3D2B] hover:bg-[#E8DCC4] transition-colors relative"
                                     >
-                                        <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                                        <span
+                                            className="material-symbols-outlined text-[16px]! sm:text-[18px]!"
+                                            aria-hidden="true"
+                                        >
                                             notifications
                                         </span>
                                         {badgeCount > 0 && (

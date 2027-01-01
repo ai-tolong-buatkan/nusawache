@@ -287,7 +287,7 @@ export const es: TranslationSchema = {
         gateCCode: 'Puerta C',
         gateCLabel: 'Bloquear Coretax',
         gateCImpact: 'Límite 500M',
-        gateCAuth: 'Solo propietario (HTTP 403)',
+        gateCAuth: 'Solo propietario',
         gateCSummary: 'Verifica la base fiscal de cupones y bloquea la hoja PMK 37/2025.',
         gateCOutput: 'CSV Coretax y PDF PPh 22',
         wfEyebrow: 'Flujo de trabajo',

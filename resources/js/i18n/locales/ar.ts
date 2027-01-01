@@ -282,7 +282,7 @@ export const ar: TranslationSchema = {
         gateCCode: 'البوابة C',
         gateCLabel: 'قفل Coretax',
         gateCImpact: 'حد 500 مليون',
-        gateCAuth: 'للمالك فقط (HTTP 403)',
+        gateCAuth: 'للمالك فقط',
         gateCSummary: 'تحقق من الوعاء الضريبي ثم اقفل ورقة PMK 37/2025.',
         gateCOutput: 'Coretax CSV و PPh 22 PDF',
         wfEyebrow: 'سير العمل',

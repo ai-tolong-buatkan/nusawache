@@ -287,16 +287,23 @@ export default function Dashboard({
                     aria-label={t('dashboard.actionAria')}
                     className="credix-card rounded-[24px] p-5 sm:p-6 flex flex-col gap-4"
                 >
-                    <div className="flex items-center justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
-                        <div className="flex items-center gap-2.5">
-                            <span className="material-symbols-outlined text-[20px] text-[#4A551F]" aria-hidden="true">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-[#1F3D2B]/12 pb-3">
+                        <div className="flex items-start sm:items-center gap-2 min-w-0">
+                            <span
+                                className="material-symbols-outlined shrink-0 text-[20px]! text-[#4A551F] mt-0.5 sm:mt-0"
+                                aria-hidden="true"
+                            >
                                 checklist
                             </span>
-                            <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
+                            <h2 className="font-title text-[15.5px] sm:text-[16.5px] font-semibold leading-snug text-[#1F3D2B]">
                                 {t('dashboard.actionTitle')}
                             </h2>
                         </div>
-                        <StatusBadge tone={actionCenter.length > 0 ? 'warn' : 'ok'} icon="flag">
+                        <StatusBadge
+                            tone={actionCenter.length > 0 ? 'warn' : 'ok'}
+                            icon="flag"
+                            className="w-fit shrink-0"
+                        >
                             {t('dashboard.actionCount', { count: actionCenter.length })}
                         </StatusBadge>
                     </div>
@@ -332,7 +339,7 @@ export default function Dashboard({
                                                     : 'rounded-[18px] bg-[#FAF8F3] border border-[#1F3D2B]/12 p-4 flex flex-col justify-between gap-3'
                                             }
                                         >
-                                            <div className="flex items-start justify-between gap-3">
+                                            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                                                 <div className="min-w-0 flex flex-col gap-1.5">
                                                     <StatusBadge
                                                         tone={
@@ -347,7 +354,7 @@ export default function Dashboard({
                                                     >
                                                         {translateBackendText(task.badge, t)}
                                                     </StatusBadge>
-                                                    <h3 className="font-title text-[14.5px] font-semibold text-[#1F3D2B]">
+                                                    <h3 className="font-title text-[14px] sm:text-[14.5px] font-semibold leading-snug text-[#1F3D2B]">
                                                         {translateBackendText(task.title, t)}
                                                     </h3>
                                                 </div>
@@ -355,8 +362,8 @@ export default function Dashboard({
                                                     href={task.href}
                                                     className={
                                                         isUrgent
-                                                            ? 'credix-btn-solid px-3.5 h-[36px] text-[12px] shrink-0'
-                                                            : 'credix-btn px-3.5 h-[36px] text-[12px] shrink-0'
+                                                            ? 'credix-btn-solid h-[36px]! px-4! text-[12.5px]! w-full sm:w-auto shrink-0'
+                                                            : 'credix-btn h-[36px]! px-4! text-[12.5px]! w-full sm:w-auto shrink-0'
                                                     }
                                                 >
                                                     {translateBackendText(task.ctaLabel, t)}
@@ -384,20 +391,25 @@ export default function Dashboard({
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                 <div className="lg:col-span-8 credix-card rounded-[24px] p-5 sm:p-6 flex flex-col justify-between gap-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1F3D2B]/12 pb-3">
-                        <div className="flex items-center gap-2.5">
-                            <span className="material-symbols-outlined text-[20px] text-[#4A551F]" aria-hidden="true">
+                        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                            <span
+                                className="material-symbols-outlined shrink-0 text-[20px]! text-[#4A551F] mt-0.5 sm:mt-0"
+                                aria-hidden="true"
+                            >
                                 show_chart
                             </span>
-                            <div>
-                                <h2 className="font-title text-[16.5px] font-semibold text-[#1F3D2B]">
+                            <div className="min-w-0">
+                                <h2 className="font-title text-[15.5px] sm:text-[16.5px] font-semibold leading-snug text-[#1F3D2B]">
                                     {t('dashboard.chartTitle')}
                                 </h2>
-                                <p className="font-body text-[12.5px] text-[#355240]">{t('dashboard.chartSub')}</p>
+                                <p className="font-body text-[12.5px] text-[#355240] leading-snug mt-0.5">
+                                    {t('dashboard.chartSub')}
+                                </p>
                             </div>
                         </div>
 
                         <div
-                            className="flex items-center gap-1 bg-[#E8DCC4]/65 p-1 rounded-full self-start"
+                            className="flex items-center gap-1 bg-[#E8DCC4]/65 p-1 rounded-full self-start max-w-full overflow-x-auto"
                             id="channel-tabs"
                             role="group"
                             aria-label={t('dashboard.chartFilterAria')}
@@ -478,19 +490,19 @@ export default function Dashboard({
 
                 <div className="lg:col-span-4 rounded-[24px] bg-[#E8DCC4]/75 border border-[#1F3D2B]/14 p-5 sm:p-6 flex flex-col justify-between gap-4">
                     <div className="flex flex-col gap-3">
-                        <div className="flex items-center justify-between border-b border-[#1F3D2B]/14 pb-3">
-                            <div className="flex items-center gap-2">
+                        <div className="flex items-start sm:items-center justify-between gap-2 border-b border-[#1F3D2B]/14 pb-3">
+                            <div className="flex items-start sm:items-center gap-2 min-w-0">
                                 <span
-                                    className="material-symbols-outlined text-[20px] text-[#1F3D2B]"
+                                    className="material-symbols-outlined shrink-0 text-[20px]! text-[#1F3D2B] mt-0.5 sm:mt-0"
                                     aria-hidden="true"
                                 >
                                     verified_user
                                 </span>
-                                <h2 className="font-title text-[16px] font-semibold text-[#1F3D2B]">
+                                <h2 className="font-title text-[15.5px] sm:text-[16px] font-semibold leading-snug text-[#1F3D2B]">
                                     {t('dashboard.queueTitle')}
                                 </h2>
                             </div>
-                            <StatusBadge tone={hitlQueue.length > 0 ? 'warn' : 'ok'}>
+                            <StatusBadge tone={hitlQueue.length > 0 ? 'warn' : 'ok'} className="shrink-0">
                                 {t('dashboard.queueCount', { count: hitlQueue.length })}
                             </StatusBadge>
                         </div>
@@ -575,7 +587,7 @@ export default function Dashboard({
                                     </p>
                                 </div>
                             </div>
-                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 lg:shrink-0">
                                 <StatusBadge tone="accent" icon="percent">
                                     {t('dashboard.taxQuotaPct', {
                                         pct: taxProgress.utilizationPct.toFixed(1).replace('.', ','),
@@ -583,7 +595,7 @@ export default function Dashboard({
                                 </StatusBadge>
                                 <Link
                                     href="/approvals"
-                                    className="font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-4 hover:text-[#1F3D2B] ml-1"
+                                    className="font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-4 hover:text-[#1F3D2B] sm:ml-1"
                                 >
                                     {t('dashboard.taxCta')}
                                 </Link>
@@ -618,7 +630,7 @@ export default function Dashboard({
                                     title={t('dashboard.taxAlertTitle')}
                                 />
                             </div>
-                            <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] text-[#355240] tabular-nums">
+                            <div className="mt-2 sm:mt-1.5 grid grid-cols-2 sm:flex sm:items-center sm:justify-between gap-x-3 gap-y-1 font-mono text-[10.5px] sm:text-[11px] leading-snug text-[#355240] tabular-nums">
                                 <span>0%</span>
                                 <span>{t('dashboard.taxTickWarn')}</span>
                                 <span>{t('dashboard.taxTickAlert')}</span>
