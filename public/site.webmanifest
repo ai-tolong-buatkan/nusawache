@@ -1,7 +1,7 @@
 {
-    "name": "Nusawache.web.id — Audit Pencairan & Pajak UMKM",
+    "name": "Nusawache — Audit Pencairan & Pajak UMKM",
     "short_name": "Nusawache",
-    "description": "Platform AI forensik pencairan Shopee, TikTok Shop, dan Tokopedia serta rekonsiliasi pajak PPh 22 PMK 37/2025 untuk UMKM di Nusawache.web.id.",
+    "description": "Platform AI forensik pencairan Shopee, TikTok Shop, dan Tokopedia serta rekonsiliasi pajak PPh 22 PMK 37/2025 untuk UMKM di Nusawache.",
     "lang": "id",
     "dir": "ltr",
     "start_url": "/",

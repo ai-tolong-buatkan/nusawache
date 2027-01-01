@@ -57,7 +57,7 @@ pub const OFFICIAL_REFERENCES: &[(&str, &str)] = &[
     ("JDIH Kementerian Keuangan RI", "https://jdih.kemenkeu.go.id/"),
 ];
 
-pub const TAX_DISCLAIMER: &str = "Nusawache.web.id membantu merapikan pencatatan, memeriksa potongan PPh Pasal 22 (0,5%), dan menyiapkan berkas CSV Coretax agar mudah diperiksa. Nusawache bukan konsultan pajak berlisensi; pelaporan pajak resmi tetap disarankan ditinjau bersama akuntan atau konsultan pajak berlisensi.";
+pub const TAX_DISCLAIMER: &str = "Nusawache membantu merapikan pencatatan, memeriksa potongan PPh Pasal 22 (0,5%), dan menyiapkan berkas CSV Coretax agar mudah diperiksa. Nusawache bukan konsultan pajak berlisensi; pelaporan pajak resmi tetap disarankan ditinjau bersama akuntan atau konsultan pajak berlisensi.";
 
 const HITL_GATES: &[(&str, &str, &str)] = &[
     (
@@ -97,7 +97,7 @@ pub fn website_ref(base: &str) -> Value {
     json!({
         "@type": "WebSite",
         "@id": format!("{base}/#website"),
-        "name": "Nusawache.web.id",
+        "name": "Nusawache",
         "url": base,
     })
 }
@@ -121,11 +121,14 @@ pub fn organization_schema(base: &str) -> Organization {
         .set("@id", format!("{base}/#organization"))
         .set(
             "alternateName",
-            ["Nusawache.web.id", "Nusawache — Kawal Dana, Oleh Nusantara"],
+            [
+                "Nusawache — Kawal Dana, Oleh Nusantara",
+                "Nusawache Audit Pencairan & Pajak UMKM",
+            ],
         )
         .set(
             "description",
-            "Nusawache.web.id adalah platform AI forensik pencairan marketplace dan kepatuhan pajak PPh 22 PMK 37/2025 untuk UMKM Indonesia.",
+            "Nusawache adalah platform AI forensik pencairan marketplace dan kepatuhan pajak PPh 22 PMK 37/2025 untuk UMKM Indonesia.",
         )
         .set("areaServed", json!({ "@type": "Country", "name": "Indonesia" }))
         .set("knowsAbout", ORGANIZATION_KNOWS_ABOUT)
@@ -164,7 +167,7 @@ pub fn software_application_schema(base: &str, description: &str) -> Thing {
 
     Thing::new("SoftwareApplication")
         .set("@id", format!("{base}/#software"))
-        .set("name", "Nusawache.web.id")
+        .set("name", "Nusawache")
         .set("applicationCategory", "BusinessApplication")
         .set(
             "applicationSubCategory",
@@ -180,7 +183,7 @@ pub fn software_application_schema(base: &str, description: &str) -> Thing {
 }
 
 fn append_llms_header(out: &mut String, base: &str) {
-    out.push_str("# Nusawache.web.id\n\n");
+    out.push_str("# Nusawache\n\n");
     out.push_str(
         "> Platform AI forensik pencairan marketplace (Shopee, TikTok Shop, Tokopedia), kontrol margin SKU, dan kepatuhan PPh Pasal 22 (0,5%) PMK 37/2025 untuk seller UMKM Indonesia dengan 3 gerbang persetujuan Human-in-the-Loop (HITL).\n\n",
     );
@@ -324,7 +327,7 @@ pub async fn llms_full_txt() -> Response {
         }
     }
 
-    out.push_str("---\n\n## 30 FAQ Seller Nusawache.web.id\n\n");
+    out.push_str("---\n\n## 30 FAQ Seller Nusawache\n\n");
     for (idx, (question, answer)) in landing::CONTACT_FAQS_SCHEMA.iter().enumerate() {
         let page = (idx / 10) + 1;
         let url = if page == 1 {
@@ -344,7 +347,7 @@ pub async fn llms_full_txt() -> Response {
 pub async fn agent_card() -> Response {
     let base = public_base_url();
     let card = json!({
-        "name": "Nusawache.web.id",
+        "name": "Nusawache",
         "description": "Platform AI forensik pencairan marketplace (Shopee, TikTok Shop, Tokopedia) dan kepatuhan PPh Pasal 22 PMK 37/2025 untuk UMKM Indonesia dengan 3 gerbang persetujuan Human-in-the-Loop (HITL).",
         "url": base,
         "version": env!("CARGO_PKG_VERSION"),
@@ -495,7 +498,7 @@ pub async fn public_catalog() -> Response {
         "schemaVersion": "1.0",
         "updatedAt": "2026-12-28",
         "service": {
-            "name": "Nusawache.web.id",
+            "name": "Nusawache",
             "tagline": "Kawal Dana, Oleh Nusantara.",
             "url": base,
             "description": "Platform AI forensik pencairan Shopee, TikTok Shop, dan Tokopedia, kontrol margin SKU, dan rekonsiliasi pajak PPh Pasal 22 PMK 37/2025 untuk UMKM Indonesia.",

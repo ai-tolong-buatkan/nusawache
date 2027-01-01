@@ -186,7 +186,7 @@ export default function Landing({
             archetype: 'photo',
             image: '/images/credix/courier-van-cod.jpg',
             webp: '/images/credix/courier-van-cod.webp',
-            imageAlt: 'Kurir pengiriman paket COD UMKM untuk pemetaan wilayah retur di Nusawache.web.id',
+            imageAlt: 'Kurir pengiriman paket COD UMKM untuk pemetaan wilayah retur di Nusawache',
             objectPosition: 'object-[52%_30%]',
             icon: 'map',
             title: t('landing.t1Title'),
@@ -198,7 +198,7 @@ export default function Landing({
             archetype: 'sand',
             image: '/images/credix/calc-desk.jpg',
             webp: '/images/credix/calc-desk.webp',
-            imageAlt: 'Simulasi margin harga produk dan potongan biaya marketplace di Nusawache.web.id',
+            imageAlt: 'Simulasi margin harga produk dan potongan biaya marketplace di Nusawache',
             objectPosition: 'object-center',
             icon: 'tune',
             title: t('landing.t2Title'),
@@ -210,7 +210,7 @@ export default function Landing({
             archetype: 'forest',
             image: '/images/credix/sealing-parcel-box.jpg',
             webp: '/images/credix/sealing-parcel-box.webp',
-            imageAlt: 'Penyegelan paket dan arsip foto timbangan ber-hash SHA-256 di Nusawache.web.id',
+            imageAlt: 'Penyegelan paket dan arsip foto timbangan ber-hash SHA-256 di Nusawache',
             objectPosition: 'object-center',
             icon: 'photo_camera',
             title: t('landing.t3Title'),
@@ -234,7 +234,7 @@ export default function Landing({
             archetype: 'sand',
             image: '/images/credix/seller-tablet-shelf.jpg',
             webp: '/images/credix/seller-tablet-shelf.webp',
-            imageAlt: 'Penjual UMKM menguji simulasi Sandbox 450 pesanan multi-marketplace di Nusawache.web.id',
+            imageAlt: 'Penjual UMKM menguji simulasi Sandbox 450 pesanan multi-marketplace di Nusawache',
             objectPosition: 'object-[78%_30%]',
             icon: 'science',
             title: t('landing.t5Title'),
@@ -361,11 +361,39 @@ export default function Landing({
     const heroPreviewLoading = false;
     const [activeSlide, setActiveSlide] = useState(0);
     const [maxCarouselOffset, setMaxCarouselOffset] = useState(0);
+    const [isDesktopCarousel, setIsDesktopCarousel] = useState<boolean>(() =>
+        typeof window === 'undefined' ? true : window.matchMedia('(min-width: 1024px)').matches,
+    );
     const carouselViewportRef = useRef<HTMLDivElement | null>(null);
     const carouselTrackRef = useRef<HTMLDivElement | null>(null);
+    const carouselCardRefs = useRef<(HTMLElement | null)[]>([]);
+    const carouselScrollRafRef = useRef<number | null>(null);
     const isRtl =
         (i18n.language || '').toLowerCase().startsWith('ar') ||
         (typeof document !== 'undefined' && document.documentElement.dir === 'rtl');
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) {
+            return;
+        }
+        const mq = window.matchMedia('(min-width: 1024px)');
+        const sync = (matches: boolean) => {
+            setIsDesktopCarousel(matches);
+            if (matches && carouselViewportRef.current) {
+                carouselViewportRef.current.scrollLeft = 0;
+            }
+        };
+        sync(mq.matches);
+        const onChange = (event: MediaQueryListEvent) => sync(event.matches);
+        mq.addEventListener('change', onChange);
+        return () => {
+            mq.removeEventListener('change', onChange);
+            if (carouselScrollRafRef.current !== null) {
+                window.cancelAnimationFrame(carouselScrollRafRef.current);
+                carouselScrollRafRef.current = null;
+            }
+        };
+    }, []);
 
     useLayoutEffect(() => {
         const viewportEl = carouselViewportRef.current;
@@ -733,8 +761,56 @@ export default function Landing({
     const gateData = hitlGates[activeGateTab];
     const workflowData = workflowTabs[activeWorkflow];
 
-    const prevSlide = () => setActiveSlide((prev) => (prev - 1 + carouselSlides.length) % carouselSlides.length);
-    const nextSlide = () => setActiveSlide((prev) => (prev + 1) % carouselSlides.length);
+    const scrollCarouselToIndex = (index: number) => {
+        const viewportEl = carouselViewportRef.current;
+        const cardEl = carouselCardRefs.current[index];
+        if (!viewportEl || !cardEl) {
+            return;
+        }
+        const viewportRect = viewportEl.getBoundingClientRect();
+        const cardRect = cardEl.getBoundingClientRect();
+        const deltaX = cardRect.left + cardRect.width / 2 - (viewportRect.left + viewportRect.width / 2);
+        viewportEl.scrollBy({ left: deltaX, behavior: reducedMotion ? 'auto' : 'smooth' });
+    };
+
+    const handleCarouselScroll = () => {
+        if (isDesktopCarousel || typeof window === 'undefined' || carouselScrollRafRef.current !== null) {
+            return;
+        }
+        carouselScrollRafRef.current = window.requestAnimationFrame(() => {
+            carouselScrollRafRef.current = null;
+            const viewportEl = carouselViewportRef.current;
+            if (!viewportEl) {
+                return;
+            }
+            const viewportRect = viewportEl.getBoundingClientRect();
+            const viewportCenter = viewportRect.left + viewportRect.width / 2;
+            let closestIdx = 0;
+            let closestDist = Number.POSITIVE_INFINITY;
+            carouselCardRefs.current.forEach((cardEl, idx) => {
+                if (!cardEl) {
+                    return;
+                }
+                const cardRect = cardEl.getBoundingClientRect();
+                const dist = Math.abs(cardRect.left + cardRect.width / 2 - viewportCenter);
+                if (dist < closestDist) {
+                    closestDist = dist;
+                    closestIdx = idx;
+                }
+            });
+            setActiveSlide((prev) => (prev === closestIdx ? prev : closestIdx));
+        });
+    };
+
+    const selectSlide = (nextIdx: number) => {
+        setActiveSlide(nextIdx);
+        if (!isDesktopCarousel) {
+            scrollCarouselToIndex(nextIdx);
+        }
+    };
+
+    const prevSlide = () => selectSlide((activeSlide - 1 + carouselSlides.length) % carouselSlides.length);
+    const nextSlide = () => selectSlide((activeSlide + 1) % carouselSlides.length);
 
     return (
         <div className="min-h-dvh bg-[#FAF8F3] text-[#1F3D2B] font-body overflow-x-clip">
@@ -1170,11 +1246,19 @@ export default function Landing({
                             </p>
                         </div>
 
-                        <div ref={carouselViewportRef} className="mt-[48px] overflow-visible py-[44px]">
+                        <div
+                            ref={carouselViewportRef}
+                            onScroll={isDesktopCarousel ? undefined : handleCarouselScroll}
+                            className="mt-[36px] lg:mt-[48px] -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 overflow-x-auto lg:overflow-visible snap-x snap-mandatory lg:snap-none nw-snap-strip touch-pan-x lg:touch-auto py-6 lg:py-[44px]"
+                        >
                             <div
                                 ref={carouselTrackRef}
-                                className="flex w-max gap-[30px] will-change-transform transition-transform duration-[720ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
-                                style={{ transform: `translate3d(${carouselTranslateX}px, 0, 0)` }}
+                                className="flex w-max gap-4 sm:gap-5 lg:gap-[30px] lg:will-change-transform lg:transition-transform lg:duration-[720ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)]"
+                                style={
+                                    isDesktopCarousel
+                                        ? { transform: `translate3d(${carouselTranslateX}px, 0, 0)` }
+                                        : undefined
+                                }
                             >
                                 {carouselSlides.map((slide, index) => {
                                     const isActive = index === activeSlide;
@@ -1204,11 +1288,14 @@ export default function Landing({
                                     return (
                                         <article
                                             key={slide.code}
-                                            onClick={() => setActiveSlide(index)}
-                                            className={`relative w-[300px] shrink-0 min-h-[440px] sm:min-h-[470px] rounded-[32px] p-[32px] flex flex-col justify-between overflow-hidden [backface-visibility:hidden] transition-[transform,margin,opacity] duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${originClass} ${bgClass} ${
+                                            ref={(el) => {
+                                                carouselCardRefs.current[index] = el;
+                                            }}
+                                            onClick={() => selectSlide(index)}
+                                            className={`relative w-[min(300px,82vw)] sm:w-[300px] snap-center lg:snap-align-none shrink-0 min-h-[440px] sm:min-h-[470px] rounded-[32px] p-[32px] flex flex-col justify-between overflow-hidden [backface-visibility:hidden] transition-[transform,margin,opacity] duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${originClass} ${bgClass} ${
                                                 isActive
                                                     ? `lg:scale-[1.12] lg:-translate-y-4 ${activeSpaceClass} z-10 credix-shadow opacity-100`
-                                                    : 'opacity-92 hover:opacity-100'
+                                                    : 'opacity-100 lg:opacity-92 lg:hover:opacity-100'
                                             }`}
                                         >
                                             <picture>
@@ -1285,9 +1372,34 @@ export default function Landing({
                                 </svg>
                             </button>
 
-                            <span className="font-mono text-[13px] text-[#1F3D2B]/75 tabular-nums">
-                                {activeSlide + 1} / {carouselSlides.length}
-                            </span>
+                            <div className="flex flex-col items-center gap-2">
+                                <div
+                                    className="flex lg:hidden items-center gap-1.5"
+                                    role="group"
+                                    aria-label="Pilih slide fitur"
+                                >
+                                    {carouselSlides.map((slide, idx) => {
+                                        const active = idx === activeSlide;
+                                        return (
+                                            <button
+                                                key={slide.code}
+                                                type="button"
+                                                aria-label={`Slide ${idx + 1}: ${slide.title}`}
+                                                aria-current={active ? 'true' : undefined}
+                                                onClick={() => selectSlide(idx)}
+                                                className={
+                                                    active
+                                                        ? 'h-2 w-6 rounded-full bg-[#1F3D2B] transition-[width,background-color] duration-250'
+                                                        : 'h-2 w-2 rounded-full bg-[#1F3D2B]/28 hover:bg-[#1F3D2B]/50 transition-[width,background-color] duration-250'
+                                                }
+                                            />
+                                        );
+                                    })}
+                                </div>
+                                <span className="font-mono text-[13px] text-[#1F3D2B]/75 tabular-nums">
+                                    {activeSlide + 1} / {carouselSlides.length}
+                                </span>
+                            </div>
 
                             <button
                                 type="button"
@@ -1506,7 +1618,7 @@ export default function Landing({
 
                         <div ref={workflowStageRef} className="flex flex-col items-center">
                             <div
-                                className="relative w-full max-w-[620px] mb-[18px] grid grid-cols-2 sm:grid-cols-4"
+                                className="relative w-full max-w-[620px] mb-[18px] flex sm:grid sm:grid-cols-4 overflow-x-auto sm:overflow-visible snap-x snap-proximity nw-snap-strip"
                                 role="tablist"
                                 aria-label="Tahap alur kerja Nusawache"
                                 onKeyDown={(event) => {
@@ -1548,12 +1660,21 @@ export default function Landing({
                                             role="tab"
                                             aria-selected={active}
                                             aria-controls={`kc-wf-panel-${key}`}
-                                            onClick={() => setActiveWorkflow(key)}
+                                            onClick={(event) => {
+                                                setActiveWorkflow(key);
+                                                if (typeof window !== 'undefined' && window.innerWidth < 640) {
+                                                    event.currentTarget.scrollIntoView({
+                                                        behavior: reducedMotion ? 'auto' : 'smooth',
+                                                        block: 'nearest',
+                                                        inline: 'center',
+                                                    });
+                                                }
+                                            }}
                                             style={{ transitionDelay: `${idx * 45}ms` }}
                                             className={
                                                 active
-                                                    ? 'h-[42px] px-4 border-b-[3px] sm:border-b border-[#1F3D2B] sm:border-[#1F3D2B]/20 font-body text-[17px] font-medium text-[#1F3D2B] transition-colors'
-                                                    : 'h-[42px] px-4 border-b border-[#1F3D2B]/20 font-body text-[17px] font-medium text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors'
+                                                    ? 'snap-start shrink-0 whitespace-nowrap h-[42px] px-4 border-b-[3px] sm:border-b border-[#1F3D2B] sm:border-[#1F3D2B]/20 font-body text-[17px] font-medium text-[#1F3D2B] transition-colors'
+                                                    : 'snap-start shrink-0 whitespace-nowrap h-[42px] px-4 border-b border-[#1F3D2B]/20 font-body text-[17px] font-medium text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors'
                                             }
                                         >
                                             {workflowTabs[key].label}

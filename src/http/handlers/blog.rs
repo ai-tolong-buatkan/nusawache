@@ -41,16 +41,16 @@ const ARTICLES: &[BlogArticle] = &[
         category: "Regulasi Pajak",
         read_time: "6 menit baca",
         title: "Cara UMKM Multi-Toko Memantau Batas Omzet Rp 500 Juta pada PMK 37/2025",
-        excerpt: "Pemungutan PPh Pasal 22 sebesar 0,5% oleh marketplace menuntut penjual menghitung omzet gabungan lintas toko, memisahkan voucher toko dari subsidi platform, dan mencocokkan bukti potong Coretax DJP di Nusawache.web.id.",
+        excerpt: "Pemungutan PPh Pasal 22 sebesar 0,5% oleh marketplace menuntut penjual menghitung omzet gabungan lintas toko, memisahkan voucher toko dari subsidi platform, dan mencocokkan bukti potong Coretax DJP di Nusawache.",
         image: "/images/credix/team-reconcile.jpg",
         webp: "/images/credix/team-reconcile.webp",
         image_width: 1280,
         image_height: 854,
-        image_alt: "Dua pelaku usaha mencocokkan laporan pencairan dan catatan pajak PMK 37/2025 di Nusawache.web.id",
+        image_alt: "Dua pelaku usaha mencocokkan laporan pencairan dan catatan pajak PMK 37/2025 di Nusawache",
         paragraphs: &[
             "Banyak pelaku UMKM mengira batas peredaran bruto bebas PPh 22 sebesar Rp 500 juta per tahun dihitung terpisah untuk tiap akun toko di Shopee, TikTok Shop, dan Tokopedia. Padahal ambang tersebut berlaku secara gabungan pada satu NIK atau NPWP 16 digit dalam satu tahun pajak.",
             "Kesalahan berikutnya yang sering muncul adalah mengurangkan voucher subsidi platform dari Dasar Pengenaan Pajak (DPP). Secara aturan, diskon yang ditanggung penjual sendiri mengurangi DPP, sedangkan subsidi promosi dari platform tetap masuk peredaran bruto.",
-            "Pada Nusawache.web.id, modul pemeriksaan pajak menjumlahkan omzet lintas toko di server Rust, memisahkan voucher toko dan subsidi platform, memberi peringatan saat kuota melewati 85%, lalu menyiapkan CSV Coretax untuk dikunci pemilik di Gerbang C.",
+            "Pada Nusawache, modul pemeriksaan pajak menjumlahkan omzet lintas toko di server Rust, memisahkan voucher toko dan subsidi platform, memberi peringatan saat kuota melewati 85%, lalu menyiapkan CSV Coretax untuk dikunci pemilik di Gerbang C.",
         ],
         takeaways: &[
             "Batas Rp 500 juta per tahun dihitung gabungan dari seluruh toko dalam satu NIK atau NPWP 16 digit.",
@@ -67,16 +67,16 @@ const ARTICLES: &[BlogArticle] = &[
         category: "Audit Pencairan",
         read_time: "5 menit baca",
         title: "Lima Jenis Potongan Marketplace yang Sering Luput dari Pengecekan",
-        excerpt: "Mulai dari biaya layanan program promo yang bertumpuk sampai ongkir retur COD ganda, kenali pola selisih pencairan yang sering menggerus kas toko UMKM bersama Nusawache.web.id.",
+        excerpt: "Mulai dari biaya layanan program promo yang bertumpuk sampai ongkir retur COD ganda, kenali pola selisih pencairan yang sering menggerus kas toko UMKM bersama Nusawache.",
         image: "/images/credix/umkm-packing.jpg",
         webp: "/images/credix/umkm-packing.webp",
         image_width: 1280,
         image_height: 853,
-        image_alt: "Staf toko daring memeriksa daftar kirim dan resi pada paket kardus untuk audit Nusawache.web.id",
+        image_alt: "Staf toko daring memeriksa daftar kirim dan resi pada paket kardus untuk audit Nusawache",
         paragraphs: &[
             "Saat puluhan atau ratusan pesanan cair bersamaan, ringkasan saldo di halaman utama seller center jarang memperlihatkan alasan mengapa dana bersih yang masuk lebih kecil dari hitungan awal.",
             "Pemeriksaan per nomor pesanan biasanya menemukan lima pola: kenaikan tarif komisi kategori, potongan program gratis ongkir ganda, selisih berat volumetrik kurir, ongkir retur COD yang terpotong dua kali, serta paket hilang di ekspedisi yang terlewat batas waktu klaimnya.",
-            "Nusawache.web.id mengurutkan pesanan bermasalah berdasarkan sisa jam batas pengajuan klaim dan besar nominalnya supaya pemilik toko bisa mendahulukan kasus yang paling mendesak.",
+            "Nusawache mengurutkan pesanan bermasalah berdasarkan sisa jam batas pengajuan klaim dan besar nominalnya supaya pemilik toko bisa mendahulukan kasus yang paling mendesak.",
         ],
         takeaways: &[
             "Periksa nilai pencairan per nomor pesanan, jangan hanya melihat total saldo mingguan.",
@@ -93,16 +93,16 @@ const ARTICLES: &[BlogArticle] = &[
         category: "Margin Produk",
         read_time: "5 menit baca",
         title: "Mengapa Produk Terlaris Bisa Merugi Saat Promo dan Komisi Afiliasi Bertumpuk",
-        excerpt: "Jumlah pesanan ramai belum tentu menghasilkan kas sehat. Hitung margin bersih sesungguhnya sesudah HPP, komisi kreator afiliasi, iklan, dan retur COD di Nusawache.web.id.",
+        excerpt: "Jumlah pesanan ramai belum tentu menghasilkan kas sehat. Hitung margin bersih sesungguhnya sesudah HPP, komisi kreator afiliasi, iklan, dan retur COD di Nusawache.",
         image: "/images/credix/calc-desk.jpg",
         webp: "/images/credix/calc-desk.webp",
         image_width: 1280,
         image_height: 853,
-        image_alt: "Tangan menggunakan kalkulator di meja kerja untuk menghitung margin bersih per produk di Nusawache.web.id",
+        image_alt: "Tangan menggunakan kalkulator di meja kerja untuk menghitung margin bersih per produk di Nusawache",
         paragraphs: &[
             "Biaya berjualan di marketplace kini mencakup banyak lapisan di luar biaya admin dasar: ada biaya program gratis ongkir, voucher kampanye tanggal kembar, komisi afiliasi kreator, biaya iklan, dan kerugian kemasan saat paket COD ditolak pembeli.",
             "Apabila suatu produk dijual dengan selisih harga tipis lalu ditambah diskon toko dan komisi afiliasi 10%, setiap pesanan yang terjual justru mengurangi saldo kas.",
-            "Modul ekonomi unit dan simulator harga di Nusawache.web.id menghitung untung bersih per SKU dari data pencairan nyata, lalu membantu Anda menguji harga baru atau pembatasan COD sebelum menyetujuinya di Gerbang B.",
+            "Modul ekonomi unit dan simulator harga di Nusawache menghitung untung bersih per SKU dari data pencairan nyata, lalu membantu Anda menguji harga baru atau pembatasan COD sebelum menyetujuinya di Gerbang B.",
         ],
         takeaways: &[
             "Masukkan biaya iklan, afiliasi, dan cadangan retur COD saat menghitung laba bersih per produk.",
@@ -119,7 +119,7 @@ const ARTICLES: &[BlogArticle] = &[
         category: "Operasional COD",
         read_time: "4 menit baca",
         title: "Menekan Kerugian Retur COD Tanpa Mematikan Penjualan di Wilayah Aman",
-        excerpt: "Tingkat gagal kirim COD berbeda cukup jauh di tiap daerah. Pemetaan retur per wilayah di Nusawache.web.id membantu toko membatasi area berisiko tanpa menutup COD seluruhnya.",
+        excerpt: "Tingkat gagal kirim COD berbeda cukup jauh di tiap daerah. Pemetaan retur per wilayah di Nusawache membantu toko membatasi area berisiko tanpa menutup COD seluruhnya.",
         image: "/images/credix/courier-van-cod.jpg",
         webp: "/images/credix/courier-van-cod.webp",
         image_width: 1280,
@@ -128,7 +128,7 @@ const ARTICLES: &[BlogArticle] = &[
         paragraphs: &[
             "Menutup pembayaran Bayar di Tempat (COD) secara menyeluruh sering memangkas jumlah pesanan pada kategori fesyen dan kebutuhan harian. Sebaliknya, membuka COD tanpa batas di wilayah dengan rasio penolakan tinggi membuat biaya ongkir balik dan kemasan rusak cepat membengkak.",
             "Cara yang lebih seimbang adalah mengelompokkan rasio retur per provinsi dari riwayat pengiriman, lalu membatasi COD atau meminta konfirmasi pesan singkat khusus pada wilayah dengan rasio gagal kirim tinggi.",
-            "Peta wilayah retur COD di Nusawache.web.id merangkum jumlah paket kembali dan total kerugian ongkir beserta kemasan per provinsi sebagai dasar pertimbangan di Gerbang B.",
+            "Peta wilayah retur COD di Nusawache merangkum jumlah paket kembali dan total kerugian ongkir beserta kemasan per provinsi sebagai dasar pertimbangan di Gerbang B.",
         ],
         takeaways: &[
             "Bedakan wilayah pengiriman sehat dan wilayah retur tinggi dari data transaksi toko sendiri.",
@@ -145,15 +145,15 @@ const ARTICLES: &[BlogArticle] = &[
         category: "Tata Kelola Agen",
         read_time: "6 menit baca",
         title: "Mengapa Agen AI Tidak Boleh Mengubah Harga dan Dokumen Pajak Tanpa Izin",
-        excerpt: "Tugas agen AI di Nusawache.web.id adalah mempercepat pengecekan data dan merapikan bukti, sementara keputusan uang dan pajak tetap dipegang pemilik usaha.",
+        excerpt: "Tugas agen AI di Nusawache adalah mempercepat pengecekan data dan merapikan bukti, sementara keputusan uang dan pajak tetap dipegang pemilik usaha.",
         image: "/images/credix/umkm-ledger.jpg",
         webp: "/images/credix/umkm-ledger.webp",
         image_width: 1280,
         image_height: 854,
-        image_alt: "Pemilik usaha memeriksa dokumen persetujuan tiga gerbang HITL Nusawache.web.id",
+        image_alt: "Pemilik usaha memeriksa dokumen persetujuan tiga gerbang HITL Nusawache",
         paragraphs: &[
             "Pada operasional UMKM, salah menaikkan harga jual atau salah mengunci rekonsiliasi pajak bisa langsung mengganggu penjualan maupun pelaporan SPT. Karena itu, aksi yang berdampak permanen selalu membutuhkan pemeriksaan manusia.",
-            "Di Nusawache.web.id, agen menjalankan fungsi pembacaan dan perhitungan secara mandiri untuk merangkum selisih pencairan, draf banding, serta simulasi margin, lalu wajib berhenti pada Gerbang A, Gerbang B, dan Gerbang C.",
+            "Di Nusawache, agen menjalankan fungsi pembacaan dan perhitungan secara mandiri untuk merangkum selisih pencairan, draf banding, serta simulasi margin, lalu wajib berhenti pada Gerbang A, Gerbang B, dan Gerbang C.",
             "Setiap gerbang dijaga di lapisan server dengan pengecekan peran (HTTP 403 bila peran tidak punya akses), token persetujuan bertanda tangan, serta kunci pencegah eksekusi ganda (HTTP 409).",
         ],
         takeaways: &[
@@ -171,15 +171,15 @@ const ARTICLES: &[BlogArticle] = &[
         category: "Rekayasa Sistem",
         read_time: "5 menit baca",
         title: "Menggabungkan Google Gemini dan Mesin Hitung Rust agar Aplikasi Tetap Jalan Tanpa API Key",
-        excerpt: "Cara Nusawache.web.id memadukan perencana bahasa alami Google Gemini dengan alur cadangan deterministik di backend Laravel Rust.",
+        excerpt: "Cara Nusawache memadukan perencana bahasa alami Google Gemini dengan alur cadangan deterministik di backend Laravel Rust.",
         image: "/images/credix/warehouse-aisle.jpg",
         webp: "/images/credix/warehouse-aisle.webp",
         image_width: 1280,
         image_height: 853,
-        image_alt: "Rak gudang penyimpanan stok paket e-commerce berskala besar yang diaudit dengan Nusawache.web.id",
+        image_alt: "Rak gudang penyimpanan stok paket e-commerce berskala besar yang diaudit dengan Nusawache",
         paragraphs: &[
             "Mengandalkan model bahasa eksternal untuk semua hal menyimpan dua risiko: gangguan jaringan atau habisnya kuota API, serta risiko salah hitung bila penjumlahan rupiah diserahkan ke teks prediksi model.",
-            "Di Nusawache.web.id, Google Gemini bertugas memecah perintah pengguna dan menyusun ringkasan temuan, sedangkan seluruh perhitungan rupiah dan persentase pajak dijalankan fungsi Rust di atas MySQL.",
+            "Di Nusawache, Google Gemini bertugas memecah perintah pengguna dan menyusun ringkasan temuan, sedangkan seluruh perhitungan rupiah dan persentase pajak dijalankan fungsi Rust di atas MySQL.",
             "Saat GEMINI_API_KEY belum diisi atau sedang terkena batas kuota, sistem otomatis memakai mode simulasi deterministik yang memanggil fungsi Rust yang sama dan menerbitkan tiga gerbang persetujuan secara utuh.",
         ],
         takeaways: &[
@@ -197,15 +197,15 @@ const ARTICLES: &[BlogArticle] = &[
         category: "Bukti Gudang",
         read_time: "4 menit baca",
         title: "Menyusun Berkas Banding PDF dengan Lampiran Foto Timbangan Ber-Hash SHA-256",
-        excerpt: "Pengajuan klaim selisih berat dan paket hilang lebih mudah diverifikasi tim marketplace ketika foto resi, waktu unggah, dan rincian selisih tersusun rapi di Nusawache.web.id.",
+        excerpt: "Pengajuan klaim selisih berat dan paket hilang lebih mudah diverifikasi tim marketplace ketika foto resi, waktu unggah, dan rincian selisih tersusun rapi di Nusawache.",
         image: "/images/credix/seller-tablet-shelf.jpg",
         webp: "/images/credix/seller-tablet-shelf.webp",
         image_width: 1280,
         image_height: 853,
-        image_alt: "Staf gudang mencatat dan memverifikasi paket di rak pengiriman menggunakan tablet di Nusawache.web.id",
+        image_alt: "Staf gudang mencatat dan memverifikasi paket di rak pengiriman menggunakan tablet di Nusawache",
         paragraphs: &[
             "Banyak pengajuan klaim penjual kandas di tengah jalan karena foto timbangan, nomor resi, dan hitungan selisih tercecer di galeri ponsel staf gudang hingga melewati batas waktu pengajuan.",
-            "Brankas Bukti di Nusawache.web.id memberi ruang khusus bagi Admin Gudang untuk menyimpan foto timbangan berdasarkan kode pesanan tanpa melihat data omzet toko, lengkap dengan tanda integritas SHA-256.",
+            "Brankas Bukti di Nusawache memberi ruang khusus bagi Admin Gudang untuk menyimpan foto timbangan berdasarkan kode pesanan tanpa melihat data omzet toko, lengkap dengan tanda integritas SHA-256.",
             "Begitu pemilik menyetujui Gerbang A, server Rust langsung menyusun dokumen PDF banding berisi tabel selisih beserta daftar bukti SHA-256 yang tertaut ke pesanan tersebut.",
         ],
         takeaways: &[
@@ -266,7 +266,7 @@ pub async fn show(Params(slug): Params<String>, auth: Auth<User>) -> laravel::Re
     let base_url = discovery::public_base_url();
     let article_url = format!("{base_url}/blog/{}", article.slug);
     let image_url = format!("{base_url}{}", article.image);
-    let full_title = format!("{} · Nusawache.web.id", article.title);
+    let full_title = format!("{} · Nusawache", article.title);
     let date_modified = if article.published_at.starts_with(article.lastmod) {
         article.published_at.to_owned()
     } else {
@@ -298,7 +298,7 @@ pub async fn show(Params(slug): Params<String>, auth: Auth<User>) -> laravel::Re
             json!({
                 "@type": "Organization",
                 "@id": format!("{base_url}/#editorial-team"),
-                "name": "Tim Forensik & Pajak Nusawache.web.id",
+                "name": "Tim Forensik & Pajak Nusawache",
                 "url": format!("{base_url}/about"),
                 "parentOrganization": discovery::organization_ref(&base_url),
             }),
@@ -347,7 +347,7 @@ pub async fn show(Params(slug): Params<String>, auth: Auth<User>) -> laravel::Re
             .schema(post_schema)
             .schema(
                 Breadcrumbs::new()
-                    .item("Nusawache.web.id", &base_url)
+                    .item("Nusawache", &base_url)
                     .item("Wawasan & Panduan", format!("{base_url}/blog"))
                     .item(article.title, &article_url),
             ),

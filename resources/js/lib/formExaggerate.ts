@@ -22,7 +22,7 @@ export function pulseElement(el: HTMLElement | null | undefined, className: stri
     }
     el.classList.remove(className);
     // Force a reflow so submitting the same invalid value repeatedly restarts the animation.
-    void el.offsetWidth;
+    el.getBoundingClientRect();
     el.classList.add(className);
 
     const handleEnd = () => {

@@ -1,5 +1,6 @@
 import { useId, useRef, type KeyboardEvent } from 'react';
 
+import { usePrefersReducedMotion } from '../hooks/useScrollMotion';
 import { PlanTierBadge, type PlanTierDisplay } from './StatusBadge';
 
 export interface IconTabItem<T extends string> {
@@ -36,6 +37,7 @@ function countToneClass(tone?: IconTabItem<string>['tone']): string {
 export function IconTabs<T extends string>({ ariaLabel, tabs, activeKey, onChange, idPrefix }: IconTabsProps<T>) {
     const generatedId = useId();
     const prefix = idPrefix ?? generatedId;
+    const reducedMotion = usePrefersReducedMotion();
     const tabRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
 
     const selectAndFocus = (key: T) => {
@@ -43,7 +45,11 @@ export function IconTabs<T extends string>({ ariaLabel, tabs, activeKey, onChang
         const button = tabRefs.current[key];
         if (button) {
             button.focus();
-            button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            button.scrollIntoView({
+                behavior: reducedMotion ? 'auto' : 'smooth',
+                block: 'nearest',
+                inline: 'center',
+            });
         }
     };
 
@@ -70,7 +76,7 @@ export function IconTabs<T extends string>({ ariaLabel, tabs, activeKey, onChang
         <div
             role="tablist"
             aria-label={ariaLabel}
-            className="flex items-center gap-1.5 overflow-x-auto border-b border-[#1F3D2B]/12"
+            className="flex items-center gap-1.5 overflow-x-auto snap-x snap-proximity nw-snap-strip border-b border-[#1F3D2B]/12"
         >
             {tabs.map((tab, idx) => {
                 const isActive = tab.key === activeKey;
@@ -87,13 +93,17 @@ export function IconTabs<T extends string>({ ariaLabel, tabs, activeKey, onChang
                         tabIndex={isActive ? 0 : -1}
                         onClick={() => {
                             onChange(tab.key);
-                            tabRefs.current[tab.key]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                            tabRefs.current[tab.key]?.scrollIntoView({
+                                behavior: reducedMotion ? 'auto' : 'smooth',
+                                block: 'nearest',
+                                inline: 'center',
+                            });
                         }}
                         onKeyDown={(event) => handleKeyDown(event, idx)}
                         className={
                             isActive
-                                ? 'relative shrink-0 pb-3 px-3.5 pt-2 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 whitespace-nowrap border-b-[3px] border-[#4A551F] -mb-px transition-colors'
-                                : 'relative shrink-0 pb-3 px-3.5 pt-2 font-label text-[13.5px] font-medium text-[#355240] hover:text-[#1F3D2B] inline-flex items-center gap-2 whitespace-nowrap border-b-[3px] border-transparent -mb-px transition-colors'
+                                ? 'snap-start relative shrink-0 pb-3 px-3.5 pt-2 font-label text-[13.5px] font-semibold text-[#1F3D2B] inline-flex items-center gap-2 whitespace-nowrap border-b-[3px] border-[#4A551F] -mb-px transition-colors'
+                                : 'snap-start relative shrink-0 pb-3 px-3.5 pt-2 font-label text-[13.5px] font-medium text-[#355240] hover:text-[#1F3D2B] inline-flex items-center gap-2 whitespace-nowrap border-b-[3px] border-transparent -mb-px transition-colors'
                         }
                     >
                         <span

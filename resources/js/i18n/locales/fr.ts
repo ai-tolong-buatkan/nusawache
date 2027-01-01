@@ -349,12 +349,10 @@ export const fr: TranslationSchema = {
         faq4A: 'Les revenus sont cumulés sous le même identifiant fiscal avec alertes à 85% et 95%.',
         faq5Q: 'Ces rapports remplacent-ils un conseiller fiscal agréé ?',
         faq5A: 'Non. Ils facilitent la préparation avant revue avec un professionnel.',
-        altPackingProof:
-            'Équipe d’entrepôt documentant colis et photos de balance SHA-256 comme preuve dans Nusawache.web.id',
-        altTaxWorksheet:
-            'Propriétaire vérifiant le rapprochement fiscal PPh 22 PMK 37/2025 et Coretax dans Nusawache.web.id',
-        altCodCheck: 'Contrôle des bordereaux et doubles frais de retour COD par région dans Nusawache.web.id',
-        altMarginAudit: 'Audit des versements nets face aux coûts, bons boutique et commissions dans Nusawache.web.id',
+        altPackingProof: 'Équipe d’entrepôt documentant colis et photos de balance SHA-256 comme preuve dans Nusawache',
+        altTaxWorksheet: 'Propriétaire vérifiant le rapprochement fiscal PPh 22 PMK 37/2025 et Coretax dans Nusawache',
+        altCodCheck: 'Contrôle des bordereaux et doubles frais de retour COD par région dans Nusawache',
+        altMarginAudit: 'Audit des versements nets face aux coûts, bons boutique et commissions dans Nusawache',
         pricingEyebrow: 'Forfaits SaaS',
         pricingTitle: 'Choisissez la capacité adaptée à votre boutique',
         pricingDesc: 'Démarrez gratuitement avec Free ou activez Plus et Pro immédiatement via Midtrans Snap.',
@@ -570,7 +568,7 @@ export const fr: TranslationSchema = {
         rbacColGateAB: 'Portes A & B',
         rbacColGateC: 'Porte C (Impôt)',
         rbacFinanceGateAB: 'Porte B max +10%',
-        heroEyebrow: 'Nusawache.web.id · Fonctions audit et fiscalité PME',
+        heroEyebrow: 'Nusawache · Fonctions audit et fiscalité PME',
     },
     blog: {
         title: 'Analyses et guides opérationnels',
@@ -630,6 +628,12 @@ export const fr: TranslationSchema = {
         verifyEmailCta: 'Vérifier dans Sécurité',
         superAdminNavGroup: 'Super Admin',
         platformScope: 'Plateforme',
+        bottomNavAria: 'Navigation rapide inférieure',
+        bottomDashboard: 'Accueil',
+        bottomIngest: 'Import',
+        bottomAgent: 'Agent',
+        bottomApprovals: 'Accords',
+        bottomMore: 'Plus',
     },
     dashboard: {
         breadcrumb: 'Tableau de bord',
@@ -2246,7 +2250,7 @@ export const fr: TranslationSchema = {
         adminTag: 'Portail Super Admin · Séparé de la boutique',
         adminTitle: 'Contrôle de la plateforme',
         adminSubtitle:
-            'Réservé aux propriétaires de Nusawache.web.id : comptes, permissions RBAC, maintenance et journaux d’audit.',
+            'Réservé aux propriétaires de Nusawache : comptes, permissions RBAC, maintenance et journaux d’audit.',
         adminAuditBadge: 'Les accès sont enregistrés dans audit_logs',
         adminEmailLabel: 'E-mail administrateur',
         adminPasswordPlaceholder: 'Saisir le mot de passe admin',

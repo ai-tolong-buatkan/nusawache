@@ -1343,7 +1343,7 @@ export function AccessibilityWidget() {
                         return next;
                     });
                 }}
-                className={`fixed bottom-4 sm:bottom-5 z-[9994] w-12 h-12 rounded-full bg-[#1F3D2B] text-[#FAF8F3] border-2 border-[#E8DCC4] shadow-[0_8px_24px_rgba(19,38,27,0.3)] inline-flex items-center justify-center hover:bg-[#162E20] hover:scale-105 transition-[transform,background-color,border-color,color] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ACBD5E] ${
+                className={`nw-a11y-trigger fixed bottom-4 sm:bottom-5 z-[9994] w-12 h-12 rounded-full bg-[#1F3D2B] text-[#FAF8F3] border-2 border-[#E8DCC4] shadow-[0_8px_24px_rgba(19,38,27,0.3)] inline-flex items-center justify-center hover:bg-[#162E20] hover:scale-105 transition-[transform,bottom,background-color,border-color,color] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ACBD5E] ${
                     dockRight ? 'right-4 sm:right-5' : 'left-4 sm:left-5'
                 }`}
             >

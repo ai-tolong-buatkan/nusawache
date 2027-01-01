@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CountUpNumber } from '../components/CountUpNumber';
@@ -112,11 +112,8 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                 <section className="relative overflow-hidden bg-[#E8DCC4] pt-[124px] sm:pt-[142px] pb-0">
                     <div className="credix-container">
                         <div className="max-w-[780px]">
-                            <h1 className="kc-load-1 flex flex-col gap-2.5 font-display text-[38px] sm:text-[52px] lg:text-[60px] font-medium leading-[1.12] tracking-[-0.025em] text-[#1F3D2B]">
-                                <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                    {t('features.heroEyebrow')}
-                                </span>
-                                <span>{t('features.heroTitle')}</span>
+                            <h1 className="kc-load-1 font-display text-[38px] sm:text-[52px] lg:text-[60px] font-medium leading-[1.12] tracking-[-0.025em] text-[#1F3D2B]">
+                                {t('features.heroTitle')}
                             </h1>
                             <p className="kc-load-2 mt-5 font-body text-[16px] sm:text-[18px] leading-[1.55] text-[#1F3D2B]/82 max-w-[620px]">
                                 {t('features.heroSubtitle')}
@@ -140,20 +137,20 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                         </div>
 
                         <div
-                            className="kc-load-4 relative mt-14 sm:mt-16 pb-20 sm:pb-28"
+                            className="relative mt-14 sm:mt-16 pb-20 sm:pb-28 isolate"
                             style={{ perspective: '3000px', perspectiveOrigin: '50% 100%' }}
                         >
                             <div
                                 aria-hidden="true"
-                                className="hidden lg:block absolute inset-x-10 top-6 bottom-12 rounded-[36px] bg-[#1F3D2B]/14 -z-10"
+                                className="hidden lg:block absolute inset-x-10 top-6 bottom-12 rounded-[36px] bg-[#1F3D2B]/14 z-0"
                                 style={{
                                     transform:
                                         'translate3d(24px, 30px, 0) rotateX(18deg) rotateY(14deg) rotateZ(-14deg)',
                                 }}
                             />
-                            <div className="mx-auto max-w-[1040px] lg:[transform:rotateX(16deg)_rotateY(12deg)_rotateZ(-10deg)] transition-transform duration-700">
+                            <div className="relative z-10 mx-auto max-w-[1040px] lg:[transform:rotateX(16deg)_rotateY(12deg)_rotateZ(-10deg)]">
                                 <div className="rounded-[34px] credix-bezel">
-                                    <div className="kc-tab-enter rounded-[28px] bg-[#FAF8F3] credix-shadow overflow-hidden border border-[#1F3D2B]/12">
+                                    <div className="rounded-[28px] bg-[#FAF8F3] credix-shadow overflow-hidden border border-[#1F3D2B]/12">
                                         <div className="px-6 py-4 bg-[#1F3D2B] text-[#FAF8F3] flex flex-wrap items-center justify-between gap-3">
                                             <div className="flex items-center gap-3">
                                                 <span className="font-display text-[14px] font-extrabold uppercase tracking-[0.04em]">
@@ -171,7 +168,10 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                         </div>
 
                                         <div className="p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-5">
-                                            <div className="md:col-span-5 rounded-[22px] bg-[#1F3D2B] text-[#FAF8F3] p-5 flex flex-col justify-between gap-4">
+                                            <div
+                                                className="nw-drop-slot md:col-span-5 rounded-[22px] bg-[#1F3D2B] text-[#FAF8F3] p-5 flex flex-col justify-between gap-4"
+                                                style={{ '--nw-slot-delay': '120ms' } as CSSProperties}
+                                            >
                                                 <div>
                                                     <p className="font-mono text-[11px] text-[#ACBD5E] uppercase">
                                                         {content.hero.summaryEyebrow}
@@ -211,7 +211,12 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                                                 {content.hero.gateRows.map((row, idx) => (
                                                     <div
                                                         key={GATE_ROW_IDS[idx]}
-                                                        className="rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
+                                                        style={
+                                                            {
+                                                                '--nw-slot-delay': `${210 + idx * 90}ms`,
+                                                            } as CSSProperties
+                                                        }
+                                                        className="nw-drop-slot rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
                                                     >
                                                         <div className="flex items-center gap-3 min-w-0">
                                                             <span className="font-mono text-[11px] font-bold text-[#4A551F] shrink-0">

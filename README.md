@@ -60,12 +60,12 @@ Proyek ini dikembangkan oleh Tim Universitas Siliwangi untuk Tech League 2026 (G
 | --- | --- |
 | Backend Rust | `laravel-rust 0.5`, Rust Edition `2024`, `rust-version = "1.99"`, allocator global `mimalloc`, `21` modul handler, `4` middleware, `13` modul service, `3` modul action, `1` modul AI agent |
 | Model & Database | MySQL `8.x` (Redis `7.x` opsional), `31` file migrasi forward-only, `3` file seeder, `19` file model yang mengekspor `23` struct model + `UserFactory` |
-| Frontend Web | React `19.3`, `@inertiajs/react 3.11`, TypeScript `5.9.3` (`strict: true`), Tailwind CSS `4.3.3`, `vite-plus 1.8.0`, `27` halaman Inertia, `28` komponen UI, `5` library client |
+| Frontend Web | React `19.3`, `@inertiajs/react 3.11`, TypeScript `5.9.3` (`strict: true`), Tailwind CSS `4.3.3`, `vite-plus 1.12.0`, `27` halaman Inertia, `28` komponen UI, `5` library client |
 | Mesin AI & Fallback | Pool multi-key Google Gemini (`gemini-3.5-flash-lite` default, fallback `gemini-3.1-flash-lite` & `gemini-3-flash-preview`) + mode `deterministic_fallback` penuh saat tanpa API key; cek harga pasar opsional SerpApi (cache `24` jam) |
 | OCR & Suara | OCR 3 tahap (`svg_direct_ocr` -> Gemini Vision -> `tesseract.js` `ind+eng` di browser); TTS 4 suara (`Kore`, `Aoede`, `Charon`, `Puck`) via 4 model Gemini TTS dengan cache WAV lokal + fallback Web Speech API |
 | Bahasa & Aksesibilitas | `8` bahasa (`id`, `en`, `zh`, `hi`, `es`, `fr`, `ar` RTL penuh, `pt`), `30` FAQ spesifik produk (`10`/halaman), `14` preferensi aksesibilitas (termasuk font Atkinson Hyperlegible) |
 | Keamanan & Platform | Enkripsi sesi MySQL (`SESSION_ENCRYPT=true`), `bcrypt` (`12` rounds), RBAC bergaya Spatie (`roles`/`permissions`/`min_tier` Free/Plus/Pro), konsol Super Admin `/admin` + maintenance `503`, billing Midtrans Snap, token verifikasi email & reset sandi SHA-256 sekali pakai (Resend), 2FA TOTP RFC 6238 + QR lokal + `8` recovery code, rate limit berlapis, alert login baru, CSP & HSTS otomatis |
-| Aset & Mode Offline | `14` OG image (`1200x630` PNG), `13` foto dokumentasi operasional (JPG + WebP), `3` bukti packing SVG sintetis, `apple-touch-icon.png`, `site.webmanifest`, fallback HTML `4xx`/`5xx`, `offline.html` + Service Worker `nw-offline-fallback-v5` |
+| Aset & Mode Offline | `14` OG image (`1200x630` PNG), `13` foto dokumentasi operasional (JPG + WebP), `3` bukti packing SVG sintetis, `apple-touch-icon.png`, `site.webmanifest`, fallback HTML `4xx`/`5xx`, `offline.html` + Service Worker `nw-offline-fallback-v6` |
 | Pengujian Otomatis | `56` tes otomatis (`10` unit test di `src/services/` + `1` `api.rs` + `5` `billing.rs` + `28` `nusawache_e2e.rs` + `7` `super_admin.rs` + `5` `welcome.rs`) |
 
 ---
@@ -231,7 +231,7 @@ flowchart TD
 
     subgraph SYS["Ketahanan error, offline & aksesibilitas"]
         HEALTH[("GET /api/system-status: SELECT 1 MySQL (no-store)")]
-        ERR["Error.tsx (18 kondisi), 4xx.html, 5xx.html & offline.html (SW nw-offline-fallback-v5)"]
+        ERR["Error.tsx (18 kondisi), 4xx.html, 5xx.html & offline.html (SW nw-offline-fallback-v6)"]
         TTS[["POST /api/tts: 4 model Gemini TTS → fallback Web Speech"]]
         TTS_DISK[("Cache audio WAV di storage/app/nusawache/tts/")]
         HEALTH --> ERR
@@ -354,7 +354,7 @@ Alur data dan aturan kendali yang diterapkan langsung pada kode:
 - Keamanan akun berlapis (`/security`): enkripsi payload sesi di database, verifikasi email & reset kata sandi berbasis token CSPRNG 32 byte yang disimpan sebagai hash SHA-256 sekali pakai (pencabutan seluruh sesi aktif & `remember_token` saat sandi direset), 2FA TOTP RFC 6238 murni Rust dengan anti-replay `two_factor_last_step`, render QR lokal tanpa server eksternal, `8` recovery code sekali pakai, throttle login/register/2FA/re-auth/reset, alert email login baru, dan HTTP security headers lengkap.
 - Internasionalisasi 8 bahasa + RTL: kamus bertipe penuh (`TranslationSchema`) untuk `id`, `en`, `zh`, `hi`, `es`, `fr`, `ar` (`dir="rtl"`), dan `pt` dengan lazy-loading locale non-ID, sinkronisasi bahasa pada `SplashScreen`, serta `30` FAQ spesifik produk dalam 8 bahasa.
 - Widget aksesibilitas 14 pengaturan & TTS Studio: skala teks `90%..155%`, font ramah disleksia Atkinson Hyperlegible, spasi teks, rata kiri, mode kontras tinggi/grayscale/hangat, sorot tautan, kursor besar, panduan baca, mask baca, hentikan seluruh animasi, sembunyikan gambar, dan pembaca layar 4 suara.
-- Penanganan error langsung & mode offline: dukungan 8 bahasa untuk `18` kode kondisi (`400`..`504`, `offline`, `server_down`, `timeout`, `client_crash`), probe kesehatan langsung `GET /api/system-status` (`SELECT 1` ke MySQL tanpa cache), halaman fallback `4xx.html` & `5xx.html`, serta `public/offline.html` yang disajikan Service Worker `nw-offline-fallback-v5` dengan indikator hijau otomatis saat server kembali aktif.
+- Penanganan error langsung & mode offline: dukungan 8 bahasa untuk `18` kode kondisi (`400`..`504`, `offline`, `server_down`, `timeout`, `client_crash`), probe kesehatan langsung `GET /api/system-status` (`SELECT 1` ke MySQL tanpa cache), halaman fallback `4xx.html` & `5xx.html`, serta `public/offline.html` yang disajikan Service Worker `nw-offline-fallback-v6` dengan indikator hijau otomatis saat server kembali aktif.
 
 ---
 
@@ -445,7 +445,7 @@ ai_tolong_buatkan/
 │   ├── apple-touch-icon.png, favicon.ico, favicon.png, site.webmanifest
 │   ├── offline.html          # Halaman pemulihan offline 8 bahasa
 │   ├── robots.txt
-│   └── sw.js                 # Service Worker nw-offline-fallback-v5
+│   └── sw.js                 # Service Worker nw-offline-fallback-v6
 ├── resources/
 │   ├── css/app.css           # Token desain Tailwind CSS v4, animasi, & mode aksesibilitas
 │   ├── js/

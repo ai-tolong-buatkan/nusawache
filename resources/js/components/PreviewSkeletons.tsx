@@ -151,3 +151,70 @@ export function LandingHeroBodySkeleton() {
         </div>
     );
 }
+
+export function WorkspacePageSkeleton({ label = 'Memuat...' }: { label?: string }) {
+    return (
+        <div role="status" aria-live="polite" aria-busy="true" className="flex flex-col gap-5">
+            <span className="sr-only">{label}</span>
+
+            {/* Page header row */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-[14px] kc-skeleton-dark shrink-0" />
+                    <div className="flex flex-col gap-2 min-w-0">
+                        <div className="h-[22px] w-[200px] sm:w-[260px] max-w-[65vw] rounded-[8px] kc-skeleton" />
+                        <div className="h-[13px] w-[160px] sm:w-[320px] max-w-[58vw] rounded-full kc-skeleton" />
+                    </div>
+                </div>
+                <div className="h-[38px] w-[132px] rounded-full kc-skeleton-purple shrink-0" />
+            </div>
+
+            {/* KPI cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+                <div className="col-span-2 lg:col-span-1 rounded-[20px] bg-[#1F3D2B] p-4 sm:p-5 min-h-[118px] flex flex-col justify-between gap-3">
+                    <div className="h-[12px] w-[108px] rounded-full kc-skeleton-purple" />
+                    <div className="h-[28px] w-[152px] max-w-full rounded-[8px] kc-skeleton-dark" />
+                    <div className="h-[11px] w-[124px] rounded-full kc-skeleton-dark" />
+                </div>
+                {[0, 1, 2].map((idx) => (
+                    <div
+                        key={idx}
+                        className={`${
+                            idx === 2 ? 'col-span-2 lg:col-span-1' : 'col-span-1'
+                        } rounded-[20px] bg-white border border-[#1F3D2B]/12 p-4 sm:p-5 min-h-[118px] flex flex-col justify-between gap-3`}
+                    >
+                        <div className="h-[12px] w-[86px] rounded-full kc-skeleton" />
+                        <div className="h-[26px] w-[72%] rounded-[8px] kc-skeleton" />
+                        <div className="h-[11px] w-[56%] rounded-full kc-skeleton" />
+                    </div>
+                ))}
+            </div>
+
+            {/* Main content card with tab strip & list rows */}
+            <div className="rounded-[24px] bg-white border border-[#1F3D2B]/12 p-4 sm:p-6 flex flex-col gap-4">
+                <div className="flex items-center gap-3 pb-3 border-b border-[#1F3D2B]/10 overflow-hidden">
+                    <div className="h-[28px] w-[96px] rounded-full kc-skeleton-purple shrink-0" />
+                    <div className="h-[28px] w-[108px] rounded-full kc-skeleton shrink-0" />
+                    <div className="h-[28px] w-[88px] rounded-full kc-skeleton shrink-0" />
+                </div>
+                <div className="flex flex-col gap-2.5">
+                    {[0, 1, 2, 3].map((row) => (
+                        <div
+                            key={row}
+                            className="rounded-[16px] bg-[#FAF8F3] border border-[#1F3D2B]/8 px-4 py-3.5 flex items-center justify-between gap-3"
+                        >
+                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <div className="w-9 h-9 rounded-[10px] kc-skeleton shrink-0" />
+                                <div className="flex flex-col gap-1.5 min-w-0 flex-1">
+                                    <div className="h-[14px] w-[62%] rounded-full kc-skeleton" />
+                                    <div className="h-[11px] w-[42%] rounded-full kc-skeleton" />
+                                </div>
+                            </div>
+                            <div className="h-[24px] w-[74px] rounded-full kc-skeleton shrink-0" />
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}

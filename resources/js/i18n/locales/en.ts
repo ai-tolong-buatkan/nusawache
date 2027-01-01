@@ -86,7 +86,7 @@ export const en: TranslationSchema = {
         line3Word4: 'Approved',
         line3Suffix: 'by You.',
         subtitle:
-            'Nusawache.web.id checks COD return shipping discrepancies, tracks PMK 37/2025 PPh 22 taxes across stores, and protects margins through 3 approval gates.',
+            'Nusawache checks COD return shipping discrepancies, tracks PMK 37/2025 PPh 22 taxes across stores, and protects margins through 3 approval gates.',
         tryWithoutSignup: 'Try 450-order Sandbox without sign-up',
         preparingOrders: 'Preparing 450 orders...',
         runningSimulation: 'Runs without API key (simulation mode)',
@@ -356,13 +356,12 @@ export const en: TranslationSchema = {
         faq5Q: 'Do PMK 37/2025 reports in Nusawache replace a licensed tax consultant?',
         faq5A: 'No. Nusawache streamlines reconciliation, PPh 22 verification, and Coretax CSV preparation. Final filings should still be reviewed with a licensed accountant or tax advisor.',
         altPackingProof:
-            'Warehouse staff documenting parcels and SHA-256 scale photos as dispute evidence in Nusawache.web.id',
+            'Warehouse staff documenting parcels and SHA-256 scale photos as dispute evidence in Nusawache',
         altTaxWorksheet:
-            'Store owner reviewing PMK 37/2025 PPh 22 tax reconciliation and Coretax worksheet in Nusawache.web.id',
-        altCodCheck:
-            'Reviewing courier labels and duplicate COD return shipping fees across regions in Nusawache.web.id',
+            'Store owner reviewing PMK 37/2025 PPh 22 tax reconciliation and Coretax worksheet in Nusawache',
+        altCodCheck: 'Reviewing courier labels and duplicate COD return shipping fees across regions in Nusawache',
         altMarginAudit:
-            'Auditing net payouts against COGS, store vouchers, and marketplace affiliate fees in Nusawache.web.id',
+            'Auditing net payouts against COGS, store vouchers, and marketplace affiliate fees in Nusawache',
         pricingEyebrow: 'SaaS Plans',
         pricingTitle: 'Choose Capacity That Matches Your Store Growth',
         pricingDesc: 'Start on the Free plan at no cost, or activate Plus and Pro immediately via Midtrans Snap.',
@@ -579,7 +578,7 @@ export const en: TranslationSchema = {
         rbacColGateAB: 'Gate A & B',
         rbacColGateC: 'Gate C (Tax)',
         rbacFinanceGateAB: 'Gate B max +10%',
-        heroEyebrow: 'Nusawache.web.id · SME Audit & Tax Features',
+        heroEyebrow: 'Nusawache · SME Audit & Tax Features',
     },
     blog: {
         title: 'Insights & Seller Operations Guides',
@@ -639,6 +638,12 @@ export const en: TranslationSchema = {
         verifyEmailCta: 'Verify in Security',
         superAdminNavGroup: 'Super Admin',
         platformScope: 'Platform',
+        bottomNavAria: 'Bottom quick navigation',
+        bottomDashboard: 'Home',
+        bottomIngest: 'Import',
+        bottomAgent: 'Agent',
+        bottomApprovals: 'Inbox',
+        bottomMore: 'More',
     },
     dashboard: {
         breadcrumb: 'Dashboard',
@@ -2271,7 +2276,7 @@ export const en: TranslationSchema = {
         adminTag: 'Super Admin Portal · Separate from Store Login',
         adminTitle: 'Platform Control',
         adminSubtitle:
-            'For Nusawache.web.id site owners managing accounts, RBAC permissions, maintenance mode, and cross-system audit logs.',
+            'For Nusawache site owners managing accounts, RBAC permissions, maintenance mode, and cross-system audit logs.',
         adminAuditBadge: 'Admin portal access is recorded in audit_logs',
         adminEmailLabel: 'Administrator Email',
         adminPasswordPlaceholder: 'Enter admin password',

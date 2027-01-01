@@ -277,10 +277,10 @@ export function HeroSandboxPreview({
     }
 
     return (
-        <div className="kc-tab-enter rounded-[32px] bg-[#E8DCC4] credix-shadow overflow-hidden grid grid-cols-1 md:grid-cols-12 md:min-h-[590px]">
-            <aside className="hidden md:flex md:col-span-2 lg:col-span-2 bg-[#E8DCC4] px-3 py-4 flex-col justify-between gap-4">
+        <div className="kc-tab-enter rounded-[32px] bg-[#E8DCC4] credix-shadow overflow-hidden flex flex-col md:flex-row md:min-h-[590px]">
+            <aside className="hidden md:flex md:w-[250px] shrink-0 bg-[#E8DCC4] px-3.5 py-4 flex-col justify-between gap-4">
                 <div className="flex flex-col gap-3.5">
-                    <div className="px-1 pt-0.5">
+                    <div className="pt-0.5">
                         <NusawacheLogo variant="adaptive" />
                     </div>
 
@@ -346,9 +346,9 @@ export function HeroSandboxPreview({
                 </div>
             </aside>
 
-            <div className="md:col-span-10 lg:col-span-10 bg-[#FAF8F3] md:m-2.5 md:ml-0 md:rounded-[24px] md:border md:border-[#1F3D2B]/10 p-4 flex flex-col gap-3 overflow-hidden text-left">
+            <div className="flex-1 min-w-0 bg-[#FAF8F3] md:m-2.5 md:ms-0 md:rounded-[24px] md:border md:border-[#1F3D2B]/10 p-4 flex flex-col gap-3 overflow-hidden text-left">
                 <div
-                    className="flex md:hidden items-center gap-1.5 overflow-x-auto pb-1"
+                    className="flex md:hidden items-center gap-1.5 overflow-x-auto snap-x snap-proximity nw-snap-strip pb-1"
                     role="tablist"
                     aria-label={t('nav.mobileAria')}
                 >
@@ -360,11 +360,18 @@ export function HeroSandboxPreview({
                                 type="button"
                                 role="tab"
                                 aria-selected={active}
-                                onClick={() => setActiveTab(item.key)}
+                                onClick={(event) => {
+                                    setActiveTab(item.key);
+                                    event.currentTarget.scrollIntoView({
+                                        behavior: reducedMotion ? 'auto' : 'smooth',
+                                        block: 'nearest',
+                                        inline: 'center',
+                                    });
+                                }}
                                 className={
                                     active
-                                        ? 'px-3 py-1.5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-label text-[11.5px] font-semibold whitespace-nowrap shrink-0'
-                                        : 'px-3 py-1.5 rounded-full bg-[#E8DCC4]/75 text-[#355240] font-label text-[11.5px] font-medium whitespace-nowrap shrink-0'
+                                        ? 'snap-start px-3 py-1.5 rounded-full bg-[#1F3D2B] text-[#FAF8F3] font-label text-[11.5px] font-semibold whitespace-nowrap shrink-0'
+                                        : 'snap-start px-3 py-1.5 rounded-full bg-[#E8DCC4]/75 text-[#355240] font-label text-[11.5px] font-medium whitespace-nowrap shrink-0'
                                 }
                             >
                                 {t(item.labelKey)}

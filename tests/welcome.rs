@@ -33,8 +33,8 @@ async fn seo_head_metadata_schemas_sitemap_and_noindex_rules_work(app: Applicati
     let home = app.get("/").await;
     home.assert_ok()
         .assert_head()
-        .title("Nusawache.web.id — Audit Pencairan Marketplace & Pajak PMK 37/2025")
-        .meta("og:site_name", "Nusawache.web.id")
+        .title("Nusawache — Audit Pencairan Marketplace & Pajak PMK 37/2025")
+        .meta("og:site_name", "Nusawache")
         .link("canonical", "http://localhost")
         .schema("Organization")
         .schema("WebSite")
@@ -49,7 +49,7 @@ async fn seo_head_metadata_schemas_sitemap_and_noindex_rules_work(app: Applicati
         .await
         .assert_ok()
         .assert_head()
-        .title("Fitur Audit & Pajak UMKM · Nusawache.web.id")
+        .title("Fitur Audit & Pajak UMKM · Nusawache")
         .schema("WebPage")
         .schema("ItemList")
         .schema("BreadcrumbList");
@@ -58,7 +58,7 @@ async fn seo_head_metadata_schemas_sitemap_and_noindex_rules_work(app: Applicati
     pricing
         .assert_ok()
         .assert_head()
-        .title("Paket & Harga SaaS · Nusawache.web.id")
+        .title("Paket & Harga SaaS · Nusawache")
         .schema("WebPage")
         .schema("SoftwareApplication")
         .schema("BreadcrumbList");
@@ -69,7 +69,7 @@ async fn seo_head_metadata_schemas_sitemap_and_noindex_rules_work(app: Applicati
         .await
         .assert_ok()
         .assert_head()
-        .title("Tentang Platform & Arsitektur HITL · Nusawache.web.id")
+        .title("Tentang Platform & Arsitektur HITL · Nusawache")
         .schema("AboutPage")
         .schema("Organization")
         .schema("BreadcrumbList");
@@ -78,7 +78,7 @@ async fn seo_head_metadata_schemas_sitemap_and_noindex_rules_work(app: Applicati
         .await
         .assert_ok()
         .assert_head()
-        .title("Wawasan Pencairan & Pajak PMK 37/2025 · Nusawache.web.id")
+        .title("Wawasan Pencairan & Pajak PMK 37/2025 · Nusawache")
         .meta("og:type", "website")
         .schema("CollectionPage")
         .schema("BreadcrumbList");
@@ -87,7 +87,7 @@ async fn seo_head_metadata_schemas_sitemap_and_noindex_rules_work(app: Applicati
     pmk_article
         .assert_ok()
         .assert_head()
-        .title("Cara UMKM Multi-Toko Memantau Batas Omzet Rp 500 Juta pada PMK 37/2025 · Nusawache.web.id")
+        .title("Cara UMKM Multi-Toko Memantau Batas Omzet Rp 500 Juta pada PMK 37/2025 · Nusawache")
         .meta("og:type", "article")
         .meta("og:image:type", "image/jpeg")
         .meta("og:image:width", "1280")
@@ -140,7 +140,7 @@ async fn seo_head_metadata_schemas_sitemap_and_noindex_rules_work(app: Applicati
         .await
         .assert_ok()
         .assert_head()
-        .title("Hubungi Kami & 30 FAQ Seller (Halaman 2) · Nusawache.web.id")
+        .title("Hubungi Kami & 30 FAQ Seller (Halaman 2) · Nusawache")
         .link("canonical", "http://localhost/contact?page=2")
         .link("prev", "/contact")
         .link("next", "/contact?page=3")
@@ -151,7 +151,7 @@ async fn seo_head_metadata_schemas_sitemap_and_noindex_rules_work(app: Applicati
         .await
         .assert_ok()
         .assert_head()
-        .title("Hubungi Kami & 30 FAQ Seller (Halaman 3) · Nusawache.web.id")
+        .title("Hubungi Kami & 30 FAQ Seller (Halaman 3) · Nusawache")
         .link("canonical", "http://localhost/contact?page=3");
 
     app.get("/contact?page=1")
@@ -215,7 +215,7 @@ async fn geo_and_aeo_discovery_endpoints_serve_consistent_public_data(app: Appli
     llms.assert_ok();
     llms.assert_header_contains("content-type", "text/plain");
     let llms_body = llms.text();
-    assert!(llms_body.contains("# Nusawache.web.id"));
+    assert!(llms_body.contains("# Nusawache"));
     assert!(llms_body.contains("Rp 149.000/bulan"));
     assert!(llms_body.contains("Rp 349.000/bulan"));
     assert!(llms_body.contains("panduan-pmk-37-2025-umkm-multi-toko"));
@@ -230,7 +230,7 @@ async fn geo_and_aeo_discovery_endpoints_serve_consistent_public_data(app: Appli
     llms_full.assert_header_contains("content-type", "text/plain");
     let llms_full_body = llms_full.text();
     assert!(llms_full_body.contains("## Isi Lengkap Panduan & Artikel"));
-    assert!(llms_full_body.contains("## 30 FAQ Seller Nusawache.web.id"));
+    assert!(llms_full_body.contains("## 30 FAQ Seller Nusawache"));
     assert!(llms_full_body.contains("### 30. "));
 
     let agent_resp = app.get("/.well-known/agent.json").await;
@@ -239,7 +239,7 @@ async fn geo_and_aeo_discovery_endpoints_serve_consistent_public_data(app: Appli
     let agent_text = agent_resp.text();
     assert!(!agent_text.contains("/api/system-status"));
     let card: serde_json::Value = serde_json::from_str(&agent_text).expect("valid agent.json");
-    assert_eq!(card["name"], "Nusawache.web.id");
+    assert_eq!(card["name"], "Nusawache");
     assert_eq!(card["capabilities"]["readOnlyPublicCatalog"], true);
     assert_eq!(card["capabilities"]["automatedMutations"], false);
     assert_eq!(card["capabilities"]["humanInTheLoopRequired"], true);

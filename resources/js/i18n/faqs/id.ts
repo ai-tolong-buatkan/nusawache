@@ -2,8 +2,8 @@ import type { FaqStackItem } from '../../components/FaqStackingCards';
 
 export const CONTACT_FAQS_ID: readonly FaqStackItem[] = [
     {
-        q: 'Apakah saya bisa mencoba Nusawache.web.id tanpa mengunggah data toko sendiri?',
-        a: 'Bisa. Di Nusawache.web.id, tekan tombol Buka Sandbox untuk langsung menjelajahi 450 contoh pesanan dari Shopee, TikTok Shop, dan Tokopedia beserta alur 3 gerbang persetujuan tanpa perlu mendaftar akun atau menyiapkan file terlebih dahulu.',
+        q: 'Apakah saya bisa mencoba Nusawache tanpa mengunggah data toko sendiri?',
+        a: 'Bisa. Di Nusawache, tekan tombol Buka Sandbox untuk langsung menjelajahi 450 contoh pesanan dari Shopee, TikTok Shop, dan Tokopedia beserta alur 3 gerbang persetujuan tanpa perlu mendaftar akun atau menyiapkan file terlebih dahulu.',
     },
     {
         q: 'Apa bedanya akun pribadi dengan mode Sandbox?',

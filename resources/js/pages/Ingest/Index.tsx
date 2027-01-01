@@ -880,7 +880,7 @@ export default function IngestIndex({
 
                 {/* Single-row accessible tablist with Material icons */}
                 <div
-                    className="flex flex-nowrap items-center gap-2 sm:gap-5 overflow-x-auto border-b border-[#1F3D2B]/12"
+                    className="flex flex-nowrap items-center gap-2 sm:gap-5 overflow-x-auto snap-x snap-proximity nw-snap-strip border-b border-[#1F3D2B]/12"
                     role="tablist"
                     aria-label={t('ingest.tabsAria')}
                 >
@@ -899,13 +899,17 @@ export default function IngestIndex({
                                 tabIndex={isActive ? 0 : -1}
                                 onClick={() => {
                                     setActiveTab(tab.key);
-                                    tabRefs.current[tab.key]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                                    tabRefs.current[tab.key]?.scrollIntoView({
+                                        behavior: reducedMotion ? 'auto' : 'smooth',
+                                        block: 'nearest',
+                                        inline: 'center',
+                                    });
                                 }}
                                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
                                 className={
                                     isActive
-                                        ? 'shrink-0 pb-3 pt-1 px-1 border-b-[3px] border-[#4A551F] inline-flex items-center gap-2 font-label text-[13.5px] font-semibold text-[#1F3D2B] -mb-px'
-                                        : 'shrink-0 pb-3 pt-1 px-1 border-b-[3px] border-transparent inline-flex items-center gap-2 font-label text-[13.5px] text-[#355240] hover:text-[#1F3D2B] -mb-px'
+                                        ? 'snap-start shrink-0 pb-3 pt-1 px-1 border-b-[3px] border-[#4A551F] inline-flex items-center gap-2 font-label text-[13.5px] font-semibold text-[#1F3D2B] -mb-px'
+                                        : 'snap-start shrink-0 pb-3 pt-1 px-1 border-b-[3px] border-transparent inline-flex items-center gap-2 font-label text-[13.5px] text-[#355240] hover:text-[#1F3D2B] -mb-px'
                                 }
                             >
                                 <span

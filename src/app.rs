@@ -38,16 +38,16 @@ pub fn configure() -> ApplicationBuilder {
             let default_og = OgImage::new("/images/og/default.png")
                 .size(1200, 630)
                 .mime(ImageType::Png)
-                .alt("Nusawache.web.id — Platform Audit Pencairan Marketplace & Pajak UMKM PMK 37/2025");
+                .alt("Nusawache — Platform Audit Pencairan Marketplace & Pajak UMKM PMK 37/2025");
 
             head.defaults(
                 Head::new()
-                    .title("Nusawache.web.id · Audit Pencairan Marketplace & Pajak UMKM")
+                    .title("Nusawache · Audit Pencairan Marketplace & Pajak UMKM")
                     .description(
-                        "Nusawache.web.id membantu seller UMKM memeriksa selisih pencairan Shopee, TikTok Shop, dan Tokopedia, retur COD, serta pajak PPh 22 PMK 37/2025 lewat 3 gerbang persetujuan.",
+                        "Nusawache membantu seller UMKM memeriksa selisih pencairan Shopee, TikTok Shop, dan Tokopedia, retur COD, serta pajak PPh 22 PMK 37/2025 lewat 3 gerbang persetujuan.",
                     )
                     .canonical()
-                    .og_site_name("Nusawache.web.id")
+                    .og_site_name("Nusawache")
                     .og_locale("id_ID")
                     .og_type(OgType::Website)
                     .og_image(default_og.clone())

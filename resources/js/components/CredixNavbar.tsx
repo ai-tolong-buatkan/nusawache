@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { SharedPageProps } from '../layouts/AppShell';
@@ -53,13 +53,28 @@ export function CredixNavbar({ mode = 'solid', activeRoute = 'home', signedIn = 
         if (!mobileOpen) {
             return;
         }
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+
         const onKey = (event: KeyboardEvent) => {
             if (event.key === 'Escape') {
                 setMobileOpen(false);
             }
         };
+        const mq = window.matchMedia?.('(min-width: 1024px)');
+        const onMediaChange = (event: MediaQueryListEvent) => {
+            if (event.matches) {
+                setMobileOpen(false);
+            }
+        };
+
         window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
+        mq?.addEventListener('change', onMediaChange);
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            window.removeEventListener('keydown', onKey);
+            mq?.removeEventListener('change', onMediaChange);
+        };
     }, [mobileOpen]);
 
     const isSolid = mode === 'solid' || scrolled || mobileOpen;
@@ -162,53 +177,81 @@ export function CredixNavbar({ mode = 'solid', activeRoute = 'home', signedIn = 
                                   : 'lg:hidden w-[44px] h-[44px] rounded-[8px] border-2 border-transparent inline-flex items-center justify-center text-[#FAF8F3]'
                         }
                     >
-                        <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+                        <span
+                            className={`material-symbols-outlined text-[24px] transition-transform duration-200 ${
+                                mobileOpen ? 'rotate-90' : 'rotate-0'
+                            }`}
+                            aria-hidden="true"
+                        >
                             {mobileOpen ? 'close' : 'menu'}
                         </span>
                     </button>
                 </div>
             </div>
 
-            {mobileOpen && (
-                <div className="lg:hidden fixed top-[70px] inset-x-0 bg-[#FAF8F3] border-b border-[#1F3D2B]/20 p-[27px] flex flex-col items-center gap-[20px] shadow-lg max-h-[calc(100dvh-70px)] overflow-y-auto">
-                    <nav aria-label={t('nav.mobileAria')} className="w-full flex flex-col items-center gap-[18px]">
-                        {NAV_LINKS.map((item) => {
-                            const isCurrent = item.match === activeRoute;
-                            return (
-                                <Link
-                                    key={item.href}
-                                    href={item.href}
-                                    aria-current={isCurrent ? 'page' : undefined}
-                                    onClick={() => setMobileOpen(false)}
-                                    className={
-                                        isCurrent
-                                            ? 'font-body text-[16px] font-extrabold text-[#1F3D2B]'
-                                            : 'font-body text-[16px] font-normal text-[#1F3D2B]/85'
-                                    }
-                                >
-                                    {t(`nav.${item.key}`)}
-                                </Link>
-                            );
-                        })}
-                        {!signedIn && (
+            <div
+                aria-hidden="true"
+                data-open={mobileOpen ? 'true' : 'false'}
+                onClick={() => setMobileOpen(false)}
+                className="nw-mobile-overlay lg:hidden fixed top-[70px] inset-x-0 bottom-0 z-40 bg-[#13261B]/35 backdrop-blur-[2px]"
+            />
+
+            <div
+                inert={!mobileOpen}
+                data-open={mobileOpen ? 'true' : 'false'}
+                className="nw-mobile-dropdown lg:hidden fixed top-[70px] inset-x-0 z-50 bg-[#FAF8F3] border-b border-[#1F3D2B]/20 p-[27px] flex flex-col items-center gap-[20px] shadow-lg max-h-[calc(100dvh-70px)] overflow-y-auto"
+            >
+                <nav aria-label={t('nav.mobileAria')} className="w-full flex flex-col items-center gap-1.5">
+                    {NAV_LINKS.map((item, idx) => {
+                        const isCurrent = item.match === activeRoute;
+                        return (
                             <Link
-                                href="/login"
-                                aria-current={activeRoute === 'login' ? 'page' : undefined}
+                                key={item.href}
+                                href={item.href}
+                                aria-current={isCurrent ? 'page' : undefined}
                                 onClick={() => setMobileOpen(false)}
+                                style={{ '--nw-nav-i': idx } as CSSProperties}
                                 className={
-                                    activeRoute === 'login'
-                                        ? 'font-body text-[16px] font-extrabold text-[#1F3D2B]'
-                                        : 'font-body text-[16px] font-normal text-[#1F3D2B]/85'
+                                    isCurrent
+                                        ? 'nw-mobile-nav-item w-full max-w-[260px] rounded-[12px] px-4 py-2.5 text-center active:bg-[#E8DCC4]/65 font-body text-[16px] font-extrabold text-[#1F3D2B]'
+                                        : 'nw-mobile-nav-item w-full max-w-[260px] rounded-[12px] px-4 py-2.5 text-center active:bg-[#E8DCC4]/65 font-body text-[16px] font-normal text-[#1F3D2B]/85'
                                 }
                             >
-                                {t('common.login')}
+                                {t(`nav.${item.key}`)}
                             </Link>
-                        )}
-                    </nav>
+                        );
+                    })}
+                    {!signedIn && (
+                        <Link
+                            href="/login"
+                            aria-current={activeRoute === 'login' ? 'page' : undefined}
+                            onClick={() => setMobileOpen(false)}
+                            style={{ '--nw-nav-i': NAV_LINKS.length } as CSSProperties}
+                            className={
+                                activeRoute === 'login'
+                                    ? 'nw-mobile-nav-item w-full max-w-[260px] rounded-[12px] px-4 py-2.5 text-center active:bg-[#E8DCC4]/65 font-body text-[16px] font-extrabold text-[#1F3D2B]'
+                                    : 'nw-mobile-nav-item w-full max-w-[260px] rounded-[12px] px-4 py-2.5 text-center active:bg-[#E8DCC4]/65 font-body text-[16px] font-normal text-[#1F3D2B]/85'
+                            }
+                        >
+                            {t('common.login')}
+                        </Link>
+                    )}
+                </nav>
+                <div
+                    className="nw-mobile-nav-item"
+                    style={{ '--nw-nav-i': NAV_LINKS.length + (signedIn ? 0 : 1) } as CSSProperties}
+                >
                     <LanguageSwitcher variant="mobile" onSelect={() => setMobileOpen(false)} />
-                    {mobileCta && <div className="pt-1 w-full flex justify-center">{mobileCta}</div>}
                 </div>
-            )}
+                {mobileCta && (
+                    <div
+                        className="nw-mobile-nav-item pt-1 w-full flex justify-center"
+                        style={{ '--nw-nav-i': NAV_LINKS.length + (signedIn ? 1 : 2) } as CSSProperties}
+                    >
+                        {mobileCta}
+                    </div>
+                )}
+            </div>
 
             {(maintenanceMode?.bypass_active ||
                 (!maintenanceMode?.enabled && maintenanceMode?.is_upcoming) ||

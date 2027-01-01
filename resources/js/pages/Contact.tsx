@@ -108,10 +108,7 @@ export default function Contact({ signedIn, initialFaqPage = 0 }: ContactProps) 
                 {/* 1. Credix /contact Centered Header */}
                 <section className="credix-container pt-[134px] sm:pt-[152px] pb-12">
                     <div className="max-w-[680px] mx-auto text-center">
-                        <span className="kc-load-1 font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                            {t('contact.eyebrow')}
-                        </span>
-                        <h1 className="kc-load-2 mt-3 font-display text-[38px] sm:text-[48px] font-medium leading-[1.15] tracking-[-0.025em]">
+                        <h1 className="kc-load-1 font-display text-[38px] sm:text-[48px] font-medium leading-[1.15] tracking-[-0.025em]">
                             {t('contact.title')}
                         </h1>
                         <p className="kc-load-3 mt-4 font-body text-[16px] sm:text-[17px] leading-[1.6] text-[#1F3D2B]/78">

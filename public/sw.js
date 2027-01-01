@@ -1,6 +1,7 @@
-const CACHE_NAME = 'nw-offline-fallback-v5';
+const CACHE_NAME = 'nw-offline-fallback-v6';
 const OFFLINE_URL = '/offline.html';
-const PRECACHE_URLS = [OFFLINE_URL, '/images/brand/nusawache-icon-256.png'];
+const OFFLINE_ICON_URL = '/images/brand/nusawache-icon-256.png';
+const PRECACHE_URLS = [OFFLINE_URL, OFFLINE_ICON_URL];
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
@@ -28,12 +29,27 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
     const req = event.request;
-    if (req.method !== 'GET' || req.mode !== 'navigate') {
+    if (req.method !== 'GET') {
         return;
     }
 
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) {
+        return;
+    }
+
+    // Serve the precached logo icon from cache so offline.html can display it while the server is down.
+    if (url.pathname === OFFLINE_ICON_URL) {
+        event.respondWith(
+            caches
+                .open(CACHE_NAME)
+                .then((cache) => cache.match(OFFLINE_ICON_URL))
+                .then((cached) => cached || fetch(req)),
+        );
+        return;
+    }
+
+    if (req.mode !== 'navigate') {
         return;
     }
 

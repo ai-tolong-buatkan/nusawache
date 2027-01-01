@@ -1,10 +1,12 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { NusawacheLogo } from '../components/NusawacheLogo';
+import { WorkspacePageSkeleton } from '../components/PreviewSkeletons';
 import { PlanTierBadge, type PlanTierDisplay } from '../components/StatusBadge';
+import { usePrefersReducedMotion } from '../hooks/useScrollMotion';
 import { translateBackendText } from '../i18n/backendMapper';
 
 export type NavKey =
@@ -147,6 +149,26 @@ const NAV_GROUPS: {
     },
 ];
 
+function resolveWorkspaceNavFromPath(pathname: string): NavKey | null {
+    const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+    if (clean === '/dashboard') return 'dashboard';
+    if (clean.startsWith('/ingest')) return 'ingest';
+    if (clean.startsWith('/agent')) return 'agent';
+    if (clean.startsWith('/approvals')) return 'approvals';
+    if (clean.startsWith('/analytics')) return 'analytics';
+    if (clean.startsWith('/audit')) return 'audit';
+    if (clean.startsWith('/billing')) return 'billing';
+    if (clean.startsWith('/security')) return 'security';
+    if (clean === '/admin') return 'admin';
+    if (clean.startsWith('/admin/users')) return 'admin-users';
+    if (clean.startsWith('/admin/rbac')) return 'admin-rbac';
+    if (clean.startsWith('/admin/features')) return 'admin-features';
+    if (clean.startsWith('/admin/subscriptions')) return 'admin-subscriptions';
+    if (clean.startsWith('/admin/settings')) return 'admin-settings';
+    if (clean.startsWith('/admin/audits')) return 'admin-audits';
+    return null;
+}
+
 function initialsOf(name?: string): string {
     if (!name) {
         return 'NW';
@@ -233,10 +255,145 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
           ]
         : NAV_GROUPS;
 
+    const reducedMotion = usePrefersReducedMotion();
     const [resetting, setResetting] = useState(false);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
-    const [dismissedToast, setDismissedToast] = useState<string | null>(null);
+    const [pendingNav, setPendingNav] = useState<NavKey | null>(null);
+    const [routeSkeleton, setRouteSkeleton] = useState(false);
+    const [flashEpoch, setFlashEpoch] = useState(0);
+    const skeletonTimerRef = useRef<number | null>(null);
+
+    const [toastItem, setToastItem] = useState<{ id: number; text: string; leaving: boolean } | null>(null);
+    const [toastPaused, setToastPaused] = useState(false);
+    const [toastDrag, setToastDrag] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+    const toastSeqRef = useRef(0);
+    const lastShownFlashKeyRef = useRef<string | null>(null);
+    const toastDismissTimerRef = useRef<number | null>(null);
+    const toastLeaveTimerRef = useRef<number | null>(null);
+    const toastTouchRef = useRef<{ startX: number; startY: number; dragging: boolean } | null>(null);
+
+    useEffect(() => {
+        const clearSkeletonTimer = () => {
+            if (skeletonTimerRef.current !== null) {
+                window.clearTimeout(skeletonTimerRef.current);
+                skeletonTimerRef.current = null;
+            }
+        };
+
+        const unsubStart = router.on('start', (event) => {
+            const visit = event.detail.visit;
+            if (visit.method !== 'get' || (visit.only && visit.only.length > 0)) {
+                return;
+            }
+            const targetKey = resolveWorkspaceNavFromPath(visit.url.pathname);
+            if (!targetKey || visit.url.pathname === window.location.pathname) {
+                return;
+            }
+            setPendingNav(targetKey);
+            clearSkeletonTimer();
+            skeletonTimerRef.current = window.setTimeout(() => {
+                skeletonTimerRef.current = null;
+                setRouteSkeleton(true);
+            }, 90);
+        });
+
+        const unsubFinish = router.on('finish', () => {
+            clearSkeletonTimer();
+            setRouteSkeleton(false);
+            setPendingNav(null);
+            setFlashEpoch((n) => n + 1);
+        });
+
+        const clearPending = () => {
+            clearSkeletonTimer();
+            setRouteSkeleton(false);
+            setPendingNav(null);
+        };
+
+        const unsubCancel = router.on('cancel', clearPending);
+        const unsubError = router.on('error', clearPending);
+
+        return () => {
+            clearSkeletonTimer();
+            unsubStart();
+            unsubFinish();
+            unsubCancel();
+            unsubError();
+        };
+    }, []);
+
+    const clearToastTimers = () => {
+        if (toastDismissTimerRef.current !== null) {
+            window.clearTimeout(toastDismissTimerRef.current);
+            toastDismissTimerRef.current = null;
+        }
+        if (toastLeaveTimerRef.current !== null) {
+            window.clearTimeout(toastLeaveTimerRef.current);
+            toastLeaveTimerRef.current = null;
+        }
+    };
+
+    const dismissToast = () => {
+        if (toastDismissTimerRef.current !== null) {
+            window.clearTimeout(toastDismissTimerRef.current);
+            toastDismissTimerRef.current = null;
+        }
+        if (reducedMotion) {
+            if (toastLeaveTimerRef.current !== null) {
+                window.clearTimeout(toastLeaveTimerRef.current);
+                toastLeaveTimerRef.current = null;
+            }
+            setToastDrag({ x: 0, y: 0 });
+            setToastItem(null);
+            return;
+        }
+        setToastDrag({ x: 0, y: 0 });
+        setToastItem((prev) => (prev && !prev.leaving ? { ...prev, leaving: true } : prev));
+        if (toastLeaveTimerRef.current !== null) {
+            window.clearTimeout(toastLeaveTimerRef.current);
+        }
+        toastLeaveTimerRef.current = window.setTimeout(() => {
+            toastLeaveTimerRef.current = null;
+            setToastItem(null);
+        }, 190);
+    };
+
+    useEffect(() => {
+        if (!flashToast) {
+            return;
+        }
+        const key = `${flashEpoch}:${flashToast}`;
+        if (key === lastShownFlashKeyRef.current) {
+            return;
+        }
+        lastShownFlashKeyRef.current = key;
+        clearToastTimers();
+        setToastPaused(false);
+        setToastDrag({ x: 0, y: 0 });
+        toastSeqRef.current += 1;
+        setToastItem({ id: toastSeqRef.current, text: flashToast, leaving: false });
+    }, [flashToast, flashEpoch]);
+
+    useEffect(() => {
+        if (!toastItem || toastItem.leaving || toastPaused) {
+            return;
+        }
+        toastDismissTimerRef.current = window.setTimeout(() => {
+            toastDismissTimerRef.current = null;
+            dismissToast();
+        }, 4800);
+        return () => {
+            if (toastDismissTimerRef.current !== null) {
+                window.clearTimeout(toastDismissTimerRef.current);
+                toastDismissTimerRef.current = null;
+            }
+        };
+    }, [toastItem, toastPaused, reducedMotion]);
+
+    useEffect(() => {
+        return () => clearToastTimers();
+    }, []);
 
     useEffect(() => {
         if (!mobileMenuOpen && !notifOpen) {
@@ -253,6 +410,32 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [mobileMenuOpen, notifOpen]);
+
+    const [drawerDragX, setDrawerDragX] = useState(0);
+    const drawerTouchRef = useRef<{ startX: number; startY: number; dragging: boolean } | null>(null);
+
+    useEffect(() => {
+        setDrawerDragX(0);
+        if (!mobileMenuOpen) {
+            drawerTouchRef.current = null;
+            return;
+        }
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+
+        const mq = window.matchMedia?.('(min-width: 1024px)');
+        const onMediaChange = (event: MediaQueryListEvent) => {
+            if (event.matches) {
+                setMobileMenuOpen(false);
+            }
+        };
+        mq?.addEventListener('change', onMediaChange);
+
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            mq?.removeEventListener('change', onMediaChange);
+        };
+    }, [mobileMenuOpen]);
 
     const userId = user?.id ?? null;
 
@@ -354,7 +537,31 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
         router.post('/logout');
     };
 
-    const activeToast = flashToast && flashToast !== dismissedToast ? flashToast : null;
+    const effectiveActiveNav = pendingNav ?? activeNav;
+    const showWorkspaceSkeleton = routeSkeleton || resetting;
+
+    const bottomPrimaryItems: { key: NavKey; href: string; icon: string; label: string; badge?: number }[] =
+        isSuperAdmin
+            ? [
+                  { key: 'admin', href: '/admin', icon: 'admin_panel_settings', label: t('app.adminSummary') },
+                  { key: 'admin-users', href: '/admin/users', icon: 'manage_accounts', label: t('app.adminUsers') },
+                  { key: 'admin-rbac', href: '/admin/rbac', icon: 'key', label: t('app.adminRbac') },
+                  { key: 'admin-audits', href: '/admin/audits', icon: 'policy', label: t('app.adminAudits') },
+              ]
+            : [
+                  { key: 'dashboard', href: '/dashboard', icon: 'space_dashboard', label: t('app.bottomDashboard') },
+                  { key: 'ingest', href: '/ingest', icon: 'inventory_2', label: t('app.bottomIngest') },
+                  { key: 'agent', href: '/agent', icon: 'fact_check', label: t('app.bottomAgent') },
+                  {
+                      key: 'approvals',
+                      href: '/approvals',
+                      icon: 'verified_user',
+                      label: t('app.bottomApprovals'),
+                      badge: badgeCount,
+                  },
+              ];
+
+    const isBottomMoreActive = mobileMenuOpen || !bottomPrimaryItems.some((item) => item.key === effectiveActiveNav);
 
     const renderSidebarContent = (onNavigate?: () => void) => (
         <>
@@ -370,7 +577,7 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                                 {group.labelKey ? t(group.labelKey) : group.label}
                             </span>
                             {group.items.map((item) => {
-                                const isActive = item.key === activeNav;
+                                const isActive = item.key === effectiveActiveNav;
                                 const activeClass =
                                     'flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-full font-label text-[13px] font-semibold bg-white text-[#1F3D2B] shadow-[0_2px_8px_rgba(31,61,43,0.08)] transition-[background-color,color,box-shadow] duration-200';
                                 const inactiveClass =
@@ -480,36 +687,81 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                 </aside>
 
                 {/* Mobile Slide-Over Rail */}
-                {mobileMenuOpen && (
-                    <div className="fixed inset-0 z-50 lg:hidden flex">
-                        <div
-                            className="fixed inset-0 bg-[#13261B]/55 backdrop-blur-xs"
-                            aria-hidden="true"
+                <div
+                    inert={!mobileMenuOpen}
+                    data-open={mobileMenuOpen ? 'true' : 'false'}
+                    className="nw-mobile-drawer-shell fixed inset-0 z-50 lg:hidden flex"
+                >
+                    <div
+                        data-open={mobileMenuOpen ? 'true' : 'false'}
+                        className="nw-mobile-overlay fixed inset-0 bg-[#13261B]/55 backdrop-blur-xs"
+                        aria-hidden="true"
+                        onClick={() => setMobileMenuOpen(false)}
+                    />
+                    <aside
+                        aria-label={t('app.mobileNavAria')}
+                        style={
+                            mobileMenuOpen && drawerDragX !== 0
+                                ? { transform: `translate3d(${drawerDragX}px, 0, 0)`, transition: 'none' }
+                                : undefined
+                        }
+                        onTouchStart={(event) => {
+                            const touch = event.touches[0];
+                            if (!touch) {
+                                return;
+                            }
+                            drawerTouchRef.current = { startX: touch.clientX, startY: touch.clientY, dragging: false };
+                        }}
+                        onTouchMove={(event) => {
+                            const state = drawerTouchRef.current;
+                            const touch = event.touches[0];
+                            if (!state || !touch) {
+                                return;
+                            }
+                            const dx = touch.clientX - state.startX;
+                            const dy = touch.clientY - state.startY;
+                            if (!state.dragging && Math.abs(dy) > Math.abs(dx)) {
+                                drawerTouchRef.current = null;
+                                return;
+                            }
+                            const isRtl = document.documentElement.dir === 'rtl';
+                            const closingDelta = isRtl ? Math.max(0, dx) : Math.min(0, dx);
+                            if (Math.abs(closingDelta) > 6) {
+                                state.dragging = true;
+                                setDrawerDragX(closingDelta);
+                            }
+                        }}
+                        onTouchEnd={() => {
+                            if (Math.abs(drawerDragX) > 56) {
+                                setMobileMenuOpen(false);
+                            }
+                            drawerTouchRef.current = null;
+                            setDrawerDragX(0);
+                        }}
+                        onTouchCancel={() => {
+                            drawerTouchRef.current = null;
+                            setDrawerDragX(0);
+                        }}
+                        className="nw-mobile-drawer-panel relative w-[268px] max-w-[85vw] h-full bg-[#E8DCC4] border-e border-[#1F3D2B]/14 flex flex-col p-5 pb-4 z-10 overflow-hidden"
+                    >
+                        <button
+                            type="button"
+                            aria-label={t('app.closeMobileMenuAria')}
                             onClick={() => setMobileMenuOpen(false)}
-                        />
-                        <aside
-                            aria-label={t('app.mobileNavAria')}
-                            className="relative w-[268px] max-w-[85vw] h-full bg-[#E8DCC4] border-e border-[#1F3D2B]/14 flex flex-col p-5 pb-4 z-10 overflow-hidden"
+                            className="self-end mb-2 w-10 h-10 rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 inline-flex items-center justify-center text-[#1F3D2B] shrink-0"
                         >
-                            <button
-                                type="button"
-                                aria-label={t('app.closeMobileMenuAria')}
-                                onClick={() => setMobileMenuOpen(false)}
-                                className="self-end mb-2 w-10 h-10 rounded-full bg-[#FAF8F3] border border-[#1F3D2B]/14 inline-flex items-center justify-center text-[#1F3D2B] shrink-0"
-                            >
-                                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                                    close
-                                </span>
-                            </button>
-                            <div className="flex-1 flex flex-col min-h-0">
-                                {renderSidebarContent(() => setMobileMenuOpen(false))}
-                            </div>
-                        </aside>
-                    </div>
-                )}
+                            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                                close
+                            </span>
+                        </button>
+                        <div className="flex-1 flex flex-col min-h-0">
+                            {renderSidebarContent(() => setMobileMenuOpen(false))}
+                        </div>
+                    </aside>
+                </div>
 
                 {/* Rounded Alabaster Inner Workspace Stage */}
-                <div className="flex-1 min-w-0 overflow-x-clip flex flex-col gap-5 bg-[#FAF8F3] lg:my-3 lg:me-3 lg:rounded-[28px] lg:border lg:border-[#1F3D2B]/12 p-4 sm:p-6 lg:p-7 pb-20 lg:pb-20">
+                <div className="flex-1 min-w-0 overflow-x-clip flex flex-col gap-5 bg-[#FAF8F3] lg:my-3 lg:me-3 lg:rounded-[28px] lg:border lg:border-[#1F3D2B]/12 p-4 sm:p-6 lg:p-7 pb-[calc(96px+env(safe-area-inset-bottom,0px))] lg:pb-20">
                     {/* Top Workspace Bar */}
                     <header className="min-h-14 sticky top-3 z-30 rounded-full bg-white border border-[#1F3D2B]/12 px-4 sm:px-5 py-2 flex items-center justify-between gap-3 shadow-[0_2px_10px_rgba(31,61,43,0.04)]">
                         <div className="flex items-center gap-2 font-label text-[13px] text-[#355240] min-w-0">
@@ -739,24 +991,175 @@ export function AppShell({ activeNav, breadcrumb, showNotifications = false, pen
                             </div>
                         )}
 
-                    {activeToast && (
-                        <div
-                            role="status"
-                            className="rounded-[16px] bg-[#EDF1DC] border border-[#4A551F]/22 px-5 py-3 flex items-center justify-between gap-3 font-body text-[13.5px] text-[#1F3D2B]"
-                        >
-                            <span>{translateBackendText(activeToast, t)}</span>
-                            <button
-                                type="button"
-                                onClick={() => setDismissedToast(activeToast)}
-                                className="font-label text-[12.5px] font-semibold text-[#4A551F] underline underline-offset-2 shrink-0"
-                            >
-                                {t('common.close')}
-                            </button>
-                        </div>
-                    )}
-
-                    {children}
+                    {showWorkspaceSkeleton ? <WorkspacePageSkeleton label={t('common.loading')} /> : children}
                 </div>
+            </div>
+
+            {/* Mobile Quick Bottom Navigation (< lg) */}
+            <nav
+                data-nw-bottom-nav="true"
+                aria-label={t('app.bottomNavAria')}
+                className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FAF8F3]/96 backdrop-blur-md border-t border-[#1F3D2B]/14 px-2 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_20px_rgba(19,38,27,0.06)]"
+            >
+                <div className="grid grid-cols-5 items-center gap-0.5 max-w-[540px] mx-auto">
+                    {bottomPrimaryItems.map((item) => {
+                        const isActive = effectiveActiveNav === item.key;
+                        return (
+                            <Link
+                                key={item.key}
+                                href={item.href}
+                                aria-current={isActive ? 'page' : undefined}
+                                className={
+                                    isActive
+                                        ? 'relative flex flex-col items-center justify-center gap-0.5 py-1 px-1 rounded-[14px] text-[#1F3D2B] min-h-[48px]'
+                                        : 'relative flex flex-col items-center justify-center gap-0.5 py-1 px-1 rounded-[14px] text-[#355240] hover:text-[#1F3D2B] min-h-[48px]'
+                                }
+                            >
+                                <span
+                                    className={
+                                        isActive
+                                            ? 'relative inline-flex items-center justify-center w-10 h-6 rounded-full bg-[#ACBD5E]/40 transition-colors'
+                                            : 'relative inline-flex items-center justify-center w-10 h-6 rounded-full transition-colors'
+                                    }
+                                >
+                                    <span
+                                        className={`material-symbols-outlined text-[20px] ${
+                                            isActive ? 'text-[#1F3D2B]' : 'text-[#355240]'
+                                        }`}
+                                        aria-hidden="true"
+                                    >
+                                        {item.icon}
+                                    </span>
+                                    {typeof item.badge === 'number' && item.badge > 0 && (
+                                        <span className="absolute -top-1 -end-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#9B2C26] text-[#FAF8F3] font-mono text-[9.5px] font-bold leading-none flex items-center justify-center tabular-nums">
+                                            {item.badge > 99 ? '99+' : item.badge}
+                                        </span>
+                                    )}
+                                </span>
+                                <span
+                                    className={`font-label text-[10.5px] leading-tight truncate max-w-full ${
+                                        isActive ? 'font-bold text-[#1F3D2B]' : 'font-medium text-[#355240]'
+                                    }`}
+                                >
+                                    {item.label}
+                                </span>
+                            </Link>
+                        );
+                    })}
+                    <button
+                        type="button"
+                        aria-expanded={mobileMenuOpen}
+                        aria-label={t('app.openMobileMenuAria')}
+                        onClick={() => setMobileMenuOpen((prev) => !prev)}
+                        className={
+                            isBottomMoreActive
+                                ? 'relative flex flex-col items-center justify-center gap-0.5 py-1 px-1 rounded-[14px] text-[#1F3D2B] min-h-[48px]'
+                                : 'relative flex flex-col items-center justify-center gap-0.5 py-1 px-1 rounded-[14px] text-[#355240] hover:text-[#1F3D2B] min-h-[48px]'
+                        }
+                    >
+                        <span
+                            className={
+                                isBottomMoreActive
+                                    ? 'relative inline-flex items-center justify-center w-10 h-6 rounded-full bg-[#ACBD5E]/40 transition-colors'
+                                    : 'relative inline-flex items-center justify-center w-10 h-6 rounded-full transition-colors'
+                            }
+                        >
+                            <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                                {mobileMenuOpen ? 'close' : 'apps'}
+                            </span>
+                        </span>
+                        <span
+                            className={`font-label text-[10.5px] leading-tight truncate max-w-full ${
+                                isBottomMoreActive ? 'font-bold text-[#1F3D2B]' : 'font-medium text-[#355240]'
+                            }`}
+                        >
+                            {t('app.bottomMore')}
+                        </span>
+                    </button>
+                </div>
+            </nav>
+
+            {/* Floating Animated Toast / Snackbar */}
+            <div
+                data-nw-toast-active={toastItem && !toastItem.leaving ? 'true' : undefined}
+                className="fixed inset-x-3 sm:inset-x-0 bottom-[calc(74px+env(safe-area-inset-bottom,0px))] lg:bottom-6 z-[9993] flex justify-center pointer-events-none"
+            >
+                {toastItem && (
+                    <div
+                        role="status"
+                        aria-live="polite"
+                        data-leaving={toastItem.leaving ? 'true' : undefined}
+                        data-paused={toastPaused ? 'true' : undefined}
+                        data-dragging={toastDrag.x !== 0 || toastDrag.y !== 0 ? 'true' : undefined}
+                        style={
+                            toastDrag.x !== 0 || toastDrag.y !== 0
+                                ? {
+                                      transform: `translate3d(${toastDrag.x}px, ${toastDrag.y}px, 0)`,
+                                      transition: 'none',
+                                  }
+                                : undefined
+                        }
+                        onMouseEnter={() => setToastPaused(true)}
+                        onMouseLeave={() => setToastPaused(false)}
+                        onTouchStart={(event) => {
+                            const touch = event.touches[0];
+                            if (!touch) {
+                                return;
+                            }
+                            setToastPaused(true);
+                            toastTouchRef.current = { startX: touch.clientX, startY: touch.clientY, dragging: false };
+                        }}
+                        onTouchMove={(event) => {
+                            const state = toastTouchRef.current;
+                            const touch = event.touches[0];
+                            if (!state || !touch) {
+                                return;
+                            }
+                            const dx = touch.clientX - state.startX;
+                            const dy = Math.max(0, touch.clientY - state.startY);
+                            if (Math.abs(dx) > 6 || dy > 6) {
+                                state.dragging = true;
+                                setToastDrag({ x: dx, y: dy });
+                            }
+                        }}
+                        onTouchEnd={() => {
+                            toastTouchRef.current = null;
+                            if (Math.abs(toastDrag.x) > 56 || toastDrag.y > 38) {
+                                dismissToast();
+                            } else {
+                                setToastDrag({ x: 0, y: 0 });
+                                setToastPaused(false);
+                            }
+                        }}
+                        onTouchCancel={() => {
+                            toastTouchRef.current = null;
+                            setToastDrag({ x: 0, y: 0 });
+                            setToastPaused(false);
+                        }}
+                        className="nw-toast-snackbar pointer-events-auto relative overflow-hidden flex items-center gap-3 w-full sm:w-auto sm:min-w-[340px] sm:max-w-[460px] rounded-[16px] bg-[#13261B] text-[#FAF8F3] border border-[#ACBD5E]/35 shadow-[0_14px_34px_rgba(19,38,27,0.28)] px-4 py-3"
+                    >
+                        <span className="w-7 h-7 rounded-full bg-[#ACBD5E]/20 text-[#ACBD5E] inline-flex items-center justify-center shrink-0">
+                            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                                check_circle
+                            </span>
+                        </span>
+                        <span className="flex-1 min-w-0 font-body text-[13.5px] leading-snug">
+                            {translateBackendText(toastItem.text, t)}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={dismissToast}
+                            className="font-label text-[12px] font-semibold text-[#ACBD5E] hover:text-[#FAF8F3] transition-colors shrink-0 px-1.5 py-1 rounded-[8px]"
+                        >
+                            {t('common.close')}
+                        </button>
+                        <span
+                            key={toastItem.id}
+                            aria-hidden="true"
+                            className="nw-toast-bar absolute inset-x-0 bottom-0 h-[2.5px] bg-[#ACBD5E]/80"
+                        />
+                    </div>
+                )}
             </div>
         </div>
     );

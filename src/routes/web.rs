@@ -46,21 +46,21 @@ fn workspace_head(title: &str, description: &str, og_slug: &str, og_alt: &str) -
 }
 
 fn home_head() -> Head {
-    let title = "Nusawache.web.id — Audit Pencairan Marketplace & Pajak PMK 37/2025";
-    let desc = "Nusawache.web.id adalah platform AI forensik pencairan Shopee, TikTok Shop, dan Tokopedia untuk UMKM: cek retur COD, pantau PPh 22 PMK 37/2025, dan 3 gerbang HITL.";
+    let title = "Nusawache — Audit Pencairan Marketplace & Pajak PMK 37/2025";
+    let desc = "Nusawache adalah platform AI forensik pencairan Shopee, TikTok Shop, dan Tokopedia untuk UMKM: cek retur COD, pantau PPh 22 PMK 37/2025, dan 3 gerbang HITL.";
 
     public_page_head(
         "/",
         title,
         desc,
         "home",
-        "Nusawache.web.id: Setiap Rupiah Diaudit, Setiap Keputusan Dikunci Anda",
+        "Nusawache: Setiap Rupiah Diaudit, Setiap Keputusan Dikunci Anda",
         OgType::Website,
     )
     .schema(discovery::organization_schema(PUBLIC_ORIGIN))
     .schema(
         WebSite::new()
-            .name("Nusawache.web.id")
+            .name("Nusawache")
             .url(PUBLIC_ORIGIN)
             .set("@id", format!("{PUBLIC_ORIGIN}/#website"))
             .set("alternateName", ["Nusawache", "Nusawache Audit Pencairan & Pajak UMKM"])
@@ -71,24 +71,24 @@ fn home_head() -> Head {
     .schema(
         Faq::new()
             .question(
-                "Data marketplace apa saja yang bisa diperiksa di Nusawache.web.id?",
+                "Data marketplace apa saja yang bisa diperiksa di Nusawache?",
                 "Anda bisa mengunggah laporan pencairan (CSV) dari Shopee, TikTok Shop, dan Tokopedia, ditambah rekap e-Bupot PPh 22 bulanan serta daftar modal produk (HPP). Bila susunan kolom laporan toko Anda berbeda, nama kolom tetap bisa dicocokkan langsung saat mengunggah.",
             )
             .question(
                 "Bagaimana cara menyiapkan bukti saat mengajukan banding selisih ongkir atau retur COD?",
-                "Staf gudang cukup menyimpan foto timbangan paket dan label resi sesuai nomor pesanan di ruang Brankas Bukti. Begitu Anda menyetujui pengajuan di Gerbang A, Nusawache.web.id menyusun rincian selisih beserta lampiran foto bukti SHA-256 menjadi satu file PDF yang siap dikirim ke pihak marketplace.",
+                "Staf gudang cukup menyimpan foto timbangan paket dan label resi sesuai nomor pesanan di ruang Brankas Bukti. Begitu Anda menyetujui pengajuan di Gerbang A, Nusawache menyusun rincian selisih beserta lampiran foto bukti SHA-256 menjadi satu file PDF yang siap dikirim ke pihak marketplace.",
             )
             .question(
                 "Apakah harga jual atau laporan pajak bisa berubah sendiri tanpa izin pemilik toko?",
-                "Tidak. Nusawache.web.id hanya menghitung dan menyiapkan usulan. Setiap tindakan penting selalu berhenti di 3 gerbang persetujuan: pengajuan klaim (Gerbang A), penyesuaian harga dan aturan COD (Gerbang B), serta penguncian kertas kerja pajak (Gerbang C) yang hanya bisa dibuka oleh pemilik toko.",
+                "Tidak. Nusawache hanya menghitung dan menyiapkan usulan. Setiap tindakan penting selalu berhenti di 3 gerbang persetujuan: pengajuan klaim (Gerbang A), penyesuaian harga dan aturan COD (Gerbang B), serta penguncian kertas kerja pajak (Gerbang C) yang hanya bisa dibuka oleh pemilik toko.",
             )
             .question(
                 "Kalau saya punya beberapa toko berbeda, bagaimana batas pajak Rp 500 juta dihitung?",
-                "Nusawache.web.id menggabungkan omzet seluruh toko di bawah satu pemilik (NIK atau NPWP 16 digit yang sama) sepanjang tahun pajak, sambil memisahkan voucher toko dari subsidi platform. Peringatan muncul otomatis saat omzet gabungan melewati 85% dan 95% dari batas Rp 500 juta.",
+                "Nusawache menggabungkan omzet seluruh toko di bawah satu pemilik (NIK atau NPWP 16 digit yang sama) sepanjang tahun pajak, sambil memisahkan voucher toko dari subsidi platform. Peringatan muncul otomatis saat omzet gabungan melewati 85% dan 95% dari batas Rp 500 juta.",
             )
             .question(
-                "Apakah laporan PMK 37/2025 di Nusawache.web.id menggantikan konsultan pajak resmi?",
-                "Tidak. Nusawache.web.id membantu merapikan pencatatan, memeriksa potongan PPh 22, dan menyiapkan berkas CSV Coretax agar mudah diperiksa. Sebelum melapor ke kantor pajak, hasil akhirnya tetap disarankan untuk ditinjau bersama akuntan atau konsultan pajak berlisensi.",
+                "Apakah laporan PMK 37/2025 di Nusawache menggantikan konsultan pajak resmi?",
+                "Tidak. Nusawache membantu merapikan pencatatan, memeriksa potongan PPh 22, dan menyiapkan berkas CSV Coretax agar mudah diperiksa. Sebelum melapor ke kantor pajak, hasil akhirnya tetap disarankan untuk ditinjau bersama akuntan atau konsultan pajak berlisensi.",
             ),
     )
 }
@@ -103,16 +103,16 @@ pub fn routes(route: &mut Router) {
     route.get("/features", landing::features).with_head(
         public_page_head(
             "/features",
-            "Fitur Audit & Pajak UMKM · Nusawache.web.id",
-            "Jelajahi fitur lengkap Nusawache.web.id: rekonsiliasi CSV pencairan, pantau kuota PMK 37/2025 lintas toko, brankas bukti SHA-256, dan OCR resi ganda.",
+            "Fitur Audit & Pajak UMKM · Nusawache",
+            "Jelajahi fitur lengkap Nusawache: rekonsiliasi CSV pencairan, pantau kuota PMK 37/2025 lintas toko, brankas bukti SHA-256, dan OCR resi ganda.",
             "features",
-            "Fitur Lengkap Nusawache.web.id: Audit Forensik, Pajak, dan Kontrol Margin",
+            "Fitur Lengkap Nusawache: Audit Forensik, Pajak, dan Kontrol Margin",
             OgType::Website,
         )
         .schema(
             WebPage::new()
-                .name("Fitur Audit & Pajak UMKM · Nusawache.web.id")
-                .description("Jelajahi fitur lengkap Nusawache.web.id: rekonsiliasi CSV pencairan, pantau kuota PMK 37/2025 lintas toko, brankas bukti SHA-256, dan OCR resi ganda.")
+                .name("Fitur Audit & Pajak UMKM · Nusawache")
+                .description("Jelajahi fitur lengkap Nusawache: rekonsiliasi CSV pencairan, pantau kuota PMK 37/2025 lintas toko, brankas bukti SHA-256, dan OCR resi ganda.")
                 .url(format!("{PUBLIC_ORIGIN}/features"))
                 .set("isPartOf", discovery::website_ref(PUBLIC_ORIGIN))
                 .set(
@@ -120,7 +120,7 @@ pub fn routes(route: &mut Router) {
                     json!({
                         "@type": "SoftwareApplication",
                         "@id": format!("{PUBLIC_ORIGIN}/#software"),
-                        "name": "Nusawache.web.id",
+                        "name": "Nusawache",
                         "url": PUBLIC_ORIGIN,
                     }),
                 )
@@ -128,7 +128,7 @@ pub fn routes(route: &mut Router) {
         )
         .schema(
             Thing::new("ItemList")
-                .set("name", "Daftar Kapabilitas Utama Nusawache.web.id")
+                .set("name", "Daftar Kapabilitas Utama Nusawache")
                 .set(
                     "itemListElement",
                     discovery::SOFTWARE_FEATURE_LIST
@@ -146,22 +146,22 @@ pub fn routes(route: &mut Router) {
         )
         .schema(
             Breadcrumbs::new()
-                .item("Nusawache.web.id", PUBLIC_ORIGIN)
+                .item("Nusawache", PUBLIC_ORIGIN)
                 .item("Fitur Audit & Pajak UMKM", format!("{PUBLIC_ORIGIN}/features")),
         ),
     );
     route.get("/pricing", landing::pricing).with_head(
         public_page_head(
             "/pricing",
-            "Paket & Harga SaaS · Nusawache.web.id",
+            "Paket & Harga SaaS · Nusawache",
             "Pilih paket Free, Plus, atau Pro untuk audit pencairan, kontrol margin SKU, dan kepatuhan PPh 22 PMK 37/2025. Aktivasi instan via Midtrans.",
             "features",
-            "Paket Langganan Nusawache.web.id: Free, Plus, dan Pro",
+            "Paket Langganan Nusawache: Free, Plus, dan Pro",
             OgType::Website,
         )
         .schema(
             WebPage::new()
-                .name("Paket & Harga SaaS · Nusawache.web.id")
+                .name("Paket & Harga SaaS · Nusawache")
                 .description("Pilih paket Free, Plus, atau Pro untuk audit pencairan, kontrol margin SKU, dan kepatuhan PPh 22 PMK 37/2025. Aktivasi instan via Midtrans.")
                 .url(format!("{PUBLIC_ORIGIN}/pricing"))
                 .set("isPartOf", discovery::website_ref(PUBLIC_ORIGIN))
@@ -169,29 +169,29 @@ pub fn routes(route: &mut Router) {
         )
         .schema(discovery::software_application_schema(
             PUBLIC_ORIGIN,
-            "Paket langganan SaaS Nusawache.web.id (Free, Plus, dan Pro) untuk audit pencairan marketplace dan kepatuhan pajak PPh 22 PMK 37/2025.",
+            "Paket langganan SaaS Nusawache (Free, Plus, dan Pro) untuk audit pencairan marketplace dan kepatuhan pajak PPh 22 PMK 37/2025.",
         ))
         .schema(
             Breadcrumbs::new()
-                .item("Nusawache.web.id", PUBLIC_ORIGIN)
+                .item("Nusawache", PUBLIC_ORIGIN)
                 .item("Paket & Harga SaaS", format!("{PUBLIC_ORIGIN}/pricing")),
         ),
     );
     route.get("/about", landing::about).with_head(
         public_page_head(
             "/about",
-            "Tentang Platform & Arsitektur HITL · Nusawache.web.id",
-            "Kenali arsitektur Human-in-the-Loop Nusawache.web.id yang menjaga setiap klaim pencairan, penyesuaian harga SKU, dan pajak UMKM tetap di tangan pemilik.",
+            "Tentang Platform & Arsitektur HITL · Nusawache",
+            "Kenali arsitektur Human-in-the-Loop Nusawache yang menjaga setiap klaim pencairan, penyesuaian harga SKU, dan pajak UMKM tetap di tangan pemilik.",
             "about",
-            "Tentang Nusawache.web.id: Arsitektur Human-in-the-Loop untuk UMKM",
+            "Tentang Nusawache: Arsitektur Human-in-the-Loop untuk UMKM",
             OgType::Website,
         )
         .schema(
             Thing::new("AboutPage")
-                .set("name", "Tentang Platform & Arsitektur HITL · Nusawache.web.id")
+                .set("name", "Tentang Platform & Arsitektur HITL · Nusawache")
                 .set(
                     "description",
-                    "Kenali arsitektur Human-in-the-Loop Nusawache.web.id yang menjaga setiap klaim pencairan, penyesuaian harga SKU, dan pajak UMKM tetap di tangan pemilik.",
+                    "Kenali arsitektur Human-in-the-Loop Nusawache yang menjaga setiap klaim pencairan, penyesuaian harga SKU, dan pajak UMKM tetap di tangan pemilik.",
                 )
                 .set("url", format!("{PUBLIC_ORIGIN}/about"))
                 .set("inLanguage", "id-ID")
@@ -208,25 +208,25 @@ pub fn routes(route: &mut Router) {
         .schema(discovery::organization_schema(PUBLIC_ORIGIN))
         .schema(
             Breadcrumbs::new()
-                .item("Nusawache.web.id", PUBLIC_ORIGIN)
+                .item("Nusawache", PUBLIC_ORIGIN)
                 .item("Tentang Platform", format!("{PUBLIC_ORIGIN}/about")),
         ),
     );
     route.get("/blog", blog::index).with_head(
         public_page_head(
             "/blog",
-            "Wawasan Pencairan & Pajak PMK 37/2025 · Nusawache.web.id",
-            "Panduan praktis Nusawache.web.id seputar selisih ongkir retur COD, bukti timbangan SHA-256, margin SKU marketplace, dan kepatuhan PPh 22 PMK 37/2025.",
+            "Wawasan Pencairan & Pajak PMK 37/2025 · Nusawache",
+            "Panduan praktis Nusawache seputar selisih ongkir retur COD, bukti timbangan SHA-256, margin SKU marketplace, dan kepatuhan PPh 22 PMK 37/2025.",
             "blog",
-            "Wawasan dan Panduan Praktis Pencairan serta PMK 37/2025 di Nusawache.web.id",
+            "Wawasan dan Panduan Praktis Pencairan serta PMK 37/2025 di Nusawache",
             OgType::Website,
         )
         .schema(
             Thing::new("CollectionPage")
-                .set("name", "Wawasan Pencairan & Pajak PMK 37/2025 · Nusawache.web.id")
+                .set("name", "Wawasan Pencairan & Pajak PMK 37/2025 · Nusawache")
                 .set(
                     "description",
-                    "Panduan praktis Nusawache.web.id seputar selisih ongkir retur COD, bukti timbangan SHA-256, margin SKU marketplace, dan kepatuhan PPh 22 PMK 37/2025.",
+                    "Panduan praktis Nusawache seputar selisih ongkir retur COD, bukti timbangan SHA-256, margin SKU marketplace, dan kepatuhan PPh 22 PMK 37/2025.",
                 )
                 .set("url", format!("{PUBLIC_ORIGIN}/blog"))
                 .set("isPartOf", discovery::website_ref(PUBLIC_ORIGIN))
@@ -235,7 +235,7 @@ pub fn routes(route: &mut Router) {
         )
         .schema(
             Breadcrumbs::new()
-                .item("Nusawache.web.id", PUBLIC_ORIGIN)
+                .item("Nusawache", PUBLIC_ORIGIN)
                 .item("Wawasan & Panduan", format!("{PUBLIC_ORIGIN}/blog")),
         ),
     );
@@ -243,18 +243,18 @@ pub fn routes(route: &mut Router) {
     route.get("/contact", landing::contact).with_head(
         public_page_head(
             "/contact",
-            "Hubungi Kami & 30 FAQ Seller · Nusawache.web.id",
-            "Hubungi tim resmi Nusawache.web.id atau pelajari 30 FAQ seputar impor CSV marketplace, Sandbox 450 pesanan, keamanan 2FA, dan rekonsiliasi Coretax.",
+            "Hubungi Kami & 30 FAQ Seller · Nusawache",
+            "Hubungi tim resmi Nusawache atau pelajari 30 FAQ seputar impor CSV marketplace, Sandbox 450 pesanan, keamanan 2FA, dan rekonsiliasi Coretax.",
             "contact",
-            "Kontak dan 30 FAQ Seller Nusawache.web.id",
+            "Kontak dan 30 FAQ Seller Nusawache",
             OgType::Website,
         )
         .schema(
             Thing::new("ContactPage")
-                .set("name", "Hubungi Kami & 30 FAQ Seller · Nusawache.web.id")
+                .set("name", "Hubungi Kami & 30 FAQ Seller · Nusawache")
                 .set(
                     "description",
-                    "Hubungi tim resmi Nusawache.web.id atau pelajari 30 FAQ seputar impor CSV marketplace, Sandbox 450 pesanan, keamanan 2FA, dan rekonsiliasi Coretax.",
+                    "Hubungi tim resmi Nusawache atau pelajari 30 FAQ seputar impor CSV marketplace, Sandbox 450 pesanan, keamanan 2FA, dan rekonsiliasi Coretax.",
                 )
                 .set("url", format!("{PUBLIC_ORIGIN}/contact"))
                 .set("inLanguage", "id-ID")
@@ -263,7 +263,7 @@ pub fn routes(route: &mut Router) {
         )
         .schema(
             Breadcrumbs::new()
-                .item("Nusawache.web.id", PUBLIC_ORIGIN)
+                .item("Nusawache", PUBLIC_ORIGIN)
                 .item("Hubungi Kami & FAQ", format!("{PUBLIC_ORIGIN}/contact")),
         ),
     );
@@ -277,10 +277,10 @@ pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login).with_head(public_page_head(
             "/login",
-            "Masuk Akun Toko · Nusawache.web.id",
-            "Masuk ke ruang kerja toko Anda di Nusawache.web.id menggunakan akun Google atau email untuk memeriksa pencairan, pajak PMK 37/2025, dan persetujuan.",
+            "Masuk Akun Toko · Nusawache",
+            "Masuk ke ruang kerja toko Anda di Nusawache menggunakan akun Google atau email untuk memeriksa pencairan, pajak PMK 37/2025, dan persetujuan.",
             "login",
-            "Masuk ke Ruang Kerja Toko Nusawache.web.id",
+            "Masuk ke Ruang Kerja Toko Nusawache",
             OgType::Website,
         ));
         route.post("/login", auth::login);
@@ -334,10 +334,10 @@ pub fn routes(route: &mut Router) {
         route.post("/reset-password", security::reset_password);
         route.get("/register", auth::show_register).with_head(public_page_head(
             "/register",
-            "Daftar Toko UMKM · Nusawache.web.id",
-            "Daftarkan entitas toko UMKM Anda di Nusawache.web.id, atur status pajak PMK 37/2025, dan mulai audit menggunakan CSV asli atau Sandbox 450 pesanan.",
+            "Daftar Toko UMKM · Nusawache",
+            "Daftarkan entitas toko UMKM Anda di Nusawache, atur status pajak PMK 37/2025, dan mulai audit menggunakan CSV asli atau Sandbox 450 pesanan.",
             "register",
-            "Daftar Entitas Toko UMKM di Nusawache.web.id",
+            "Daftar Entitas Toko UMKM di Nusawache",
             OgType::Website,
         ));
         route.post("/register", auth::register);

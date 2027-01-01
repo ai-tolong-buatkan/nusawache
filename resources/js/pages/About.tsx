@@ -235,11 +235,8 @@ export default function About({ signedIn, stats }: AboutProps) {
 
                         <div className="credix-container relative z-10 pt-[132px] sm:pt-[154px] pb-10">
                             <div className="max-w-[820px]">
-                                <h1 className="kc-load-1 flex flex-col gap-3 font-display text-[32px] sm:text-[48px] lg:text-[60px] font-normal leading-[1.12] tracking-[-0.025em] text-[#FAF8F3] break-words">
-                                    <span className="font-label text-[13px] font-semibold tracking-[0.07em] uppercase text-[#C2D275]">
-                                        Nusawache.web.id · Arsitektur Human-in-the-Loop
-                                    </span>
-                                    <span>{t('about.heroTitle')}</span>
+                                <h1 className="kc-load-1 font-display text-[32px] sm:text-[48px] lg:text-[60px] font-normal leading-[1.12] tracking-[-0.025em] text-[#FAF8F3] break-words">
+                                    {t('about.heroTitle')}
                                 </h1>
                                 <p className="kc-load-2 mt-5 font-body text-[16px] sm:text-[18px] leading-[1.6] text-[#E8DCC4]/95 max-w-[610px]">
                                     {t('about.heroSubtitle')}

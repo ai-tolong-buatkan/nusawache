@@ -56,10 +56,10 @@ const DEFAULT_FEATURED_ARTICLE: ArticleItem = {
     readTime: '6 menit baca',
     title: 'Cara UMKM Multi-Toko Memantau Batas Omzet Rp 500 Juta pada PMK 37/2025',
     excerpt:
-        'Pemungutan PPh Pasal 22 sebesar 0,5% oleh marketplace menuntut penjual menghitung omzet gabungan lintas toko, memisahkan voucher toko dari subsidi platform, dan mencocokkan bukti potong Coretax DJP di Nusawache.web.id.',
+        'Pemungutan PPh Pasal 22 sebesar 0,5% oleh marketplace menuntut penjual menghitung omzet gabungan lintas toko, memisahkan voucher toko dari subsidi platform, dan mencocokkan bukti potong Coretax DJP di Nusawache.',
     image: '/images/credix/team-reconcile.jpg',
     webp: '/images/credix/team-reconcile.webp',
-    imageAlt: 'Dua pelaku usaha mencocokkan laporan pencairan dan catatan pajak PMK 37/2025 di Nusawache.web.id',
+    imageAlt: 'Dua pelaku usaha mencocokkan laporan pencairan dan catatan pajak PMK 37/2025 di Nusawache',
     paragraphs: [],
     takeaways: [],
 };
@@ -73,10 +73,10 @@ const DEFAULT_ARTICLES: ArticleItem[] = [
         readTime: '5 menit baca',
         title: 'Lima Jenis Potongan Marketplace yang Sering Luput dari Pengecekan',
         excerpt:
-            'Mulai dari biaya layanan program promo yang bertumpuk sampai ongkir retur COD ganda, kenali pola selisih pencairan yang sering menggerus kas toko UMKM bersama Nusawache.web.id.',
+            'Mulai dari biaya layanan program promo yang bertumpuk sampai ongkir retur COD ganda, kenali pola selisih pencairan yang sering menggerus kas toko UMKM bersama Nusawache.',
         image: '/images/credix/umkm-packing.jpg',
         webp: '/images/credix/umkm-packing.webp',
-        imageAlt: 'Staf toko daring memeriksa daftar kirim dan resi pada paket kardus untuk audit Nusawache.web.id',
+        imageAlt: 'Staf toko daring memeriksa daftar kirim dan resi pada paket kardus untuk audit Nusawache',
         paragraphs: [],
         takeaways: [],
     },
@@ -88,11 +88,10 @@ const DEFAULT_ARTICLES: ArticleItem[] = [
         readTime: '5 menit baca',
         title: 'Mengapa Produk Terlaris Bisa Merugi Saat Promo dan Komisi Afiliasi Bertumpuk',
         excerpt:
-            'Jumlah pesanan ramai belum tentu menghasilkan kas sehat. Hitung margin bersih sesungguhnya sesudah HPP, komisi kreator afiliasi, iklan, dan retur COD di Nusawache.web.id.',
+            'Jumlah pesanan ramai belum tentu menghasilkan kas sehat. Hitung margin bersih sesungguhnya sesudah HPP, komisi kreator afiliasi, iklan, dan retur COD di Nusawache.',
         image: '/images/credix/calc-desk.jpg',
         webp: '/images/credix/calc-desk.webp',
-        imageAlt:
-            'Tangan menggunakan kalkulator di meja kerja untuk menghitung margin bersih per produk di Nusawache.web.id',
+        imageAlt: 'Tangan menggunakan kalkulator di meja kerja untuk menghitung margin bersih per produk di Nusawache',
         paragraphs: [],
         takeaways: [],
     },
@@ -104,7 +103,7 @@ const DEFAULT_ARTICLES: ArticleItem[] = [
         readTime: '4 menit baca',
         title: 'Menekan Kerugian Retur COD Tanpa Mematikan Penjualan di Wilayah Aman',
         excerpt:
-            'Tingkat gagal kirim COD berbeda cukup jauh di tiap daerah. Pemetaan retur per wilayah di Nusawache.web.id membantu toko membatasi area berisiko tanpa menutup COD seluruhnya.',
+            'Tingkat gagal kirim COD berbeda cukup jauh di tiap daerah. Pemetaan retur per wilayah di Nusawache membantu toko membatasi area berisiko tanpa menutup COD seluruhnya.',
         image: '/images/credix/courier-van-cod.jpg',
         webp: '/images/credix/courier-van-cod.webp',
         imageAlt: 'Petugas ekspedisi memuat paket kardus ke mobil kurir sambil mengecek daftar pengiriman COD',
@@ -119,10 +118,10 @@ const DEFAULT_ARTICLES: ArticleItem[] = [
         readTime: '6 menit baca',
         title: 'Mengapa Agen AI Tidak Boleh Mengubah Harga dan Dokumen Pajak Tanpa Izin',
         excerpt:
-            'Tugas agen AI di Nusawache.web.id adalah mempercepat pengecekan data dan merapikan bukti, sementara keputusan uang dan pajak tetap dipegang pemilik usaha.',
+            'Tugas agen AI di Nusawache adalah mempercepat pengecekan data dan merapikan bukti, sementara keputusan uang dan pajak tetap dipegang pemilik usaha.',
         image: '/images/credix/umkm-ledger.jpg',
         webp: '/images/credix/umkm-ledger.webp',
-        imageAlt: 'Pemilik usaha memeriksa dokumen persetujuan tiga gerbang HITL Nusawache.web.id',
+        imageAlt: 'Pemilik usaha memeriksa dokumen persetujuan tiga gerbang HITL Nusawache',
         paragraphs: [],
         takeaways: [],
     },
@@ -134,10 +133,10 @@ const DEFAULT_ARTICLES: ArticleItem[] = [
         readTime: '5 menit baca',
         title: 'Menggabungkan Google Gemini dan Mesin Hitung Rust agar Aplikasi Tetap Jalan Tanpa API Key',
         excerpt:
-            'Cara Nusawache.web.id memadukan perencana bahasa alami Google Gemini dengan alur cadangan deterministik di backend Laravel Rust.',
+            'Cara Nusawache memadukan perencana bahasa alami Google Gemini dengan alur cadangan deterministik di backend Laravel Rust.',
         image: '/images/credix/warehouse-aisle.jpg',
         webp: '/images/credix/warehouse-aisle.webp',
-        imageAlt: 'Rak gudang penyimpanan stok paket e-commerce berskala besar yang diaudit dengan Nusawache.web.id',
+        imageAlt: 'Rak gudang penyimpanan stok paket e-commerce berskala besar yang diaudit dengan Nusawache',
         paragraphs: [],
         takeaways: [],
     },
@@ -149,11 +148,10 @@ const DEFAULT_ARTICLES: ArticleItem[] = [
         readTime: '4 menit baca',
         title: 'Menyusun Berkas Banding PDF dengan Lampiran Foto Timbangan Ber-Hash SHA-256',
         excerpt:
-            'Pengajuan klaim selisih berat dan paket hilang lebih mudah diverifikasi tim marketplace ketika foto resi, waktu unggah, dan rincian selisih tersusun rapi di Nusawache.web.id.',
+            'Pengajuan klaim selisih berat dan paket hilang lebih mudah diverifikasi tim marketplace ketika foto resi, waktu unggah, dan rincian selisih tersusun rapi di Nusawache.',
         image: '/images/credix/seller-tablet-shelf.jpg',
         webp: '/images/credix/seller-tablet-shelf.webp',
-        imageAlt:
-            'Staf gudang mencatat dan memverifikasi paket di rak pengiriman menggunakan tablet di Nusawache.web.id',
+        imageAlt: 'Staf gudang mencatat dan memverifikasi paket di rak pengiriman menggunakan tablet di Nusawache',
         paragraphs: [],
         takeaways: [],
     },
@@ -182,11 +180,8 @@ export default function Blog({
                 {/* 1. Credix /blog Asymmetric 1.5fr 1fr Header */}
                 <section className="credix-container pt-[130px] sm:pt-[150px] pb-12 sm:pb-16">
                     <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-6 lg:gap-[90px] items-end">
-                        <h1 className="kc-load-1 flex flex-col gap-2.5 font-display text-[40px] sm:text-[52px] lg:text-[60px] font-medium leading-[1.12] tracking-[-0.025em]">
-                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                Nusawache.web.id · Wawasan &amp; Panduan
-                            </span>
-                            <span>{t('blog.title')}</span>
+                        <h1 className="kc-load-1 font-display text-[40px] sm:text-[52px] lg:text-[60px] font-medium leading-[1.12] tracking-[-0.025em]">
+                            {t('blog.title')}
                         </h1>
                         <p className="kc-load-2 font-body text-[16px] leading-[1.6] text-[#1F3D2B]/78">
                             {t('blog.subtitle')}

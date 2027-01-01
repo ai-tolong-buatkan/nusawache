@@ -87,9 +87,6 @@ export default function Pricing({
             <main className="flex-1 pt-[110px] sm:pt-[128px]">
                 <section className="credix-container flex flex-col gap-10 pb-[64px]">
                     <div className="flex flex-col items-center text-center gap-3 max-w-[700px] mx-auto">
-                        <span className="font-label text-[13px] font-semibold uppercase tracking-[0.06em] text-[#4A551F]">
-                            {copy.eyebrow}
-                        </span>
                         <h1 className="font-display text-[34px] sm:text-[50px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#1F3D2B]">
                             {copy.title}
                         </h1>

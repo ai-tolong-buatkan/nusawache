@@ -223,7 +223,7 @@ export default function SuperAdminSettings({
             <div
                 role="tablist"
                 aria-label="Kategori konfigurasi platform"
-                className="inline-flex flex-wrap items-center rounded-full bg-white border border-[#1F3D2B]/12 p-1.5 gap-1 w-fit"
+                className="flex flex-nowrap max-w-full overflow-x-auto snap-x snap-proximity nw-snap-strip items-center rounded-full bg-white border border-[#1F3D2B]/12 p-1.5 gap-1 w-fit"
             >
                 {(
                     [
@@ -239,11 +239,14 @@ export default function SuperAdminSettings({
                             type="button"
                             role="tab"
                             aria-selected={active}
-                            onClick={() => setActiveTab(tab.key)}
+                            onClick={(event) => {
+                                setActiveTab(tab.key);
+                                event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' });
+                            }}
                             className={
                                 active
-                                    ? 'inline-flex items-center gap-2 rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-4 py-2 font-label text-[12.5px] font-semibold'
-                                    : 'inline-flex items-center gap-2 rounded-full text-[#355240] hover:bg-[#FAF8F3] px-4 py-2 font-label text-[12.5px] font-medium'
+                                    ? 'snap-start shrink-0 whitespace-nowrap inline-flex items-center gap-2 rounded-full bg-[#1F3D2B] text-[#FAF8F3] px-4 py-2 font-label text-[12.5px] font-semibold'
+                                    : 'snap-start shrink-0 whitespace-nowrap inline-flex items-center gap-2 rounded-full text-[#355240] hover:bg-[#FAF8F3] px-4 py-2 font-label text-[12.5px] font-medium'
                             }
                         >
                             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">

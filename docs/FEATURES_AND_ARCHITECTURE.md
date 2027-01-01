@@ -162,7 +162,7 @@ Endpoint `POST /api/tts` (`src/http/handlers/tts.rs`) membatasi teks maksimal `6
 
 `resources/js/i18n/errorCopy.ts` memuat terjemahan 8 bahasa untuk `18` `ErrorKind`: `400`, `401`, `403`, `404`, `405`, `408`, `413`, `419`, `422`, `429`, `500`, `502`, `503`, `504`, `offline`, `server_down`, `timeout`, dan `client_crash`. Komponen `AppErrorBoundary.tsx`, `LiveErrorOverlay.tsx`, dan `ErrorView.tsx` memeriksa kesehatan langsung lewat `GET /api/system-status`.
 
-Halaman statis `resources/views/errors/4xx.html`, `resources/views/errors/5xx.html`, dan `public/offline.html` memakai navbar yang sama dengan landing page. Service Worker (`public/sw.js`, cache `nw-offline-fallback-v5`) melakukan precache `/offline.html` dan `/images/brand/nusawache-icon-256.png`. Ketika koneksi pulih dan server kembali menjawab `200`, emblem `/offline.html` berubah hijau dengan tanda centang.
+Halaman statis `resources/views/errors/4xx.html`, `resources/views/errors/5xx.html`, dan `public/offline.html` memakai navbar yang sama dengan landing page. Service Worker (`public/sw.js`, cache `nw-offline-fallback-v6`) melakukan precache `/offline.html` dan `/images/brand/nusawache-icon-256.png` lalu menyajikan keduanya saat offline atau server mati. Ketika koneksi pulih dan server kembali menjawab `200`, emblem `/offline.html` berubah hijau dengan tanda centang.
 
 ---
 

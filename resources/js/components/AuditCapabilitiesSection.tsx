@@ -1,3 +1,4 @@
+import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useInViewReveal } from '../hooks/useScrollMotion';
@@ -57,70 +58,189 @@ const CAPABILITY_CARDS: readonly CapabilityCardMeta[] = [
     },
 ] as const;
 
-// Solid 30x30 brand marks with tightly cropped vectors so Shopee, Tokopedia, TikTok Shop, and e-Bupot stay crisp.
-function MarketplaceBrandRow() {
+interface PlatformBadge {
+    id: string;
+    label: string;
+    bg: string;
+    icon: ReactNode;
+}
+
+// Solid 30x30 brand/format/courier marks arranged in an overlapping avatar fan-out stack.
+const PLATFORM_BADGES: readonly PlatformBadge[] = [
+    {
+        id: 'shopee',
+        label: 'Shopee',
+        bg: 'bg-[#EE4D2D]',
+        icon: (
+            <svg width="16" height="16" viewBox="0 0 24 24" className="block" aria-hidden="true">
+                <path
+                    fill="#FFFFFF"
+                    d="M15.9414 17.9633c.229-1.879-.981-3.077-4.1758-4.0969-1.548-.528-2.277-1.22-2.26-2.1719.065-1.056 1.048-1.825 2.352-1.85a5.2898 5.2898 0 0 1 2.8838.89c.116.072.197.06.263-.039.09-.145.315-.494.39-.62.051-.081.061-.187-.068-.281-.185-.1369-.704-.4149-.983-.5319a6.4697 6.4697 0 0 0-2.5118-.514c-1.909.008-3.4129 1.215-3.5389 2.826-.082 1.1629.494 2.1078 1.73 2.8278.262.152 1.6799.716 2.2438.892 1.774.552 2.695 1.5419 2.478 2.6969-.197 1.047-1.299 1.7239-2.818 1.7439-1.2039-.046-2.2878-.537-3.1278-1.19l-.141-.11c-.104-.08-.218-.075-.287.03-.05.077-.376.547-.458.67-.077.108-.035.168.045.234.35.293.817.613 1.134.775a6.7097 6.7097 0 0 0 2.8289.727 4.9048 4.9048 0 0 0 2.0759-.354c1.095-.465 1.8029-1.394 1.9449-2.554zM11.9986 1.4009c-2.068 0-3.7539 1.95-3.8329 4.3899h7.6657c-.08-2.44-1.765-4.3899-3.8328-4.3899zm7.8516 22.5981-.08.001-15.7843-.002c-1.074-.04-1.863-.91-1.971-1.991l-.01-.195L1.298 6.2858a.459.459 0 0 1 .45-.494h4.9748C6.8448 2.568 9.1607 0 11.9996 0c2.8388 0 5.1537 2.5689 5.2757 5.7898h4.9678a.459.459 0 0 1 .458.483l-.773 15.5883-.007.131c-.094 1.094-.979 1.9769-2.0709 2.0059z"
+                />
+            </svg>
+        ),
+    },
+    {
+        id: 'tokopedia',
+        label: 'Tokopedia',
+        bg: 'bg-[#42B549]',
+        icon: (
+            <svg width="18" height="18" viewBox="276 212 472 544" className="block" aria-hidden="true">
+                <path
+                    fill="#FFFFFF"
+                    fillRule="evenodd"
+                    clipRule="evenodd"
+                    d="M620.4 326.4c-5.6-56.4-51.8-100.3-108-100.3-56.1 0-102.3 43.5-108.7 99.6l29.1 2.3c5.2-40.5 38.6-71.8 79.4-71.8 40.8 0 74.6 31.8 78.9 72.8l29.3-2.6zm94.3-6.5c-32 0-63.9-1.7-95.8 1.1l-29.1 2.6c-25.9 2.3-54.3 8.9-77.6 20.9-24.8-12.9-50.2-19.8-77.9-22l-29.1-2.3c-32-2.6-63.8-.4-95.8-.4h-17.5v418.3h294.4c80.4 0 146.1-67.7 146.1-150.5V319.9h-17.7zM331.4 496.1c0-48.6 38.3-88.1 85.5-88.1s85.5 39.4 85.5 88.1c0 48.6-38.3 88.1-85.5 88.1-47.3 0-85.5-39.5-85.5-88.1zM512 632.9c-12.7-13.9-25.4-27.7-38.1-41.5 8-14.2 23.1-21.3 38.1-21.2 15 0 30.1 7 38.1 21.2-12.7 13.8-25.4 27.6-38.1 41.5zm95.1-48.7c-47.2 0-85.5-39.4-85.5-88.1 0-48.6 38.3-88.1 85.5-88.1s85.5 39.4 85.5 88.1c0 48.6-38.3 88.1-85.5 88.1zM427.6 441.4c30.5 0 55.2 25.5 55.2 56.8 0 31.4-24.7 56.9-55.2 56.9-30.5 0-55.2-25.5-55.2-56.9 0-10.5 2.8-20.3 7.6-28.7 3.9 10 13.5 17.1 24.7 17.1 14.7 0 26.6-12.2 26.6-27.4 0-6.8-2.4-13-6.4-17.8h2.7zm168.8 0c30.5 0 55.2 25.5 55.2 56.8 0 31.4-24.7 56.9-55.2 56.9-30.5 0-55.2-25.5-55.2-56.9 0-10.5 2.7-20.3 7.5-28.7 4 10 13.5 17.1 24.7 17.1 14.7 0 26.6-12.2 26.6-27.4 0-6.8-2.4-13-6.4-17.8h2.8z"
+                />
+            </svg>
+        ),
+    },
+    {
+        id: 'tiktok',
+        label: 'TikTok Shop',
+        bg: 'bg-[#111827]',
+        icon: (
+            <svg width="15" height="15" viewBox="0 0 24 24" className="block" aria-hidden="true">
+                <path
+                    fill="#FFFFFF"
+                    d="M12.525.02c1.31-.02 2.61-.01 3.91-.02c.08 1.53.63 3.09 1.75 4.17c1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97c-.57-.26-1.1-.59-1.62-.93c-.01 2.92.01 5.84-.02 8.75c-.08 1.4-.54 2.79-1.35 3.94c-1.31 1.92-3.58 3.17-5.91 3.21c-1.43.08-2.86-.31-4.08-1.03c-2.02-1.19-3.44-3.37-3.65-5.71c-.02-.5-.03-1-.01-1.49c.18-1.9 1.12-3.72 2.58-4.96c1.66-1.44 3.98-2.13 6.15-1.72c.02 1.48-.04 2.96-.04 4.44c-.99-.32-2.15-.23-3.02.37c-.63.41-1.11 1.04-1.36 1.75c-.21.51-.15 1.07-.14 1.61c.24 1.64 1.82 3.02 3.5 2.87c1.12-.01 2.19-.66 2.77-1.61c.19-.33.4-.67.41-1.06c.1-1.79.06-3.57.07-5.36c.01-4.03-.01-8.05.02-12.07"
+                />
+            </svg>
+        ),
+    },
+    {
+        id: 'ebupot',
+        label: 'e-Bupot PPh 22',
+        bg: 'bg-[#1F3D2B]',
+        icon: (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="block" aria-hidden="true">
+                <path
+                    d="M5 4.2A2.2 2.2 0 0 1 7.2 2h7l5.8 5.8V19.8A2.2 2.2 0 0 1 17.8 22H7.2A2.2 2.2 0 0 1 5 19.8V4.2Z"
+                    fill="#FFFFFF"
+                />
+                <path d="M14 2v5.2a.8.8 0 0 0 .8.8H20" fill="#D5DEC8" />
+                <path d="M8.5 11.5h7M8.5 14.8h4.2" stroke="#1F3D2B" strokeWidth="1.9" strokeLinecap="round" />
+                <circle cx="15.8" cy="16.3" r="3" fill="#ACBD5E" />
+                <path
+                    d="m14.6 16.3.9.9 1.6-1.8"
+                    stroke="#13261B"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                />
+            </svg>
+        ),
+    },
+    {
+        id: 'xlsx',
+        label: 'Excel XLSX',
+        bg: 'bg-[#1D6F42]',
+        icon: (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="block" aria-hidden="true">
+                <path
+                    d="M5.5 3.5h8.7L19 8.3v12.2a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 20.5v-15.5A1.5 1.5 0 0 1 5.5 3.5Z"
+                    fill="#FFFFFF"
+                />
+                <path d="M14 3.5v4a.8.8 0 0 0 .8.8H19" fill="#B6E2C8" />
+                <path d="m8.2 11.4 6.2 6.8m0-6.8-6.2 6.8" stroke="#1D6F42" strokeWidth="2.1" strokeLinecap="round" />
+            </svg>
+        ),
+    },
+    {
+        id: 'csv',
+        label: 'File CSV',
+        bg: 'bg-[#334155]',
+        icon: (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="block" aria-hidden="true">
+                <rect x="3.5" y="4.5" width="17" height="15" rx="2.2" fill="#FFFFFF" />
+                <path d="M3.5 9.2h17" stroke="#334155" strokeWidth="1.8" />
+                <path d="M9.5 9.2v10.3M14.5 9.2v10.3M3.5 14.2h17" stroke="#94A3B8" strokeWidth="1.4" />
+                <rect x="3.5" y="4.5" width="17" height="4.7" rx="2" fill="#CBD5E1" />
+            </svg>
+        ),
+    },
+    {
+        id: 'biteship',
+        label: 'Biteship',
+        bg: 'bg-[#0B65F3]',
+        icon: (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="block" aria-hidden="true">
+                <path
+                    d="M12 3 4.5 7.2v9.6L12 21l7.5-4.2V7.2L12 3Z"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.9"
+                    strokeLinejoin="round"
+                />
+                <path
+                    d="M4.8 7.5 12 11.6l7.2-4.1M12 11.6V21"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                />
+                <path d="M8.3 5.2 15.6 9.4" stroke="#BFDBFE" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+        ),
+    },
+    {
+        id: 'rajaongkir',
+        label: 'RajaOngkir',
+        bg: 'bg-[#D97706]',
+        icon: (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="block" aria-hidden="true">
+                <path
+                    d="M12 3.2a5.5 5.5 0 0 0-5.5 5.5c0 4 5.5 10 5.5 10s5.5-6 5.5-10A5.5 5.5 0 0 0 12 3.2Z"
+                    fill="#FFFFFF"
+                />
+                <circle cx="12" cy="8.7" r="2.2" fill="#D97706" />
+                <path d="M6.5 20.5h11" stroke="#FDE68A" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+        ),
+    },
+    {
+        id: 'binderbyte',
+        label: 'BinderByte',
+        bg: 'bg-[#0F766E]',
+        icon: (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="block" aria-hidden="true">
+                <path
+                    d="M5 7.5V6a1.5 1.5 0 0 1 1.5-1.5H8m8 0h1.5A1.5 1.5 0 0 1 19 6v1.5M5 16.5V18a1.5 1.5 0 0 0 1.5 1.5H8m8 0h1.5A1.5 1.5 0 0 0 19 18v-1.5"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                />
+                <path
+                    d="M8.5 8.5v7M11.3 8.5v7M14.2 8.5v4m2.3-4v4"
+                    stroke="#FFFFFF"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                />
+                <circle cx="16.2" cy="15.8" r="2.2" fill="#99F6E4" />
+            </svg>
+        ),
+    },
+] as const;
+
+function MarketplaceBrandRow({ visible }: { visible: boolean }) {
     return (
-        <div className="flex items-center gap-1.5" role="img" aria-label="Shopee, TikTok Shop, Tokopedia, dan e-Bupot">
-            <span
-                title="Shopee"
-                aria-hidden="true"
-                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[#EE4D2D]"
-            >
-                <svg width="18" height="18" viewBox="0 0 24 24" className="block">
-                    <path
-                        fill="#FFFFFF"
-                        d="M15.9414 17.9633c.229-1.879-.981-3.077-4.1758-4.0969-1.548-.528-2.277-1.22-2.26-2.1719.065-1.056 1.048-1.825 2.352-1.85a5.2898 5.2898 0 0 1 2.8838.89c.116.072.197.06.263-.039.09-.145.315-.494.39-.62.051-.081.061-.187-.068-.281-.185-.1369-.704-.4149-.983-.5319a6.4697 6.4697 0 0 0-2.5118-.514c-1.909.008-3.4129 1.215-3.5389 2.826-.082 1.1629.494 2.1078 1.73 2.8278.262.152 1.6799.716 2.2438.892 1.774.552 2.695 1.5419 2.478 2.6969-.197 1.047-1.299 1.7239-2.818 1.7439-1.2039-.046-2.2878-.537-3.1278-1.19l-.141-.11c-.104-.08-.218-.075-.287.03-.05.077-.376.547-.458.67-.077.108-.035.168.045.234.35.293.817.613 1.134.775a6.7097 6.7097 0 0 0 2.8289.727 4.9048 4.9048 0 0 0 2.0759-.354c1.095-.465 1.8029-1.394 1.9449-2.554zM11.9986 1.4009c-2.068 0-3.7539 1.95-3.8329 4.3899h7.6657c-.08-2.44-1.765-4.3899-3.8328-4.3899zm7.8516 22.5981-.08.001-15.7843-.002c-1.074-.04-1.863-.91-1.971-1.991l-.01-.195L1.298 6.2858a.459.459 0 0 1 .45-.494h4.9748C6.8448 2.568 9.1607 0 11.9996 0c2.8388 0 5.1537 2.5689 5.2757 5.7898h4.9678a.459.459 0 0 1 .458.483l-.773 15.5883-.007.131c-.094 1.094-.979 1.9769-2.0709 2.0059z"
-                    />
-                </svg>
-            </span>
-            <span
-                title="Tokopedia"
-                aria-hidden="true"
-                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[#42B549]"
-            >
-                <svg width="20" height="20" viewBox="276 212 472 544" className="block">
-                    <path
-                        fill="#FFFFFF"
-                        fillRule="evenodd"
-                        clipRule="evenodd"
-                        d="M620.4 326.4c-5.6-56.4-51.8-100.3-108-100.3-56.1 0-102.3 43.5-108.7 99.6l29.1 2.3c5.2-40.5 38.6-71.8 79.4-71.8 40.8 0 74.6 31.8 78.9 72.8l29.3-2.6zm94.3-6.5c-32 0-63.9-1.7-95.8 1.1l-29.1 2.6c-25.9 2.3-54.3 8.9-77.6 20.9-24.8-12.9-50.2-19.8-77.9-22l-29.1-2.3c-32-2.6-63.8-.4-95.8-.4h-17.5v418.3h294.4c80.4 0 146.1-67.7 146.1-150.5V319.9h-17.7zM331.4 496.1c0-48.6 38.3-88.1 85.5-88.1s85.5 39.4 85.5 88.1c0 48.6-38.3 88.1-85.5 88.1-47.3 0-85.5-39.5-85.5-88.1zM512 632.9c-12.7-13.9-25.4-27.7-38.1-41.5 8-14.2 23.1-21.3 38.1-21.2 15 0 30.1 7 38.1 21.2-12.7 13.8-25.4 27.6-38.1 41.5zm95.1-48.7c-47.2 0-85.5-39.4-85.5-88.1 0-48.6 38.3-88.1 85.5-88.1s85.5 39.4 85.5 88.1c0 48.6-38.3 88.1-85.5 88.1zM427.6 441.4c30.5 0 55.2 25.5 55.2 56.8 0 31.4-24.7 56.9-55.2 56.9-30.5 0-55.2-25.5-55.2-56.9 0-10.5 2.8-20.3 7.6-28.7 3.9 10 13.5 17.1 24.7 17.1 14.7 0 26.6-12.2 26.6-27.4 0-6.8-2.4-13-6.4-17.8h2.7zm168.8 0c30.5 0 55.2 25.5 55.2 56.8 0 31.4-24.7 56.9-55.2 56.9-30.5 0-55.2-25.5-55.2-56.9 0-10.5 2.7-20.3 7.5-28.7 4 10 13.5 17.1 24.7 17.1 14.7 0 26.6-12.2 26.6-27.4 0-6.8-2.4-13-6.4-17.8h2.8z"
-                    />
-                </svg>
-            </span>
-            <span
-                title="TikTok Shop"
-                aria-hidden="true"
-                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[#111827]"
-            >
-                <svg width="16" height="16" viewBox="0 0 24 24" className="block">
-                    <path
-                        fill="#FFFFFF"
-                        d="M12.525.02c1.31-.02 2.61-.01 3.91-.02c.08 1.53.63 3.09 1.75 4.17c1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97c-.57-.26-1.1-.59-1.62-.93c-.01 2.92.01 5.84-.02 8.75c-.08 1.4-.54 2.79-1.35 3.94c-1.31 1.92-3.58 3.17-5.91 3.21c-1.43.08-2.86-.31-4.08-1.03c-2.02-1.19-3.44-3.37-3.65-5.71c-.02-.5-.03-1-.01-1.49c.18-1.9 1.12-3.72 2.58-4.96c1.66-1.44 3.98-2.13 6.15-1.72c.02 1.48-.04 2.96-.04 4.44c-.99-.32-2.15-.23-3.02.37c-.63.41-1.11 1.04-1.36 1.75c-.21.51-.15 1.07-.14 1.61c.24 1.64 1.82 3.02 3.5 2.87c1.12-.01 2.19-.66 2.77-1.61c.19-.33.4-.67.41-1.06c.1-1.79.06-3.57.07-5.36c.01-4.03-.01-8.05.02-12.07"
-                    />
-                </svg>
-            </span>
-            <span
-                title="e-Bupot PPh 22"
-                aria-hidden="true"
-                className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[#1F3D2B]"
-            >
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" className="block">
-                    <path
-                        d="M5 4.2A2.2 2.2 0 0 1 7.2 2h7l5.8 5.8V19.8A2.2 2.2 0 0 1 17.8 22H7.2A2.2 2.2 0 0 1 5 19.8V4.2Z"
-                        fill="#FFFFFF"
-                    />
-                    <path d="M14 2v5.2a.8.8 0 0 0 .8.8H20" fill="#D5DEC8" />
-                    <path d="M8.5 11.5h7M8.5 14.8h4.2" stroke="#1F3D2B" strokeWidth="1.9" strokeLinecap="round" />
-                    <circle cx="15.8" cy="16.3" r="3" fill="#ACBD5E" />
-                    <path
-                        d="m14.6 16.3.9.9 1.6-1.8"
-                        stroke="#13261B"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    />
-                </svg>
-            </span>
+        <div
+            data-fan={visible ? 'open' : 'stack'}
+            className="nw-avatar-fan"
+            role="img"
+            aria-label="Shopee, Tokopedia, TikTok Shop, e-Bupot PPh 22, Excel XLSX, File CSV, Biteship, RajaOngkir, dan BinderByte"
+        >
+            {PLATFORM_BADGES.map((brand, idx) => (
+                <span
+                    key={brand.id}
+                    title={brand.label}
+                    style={{ '--fan-i': idx } as CSSProperties}
+                    className={`nw-fan-item flex h-[30px] w-[30px] items-center justify-center rounded-[8px] ring-2 ring-white ${brand.bg}`}
+                >
+                    {brand.icon}
+                    <span className="nw-fan-tip" aria-hidden="true">
+                        {brand.label}
+                    </span>
+                </span>
+            ))}
         </div>
     );
 }
@@ -308,7 +428,7 @@ function CapabilityCardItem({ item, delayMs }: { item: CapabilityCardMeta; delay
                         <CardCoreIcon code={item.code} />
                     </div>
 
-                    {item.code === 'F1' && <MarketplaceBrandRow />}
+                    {item.code === 'F1' && <MarketplaceBrandRow visible={visible} />}
                 </div>
 
                 <div className="mt-5 flex flex-col gap-2.5">

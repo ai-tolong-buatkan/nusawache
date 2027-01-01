@@ -36,7 +36,7 @@ export default function BlogShow({ signedIn, article, related }: BlogShowProps) 
                             className="kc-load-1 flex flex-wrap items-center gap-2 font-mono text-[12px] text-[#355240]"
                         >
                             <Link href="/" className="hover:text-[#1F3D2B] underline underline-offset-4">
-                                Nusawache.web.id
+                                Nusawache
                             </Link>
                             <span aria-hidden="true">/</span>
                             <Link href="/blog" className="hover:text-[#1F3D2B] underline underline-offset-4">
@@ -98,7 +98,7 @@ export default function BlogShow({ signedIn, article, related }: BlogShowProps) 
                                     id="article-takeaways-heading"
                                     className="font-display text-[20px] sm:text-[22px] font-semibold text-[#1F3D2B]"
                                 >
-                                    {t('blog.keyPoints')} · Nusawache.web.id
+                                    {t('blog.keyPoints')} · Nusawache
                                 </h2>
                                 <ul className="mt-4 flex flex-col gap-3">
                                     {article.takeaways.map((point) => (
@@ -128,7 +128,7 @@ export default function BlogShow({ signedIn, article, related }: BlogShowProps) 
                                     href="/features"
                                     className="font-label text-[14.5px] font-semibold text-[#4A551F] underline underline-offset-4 hover:text-[#1F3D2B]"
                                 >
-                                    Lihat modul terkait di Fitur Nusawache.web.id
+                                    Lihat modul terkait di Fitur Nusawache
                                 </Link>
                             </div>
 
@@ -154,7 +154,7 @@ export default function BlogShow({ signedIn, article, related }: BlogShowProps) 
                                 id="related-articles-heading"
                                 className="font-display text-[26px] sm:text-[34px] font-medium leading-[1.2] tracking-[-0.02em]"
                             >
-                                Panduan Terkait Lainnya di Nusawache.web.id
+                                Panduan Terkait Lainnya di Nusawache
                             </h2>
                             <Link
                                 href="/blog"

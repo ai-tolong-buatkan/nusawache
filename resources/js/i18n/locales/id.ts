@@ -84,7 +84,7 @@ export const id = {
         line3Word4: 'Disetujui',
         line3Suffix: 'Anda.',
         subtitle:
-            'Nusawache.web.id mengecek selisih ongkir retur COD, memantau pajak PPh 22 PMK 37/2025 lintas toko, dan menjaga margin usaha Anda lewat 3 gerbang persetujuan.',
+            'Nusawache mengecek selisih ongkir retur COD, memantau pajak PPh 22 PMK 37/2025 lintas toko, dan menjaga margin usaha Anda lewat 3 gerbang persetujuan.',
         tryWithoutSignup: 'Coba Sandbox 450 pesanan tanpa daftar',
         preparingOrders: 'Menyiapkan 450 pesanan...',
         runningSimulation: 'Berjalan tanpa API key (mode simulasi)',
@@ -344,7 +344,7 @@ export const id = {
         roleAccountantScope: 'Baca dan ekspor rekonsiliasi',
         roleAccountantDesc:
             'Memeriksa catatan audit permanen, selisih dasar pajak PPh 22, dan mengunduh kertas kerja Coretax tanpa mengubah data toko.',
-        faqTitle: 'Pertanyaan Seputar Nusawache.web.id',
+        faqTitle: 'Pertanyaan Seputar Nusawache',
         faqDesc:
             'Jawaban singkat seputar file toko yang didukung, bukti klaim, persetujuan pemilik, dan pajak PMK 37/2025.',
         faqCtaTitle: 'Siap mencoba simulasi 450 pesanan dari tiga marketplace?',
@@ -361,12 +361,12 @@ export const id = {
         faq5Q: 'Apakah laporan PMK 37/2025 di Nusawache menggantikan konsultan pajak resmi?',
         faq5A: 'Tidak. Nusawache membantu merapikan pencatatan, memeriksa potongan PPh 22, dan menyiapkan berkas CSV Coretax agar mudah diperiksa. Sebelum melapor ke kantor pajak, hasil akhirnya tetap disarankan untuk ditinjau bersama akuntan atau konsultan pajak berlisensi.',
         altPackingProof:
-            'Staf gudang UMKM mendokumentasikan paket dan foto timbangan SHA-256 untuk bukti klaim di Nusawache.web.id',
+            'Staf gudang UMKM mendokumentasikan paket dan foto timbangan SHA-256 untuk bukti klaim di Nusawache',
         altTaxWorksheet:
-            'Pemilik usaha memeriksa kertas kerja rekonsiliasi pajak PPh 22 PMK 37/2025 dan Coretax di Nusawache.web.id',
-        altCodCheck: 'Pemeriksaan resi kurir dan ongkir retur COD ganda lintas wilayah di Nusawache.web.id',
+            'Pemilik usaha memeriksa kertas kerja rekonsiliasi pajak PPh 22 PMK 37/2025 dan Coretax di Nusawache',
+        altCodCheck: 'Pemeriksaan resi kurir dan ongkir retur COD ganda lintas wilayah di Nusawache',
         altMarginAudit:
-            'Audit pencairan bersih terhadap HPP, voucher toko, dan komisi afiliasi marketplace di Nusawache.web.id',
+            'Audit pencairan bersih terhadap HPP, voucher toko, dan komisi afiliasi marketplace di Nusawache',
         pricingEyebrow: 'Paket SaaS',
         pricingTitle: 'Pilih Kapasitas Sesuai Pertumbuhan Toko',
         pricingDesc: 'Daftar paket Free tanpa biaya, atau aktifkan Plus dan Pro secara instan melalui Midtrans Snap.',
@@ -437,7 +437,7 @@ export const id = {
     about: {
         heroTitle: 'Merancang Kolaborasi Agen AI dan Manusia yang Dapat Diaudit',
         heroSubtitle:
-            'Nusawache.web.id membantu UMKM multi-marketplace menjawab potongan tersembunyi, retur COD, dan kepatuhan pajak PMK 37/2025 dengan kendali pemilik toko.',
+            'Nusawache membantu UMKM multi-marketplace menjawab potongan tersembunyi, retur COD, dan kepatuhan pajak PMK 37/2025 dengan kendali pemilik toko.',
         bgEyebrow: 'Latar Belakang',
         bgTitle: 'Mengapa Tanya Jawab Teks Saja Tidak Cukup untuk Keuangan Toko',
         bgP1: 'Banyak penjual daring baru menyadari marginnya tergerus saat kas menipis di akhir bulan, karena potongan layanan, diskon promo, retur COD, dan bukti potong PPh 22 tersebar di tiga portal berbeda.',
@@ -585,19 +585,19 @@ export const id = {
         rbacColGateAB: 'Gerbang A & B',
         rbacColGateC: 'Gerbang C (Pajak)',
         rbacFinanceGateAB: 'Gerbang B maks +10%',
-        heroEyebrow: 'Nusawache.web.id · Fitur Audit & Pajak UMKM',
+        heroEyebrow: 'Nusawache · Fitur Audit & Pajak UMKM',
     },
     blog: {
         title: 'Wawasan & Panduan Operasional UMKM',
         subtitle:
-            'Catatan domain dan arsitektur dari tim Nusawache.web.id seputar PMK 37/2025, forensik selisih pencairan marketplace, analisis margin SKU, dan tata kelola agen AI.',
+            'Catatan domain dan arsitektur dari tim Nusawache seputar PMK 37/2025, forensik selisih pencairan marketplace, analisis margin SKU, dan tata kelola agen AI.',
         readFeatured: 'Baca Artikel Utama',
         readMore: 'Baca Selengkapnya',
         keyPoints: 'Poin Penting',
     },
     contact: {
-        eyebrow: 'Kontak · Nusawache.web.id',
-        title: 'Hubungi Tim Nusawache.web.id',
+        eyebrow: 'Kontak · Nusawache',
+        title: 'Hubungi Tim Nusawache',
         subtitle:
             'Sampaikan pertanyaan seputar rekonsiliasi pencairan toko, format CSV marketplace, atau pengujian fitur langsung kepada tim kami.',
         firstName: 'Nama Depan',
@@ -648,6 +648,12 @@ export const id = {
         verifyEmailCta: 'Verifikasi di Keamanan',
         superAdminNavGroup: 'Super Admin',
         platformScope: 'Platform',
+        bottomNavAria: 'Navigasi cepat bawah',
+        bottomDashboard: 'Dashboard',
+        bottomIngest: 'Impor',
+        bottomAgent: 'Agen',
+        bottomApprovals: 'Izin',
+        bottomMore: 'Lainnya',
     },
     dashboard: {
         breadcrumb: 'Dashboard',
@@ -2284,7 +2290,7 @@ export const id = {
         adminTag: 'Portal Super Admin · Terpisah dari Login Toko',
         adminTitle: 'Kontrol Platform',
         adminSubtitle:
-            'Khusus pemilik website Nusawache.web.id untuk manajemen akun, hak akses RBAC, mode pemeliharaan, dan audit log lintas sistem.',
+            'Khusus pemilik website Nusawache untuk manajemen akun, hak akses RBAC, mode pemeliharaan, dan audit log lintas sistem.',
         adminAuditBadge: 'Akses portal admin tercatat ke audit_logs',
         adminEmailLabel: 'Email Administrator',
         adminPasswordPlaceholder: 'Masukkan kata sandi admin',

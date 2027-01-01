@@ -13,7 +13,7 @@ export function NusawacheLogo({ variant = 'adaptive' }: NusawacheLogoProps) {
             <div className="flex items-center gap-2.5 shrink-0">
                 <img
                     src="/images/brand/nusawache-icon-256.png"
-                    alt="Logo Nusawache.web.id"
+                    alt="Logo Nusawache"
                     width={36}
                     height={36}
                     data-nw-brand="true"
@@ -38,7 +38,7 @@ export function NusawacheLogo({ variant = 'adaptive' }: NusawacheLogoProps) {
         <div className="flex items-center gap-2.5 shrink-0">
             <img
                 src="/images/brand/nusawache-icon-256.png"
-                alt="Logo Nusawache.web.id"
+                alt="Logo Nusawache"
                 width={36}
                 height={36}
                 data-nw-brand="true"

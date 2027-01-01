@@ -57,7 +57,7 @@ Dokumen ini memenuhi kewajiban transparansi penggunaan AI dan pustaka pihak keti
 | `typescript` | `^5.9.3` | Pemeriksaan tipe statis |
 | `@types/react`, `@types/react-dom` | `^19.3.0` | Definisi tipe TypeScript untuk React |
 | `@vitejs/plugin-react` | `^6.1.1` | Plugin React untuk build Vite |
-| `vite` | `npm:@voidzero-dev/vite-plus-core@8.3.8001` | Bundler inti (di-override agar konsisten dengan `vite-plus`) |
+| `vite` | `npm:@voidzero-dev/vite-plus-core@8.4.5000` | Bundler inti (di-override agar konsisten dengan `vite-plus`) |
 
 ### Dev dependencies
 
@@ -67,7 +67,7 @@ Dokumen ini memenuhi kewajiban transparansi penggunaan AI dan pustaka pihak keti
 | `concurrently` | `^10.0.6` | Menjalankan server, queue worker, dan Vite HMR sekaligus pada `npm run dev` |
 | `laravel-vite-plugin` | `^3.2.0` | Integrasi aset Vite ke template `resources/views/app.html` |
 | `nodemon` | `3.1.11` | Restart otomatis proses Rust saat kode berubah |
-| `vite-plus` | `1.8.0` | CLI `vp dev`, `vp build`, dan `vp check` (format/lint) |
+| `vite-plus` | `1.12.0` | CLI `vp dev`, `vp build`, dan `vp check` (format/lint) |
 
 Tipografi tambahan yang dimuat melalui Google Fonts: Plus Jakarta Sans, Manrope, dan Material Symbols Outlined (tercantum pada kebijakan CSP di `src/http/middleware/security_headers.rs`).
 
