@@ -219,7 +219,7 @@ export const FEATURES_CONTENT_PT: FeaturesContent = {
     pillars: {
         eyebrow: 'Arquitetura do agente IA',
         title: 'Quatro pilares de agentes IA e aprovação humana',
-        desc: 'Escolha um pilar à esquerda para ver como a Nusawache calcula, replaneja e mantém o controle com você.',
+        desc: 'Estes quatro pilares explicam como a Nusawache calcula, replaneja e mantém o controle com você.',
         tablistAria: 'Quatro pilares da arquitetura Nusawache',
         footerNote: 'Para testar com dados de exemplo, abra o Sandbox de 450 pedidos.',
         footerCta: 'Abrir Sandbox',

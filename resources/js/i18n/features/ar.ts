@@ -197,7 +197,7 @@ export const FEATURES_CONTENT_AR: FeaturesContent = {
     pillars: {
         eyebrow: 'بنية الوكيل الذكي',
         title: 'أربع ركائز لعمل الوكيل الذكي وموافقة الإنسان',
-        desc: 'اختر ركيزة لمعرفة كيف تنفذ Nusawache الحسابات وتعيد التخطيط وتحفظ القرار بيدك.',
+        desc: 'توضح هذه الركائز الأربع كيف تنفذ Nusawache الحسابات وتعيد التخطيط وتحفظ القرار بيدك.',
         tablistAria: 'أربع ركائز لبنية Nusawache',
         footerNote: 'للتجربة ببيانات جاهزة افتح بيئة 450 طلباً.',
         footerCta: 'فتح البيئة التجريبية',

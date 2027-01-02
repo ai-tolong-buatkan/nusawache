@@ -225,7 +225,7 @@ export const FEATURES_CONTENT_EN: FeaturesContent = {
     pillars: {
         eyebrow: 'AI Agent Architecture',
         title: 'Four Working Pillars of AI Agents & Human Approval',
-        desc: 'Pick a pillar on the left to see how Nusawache runs deterministic tools, replans proposals, and keeps final decisions firmly in your hands.',
+        desc: 'These four pillars explain how Nusawache runs deterministic tools, replans proposals, and keeps final decisions firmly in your hands.',
         tablistAria: 'Four Nusawache architecture pillars',
         footerNote: 'To test with sample data, open the 450-order Sandbox.',
         footerCta: 'Open Sandbox',

@@ -188,7 +188,7 @@ export const FEATURES_CONTENT_ZH: FeaturesContent = {
     pillars: {
         eyebrow: 'AI 智能体架构',
         title: 'AI 智能体与人工审批的四大支柱',
-        desc: '点击左侧任意支柱，了解 Nusawache 如何执行确定性计算、重新规划并确保最终决定权掌握在您手中。',
+        desc: '以下四大支柱说明 Nusawache 如何执行确定性计算、重新规划并确保最终决定权掌握在您手中。',
         tablistAria: 'Nusawache 四大架构支柱',
         footerNote: '如需使用示例数据体验，请打开 450 笔订单沙盒。',
         footerCta: '打开沙盒',

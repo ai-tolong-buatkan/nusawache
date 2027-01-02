@@ -106,18 +106,18 @@ export default function Contact({ signedIn, initialFaqPage = 0 }: ContactProps) 
 
             <main>
                 {/* 1. Credix /contact Centered Header */}
-                <section className="credix-container pt-[134px] sm:pt-[152px] pb-12">
+                <section className="credix-container pt-[92px] sm:pt-[100px] md:pt-[152px] pb-0 md:pb-12">
                     <div className="max-w-[680px] mx-auto text-center">
-                        <h1 className="kc-load-1 font-display text-[38px] sm:text-[48px] font-medium leading-[1.15] tracking-[-0.025em]">
+                        <h1 className="kc-load-1 font-display text-[38px] sm:text-[48px] font-extrabold leading-[1.15] md:leading-tight tracking-tight text-[#1F3D2B]">
                             {t('contact.title')}
                         </h1>
-                        <p className="kc-load-3 mt-4 font-body text-[16px] sm:text-[17px] leading-[1.6] text-[#1F3D2B]/78">
+                        <p className="kc-load-3 mt-2.5 md:mt-4 font-body text-[16px] sm:text-[17px] leading-[1.6] text-[#1F3D2B]/78">
                             {t('contact.subtitle')}
                         </p>
                     </div>
 
                     {/* 2. Centered 850px Photo-Backed Dark Form Card */}
-                    <div className="kc-load-4 mt-10 max-w-[850px] mx-auto rounded-[20px] overflow-hidden relative credix-shadow border border-[#1F3D2B]/20 p-[10px] sm:p-[29px]">
+                    <div className="kc-load-4 mt-6 md:mt-10 max-w-[850px] mx-auto rounded-[20px] overflow-hidden relative credix-shadow border border-[#1F3D2B]/20 p-[10px] sm:p-[29px]">
                         <picture>
                             <source srcSet="/images/credix/hero-canopy.webp" type="image/webp" />
                             <img
@@ -294,8 +294,13 @@ export default function Contact({ signedIn, initialFaqPage = 0 }: ContactProps) 
                 </section>
 
                 {/* 3. FAQ Stacking Cards (max-w-850px, 30 FAQs, 10 per page) */}
-                <section id="faq" ref={faqSectionRef} className="credix-container py-16 sm:py-24 scroll-mt-20">
-                    <div className="max-w-[850px] mx-auto">
+                <section
+                    id="faq"
+                    ref={faqSectionRef}
+                    className="bg-white/60 md:bg-transparent border-t border-[#1F3D2B]/10 md:border-t-0 mt-6 pt-6 pb-10 md:mt-0 md:py-24 scroll-mt-20"
+                >
+                    <div className="credix-container">
+                        <div className="max-w-[850px] mx-auto">
                         <div className="text-center mb-10">
                             <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
                                 {t('contact.faqEyebrow')}
@@ -418,14 +423,19 @@ export default function Contact({ signedIn, initialFaqPage = 0 }: ContactProps) 
                                 </nav>
                             }
                         />
+                        </div>
                     </div>
                 </section>
 
                 {/* 4. Overlapping Dark CTA Banner */}
-                <CredixCtaBanner onEnterSandbox={enterSandbox} enteringSandbox={entering} />
+                <div className="bg-[#f6f4ee] md:bg-transparent border-t border-[#1F3D2B]/10 md:border-t-0 max-md:[&>section]:pt-8! max-md:[&>section]:pb-0! max-md:[&>section]:px-4! max-md:[&>section>div>div:first-child]:p-5! sm:max-md:[&>section>div>div:first-child]:p-6! max-md:[&>section>div>div:first-child]:gap-3! max-md:[&>section>div>div:first-child>div]:gap-3! max-sm:[&_h2]:text-2xl! sm:max-md:[&_h2]:text-3xl! max-md:[&_h2]:font-bold! max-md:[&_h2]:leading-tight! max-md:[&_h2]:tracking-tight! max-md:[&>section>div>div:first-child_p]:text-[13px]! max-md:[&>section>div>div:first-child_p]:leading-relaxed! max-md:[&_.credix-btn]:h-auto! max-md:[&_.credix-btn]:py-2.5! max-md:[&_.credix-btn]:px-4! max-md:[&_.credix-btn]:text-sm! max-md:[&_.credix-btn-purple]:h-auto! max-md:[&_.credix-btn-purple]:py-2.5! max-md:[&_.credix-btn-purple]:px-4! max-md:[&_.credix-btn-purple]:text-sm! max-md:[&>section>div>div:last-child]:px-4! max-md:[&>section>div>div:last-child]:h-[170px]! max-md:[&>section>div>div:last-child_.font-mono]:text-lg!">
+                    <CredixCtaBanner onEnterSandbox={enterSandbox} enteringSandbox={entering} />
+                </div>
             </main>
 
-            <CredixFooter withOverlapOffset onEnterSandbox={enterSandbox} />
+            <div className="bg-[#E8DCC4] pb-20 md:pb-12 max-md:[&_footer]:pt-[232px]! sm:max-md:[&_footer]:pt-[238px]! max-md:[&_footer]:pb-5! max-md:[&_footer>div]:gap-4! max-md:[&_footer>div]:px-4! sm:max-md:[&_footer>div]:px-5! max-md:[&_footer>div>div:first-child]:gap-2.5! max-sm:[&_footer_h2]:text-lg! sm:max-md:[&_footer_h2]:text-xl! max-md:[&_footer_h2]:leading-snug! max-md:[&_footer_input]:h-10! max-md:[&_footer_input]:py-2! max-sm:[&_footer_input]:text-xs! sm:max-md:[&_footer_input]:text-sm! max-md:[&_footer_form_button]:h-auto! max-md:[&_footer_form_button]:py-2! max-md:[&_footer_form_button]:px-3.5! max-sm:[&_footer_form_button]:text-xs! sm:max-md:[&_footer_form_button]:text-sm!">
+                <CredixFooter withOverlapOffset onEnterSandbox={enterSandbox} />
+            </div>
         </div>
     );
 }

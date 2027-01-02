@@ -132,69 +132,69 @@ export function CredixFooter({ withOverlapOffset = false, onEnterSandbox }: Cred
                     </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-x-8 sm:gap-x-12 gap-y-8 lg:contents">
-                    <div className="flex flex-col gap-[10px]">
-                        <h3 className="font-display text-[20px] font-medium leading-[1.2] mb-1 text-[#1F3D2B]">
+                <div className="grid grid-cols-2 gap-x-6 sm:gap-x-10 md:gap-x-12 gap-y-6 md:gap-y-8 lg:contents">
+                    <div className="flex flex-col gap-y-2 md:gap-[10px]">
+                        <h3 className="font-display font-bold text-[11px] sm:text-xs uppercase tracking-wide leading-snug mb-1 text-[#1F3D2B] md:text-[20px] md:normal-case md:tracking-normal md:font-medium md:leading-[1.2] md:text-[#1F3D2B]">
                             {t('footer.pagesTitle')}
                         </h3>
                         <Link
                             href="/"
-                            className="font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
+                            className="font-body text-xs sm:text-[13px] font-normal leading-snug md:text-[15px] md:leading-normal text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
                         >
                             {t('nav.home')}
                         </Link>
                         <Link
                             href="/features"
-                            className="font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
+                            className="font-body text-xs sm:text-[13px] font-normal leading-snug md:text-[15px] md:leading-normal text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
                         >
                             {t('footer.featuresFull')}
                         </Link>
                         <Link
                             href="/pricing"
-                            className="font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
+                            className="font-body text-xs sm:text-[13px] font-normal leading-snug md:text-[15px] md:leading-normal text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
                         >
                             {t('nav.pricing')}
                         </Link>
                         <Link
                             href="/about"
-                            className="font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
+                            className="font-body text-xs sm:text-[13px] font-normal leading-snug md:text-[15px] md:leading-normal text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
                         >
                             {t('footer.aboutUs')}
                         </Link>
                         <Link
                             href="/blog"
-                            className="font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
+                            className="font-body text-xs sm:text-[13px] font-normal leading-snug md:text-[15px] md:leading-normal text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
                         >
                             {t('nav.blog')}
                         </Link>
                     </div>
 
-                    <div className="flex flex-col gap-[10px]">
-                        <h3 className="font-display text-[20px] font-medium leading-[1.2] mb-1 text-[#1F3D2B]">
+                    <div className="flex flex-col gap-y-2 md:gap-[10px]">
+                        <h3 className="font-display font-bold text-[11px] sm:text-xs uppercase tracking-wide leading-snug mb-1 text-[#1F3D2B] md:text-[20px] md:normal-case md:tracking-normal md:font-medium md:leading-[1.2] md:text-[#1F3D2B]">
                             {t('footer.accessTitle')}
                         </h3>
                         <Link
                             href="/contact"
-                            className="font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
+                            className="font-body text-xs sm:text-[13px] font-normal leading-snug md:text-[15px] md:leading-normal text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
                         >
                             {t('footer.contactFaq')}
                         </Link>
                         <Link
                             href="/login"
-                            className="font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
+                            className="font-body text-xs sm:text-[13px] font-normal leading-snug md:text-[15px] md:leading-normal text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
                         >
                             {t('common.login')}
                         </Link>
                         <Link
                             href="/register"
-                            className="font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
+                            className="font-body text-xs sm:text-[13px] font-normal leading-snug md:text-[15px] md:leading-normal text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
                         >
                             {t('common.registerSme')}
                         </Link>
                         <button
                             type="button"
                             onClick={triggerSandbox}
-                            className="text-start font-body text-[15px] text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
+                            className="text-start font-body text-xs sm:text-[13px] font-normal leading-snug md:text-[15px] md:leading-normal text-[#1F3D2B]/80 hover:text-[#1F3D2B] transition-colors"
                         >
                             {t('footer.judgeSandbox')}
                         </button>

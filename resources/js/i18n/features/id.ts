@@ -229,7 +229,7 @@ export const FEATURES_CONTENT_ID: FeaturesContent = {
     pillars: {
         eyebrow: 'Arsitektur Agen AI',
         title: 'Empat Pilar Kerja Agen AI dan Persetujuan Manusia',
-        desc: 'Pilih salah satu pilar di kiri untuk melihat bagaimana Nusawache menjalankan alat hitung, menyusun rencana ulang, dan menjaga setiap keputusan penting tetap di tangan Anda.',
+        desc: 'Keempat pilar berikut menjelaskan bagaimana Nusawache menjalankan alat hitung, menyusun rencana ulang, dan menjaga setiap keputusan penting tetap di tangan Anda.',
         tablistAria: 'Empat pilar arsitektur Nusawache',
         footerNote: 'Untuk mencoba memakai data contoh, buka Sandbox 450 pesanan.',
         footerCta: 'Buka Sandbox',
