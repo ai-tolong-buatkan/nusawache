@@ -80,10 +80,14 @@ export function CredixNavbar({ mode = 'solid', activeRoute = 'home', signedIn = 
     const isSolid = mode === 'solid' || scrolled || mobileOpen;
 
     const renderCta = (isMobile = false) => {
-        const sizeClass = isMobile ? 'w-full max-w-[220px] justify-center' : '';
+        const sizeClass = isMobile ? 'flex-1 justify-center max-sm:px-4! max-sm:text-[14px]!' : '';
         if (signedIn) {
             return (
-                <Link href="/dashboard" onClick={() => setMobileOpen(false)} className={`credix-btn ${sizeClass}`}>
+                <Link
+                    href="/dashboard"
+                    onClick={() => setMobileOpen(false)}
+                    className={`credix-btn ${isMobile ? 'w-full max-w-[220px] justify-center' : ''}`}
+                >
                     {t('common.openDashboard')}
                 </Link>
             );
@@ -221,33 +225,29 @@ export function CredixNavbar({ mode = 'solid', activeRoute = 'home', signedIn = 
                             </Link>
                         );
                     })}
-                    {!signedIn && (
-                        <Link
-                            href="/login"
-                            aria-current={activeRoute === 'login' ? 'page' : undefined}
-                            onClick={() => setMobileOpen(false)}
-                            style={{ '--nw-nav-i': NAV_LINKS.length } as CSSProperties}
-                            className={
-                                activeRoute === 'login'
-                                    ? 'nw-mobile-nav-item w-full max-w-[260px] rounded-[12px] px-4 py-2.5 text-center active:bg-[#E8DCC4]/65 font-body text-[16px] font-extrabold text-[#1F3D2B]'
-                                    : 'nw-mobile-nav-item w-full max-w-[260px] rounded-[12px] px-4 py-2.5 text-center active:bg-[#E8DCC4]/65 font-body text-[16px] font-normal text-[#1F3D2B]/85'
-                            }
-                        >
-                            {t('common.login')}
-                        </Link>
-                    )}
                 </nav>
-                <div
-                    className="nw-mobile-nav-item"
-                    style={{ '--nw-nav-i': NAV_LINKS.length + (signedIn ? 0 : 1) } as CSSProperties}
-                >
+                <div className="nw-mobile-nav-item" style={{ '--nw-nav-i': NAV_LINKS.length } as CSSProperties}>
                     <LanguageSwitcher variant="mobile" onSelect={() => setMobileOpen(false)} />
                 </div>
-                {mobileCta && (
+                {(!signedIn || mobileCta) && (
                     <div
-                        className="nw-mobile-nav-item pt-1 w-full flex justify-center"
-                        style={{ '--nw-nav-i': NAV_LINKS.length + (signedIn ? 1 : 2) } as CSSProperties}
+                        className="nw-mobile-nav-item pt-1 w-full max-w-[320px] flex items-center justify-center gap-2.5"
+                        style={{ '--nw-nav-i': NAV_LINKS.length + 1 } as CSSProperties}
                     >
+                        {!signedIn && (
+                            <Link
+                                href="/login"
+                                aria-current={activeRoute === 'login' ? 'page' : undefined}
+                                onClick={() => setMobileOpen(false)}
+                                className={
+                                    activeRoute === 'login'
+                                        ? 'flex-1 h-[44px] px-4 rounded-full border border-[#1F3D2B] bg-[#1F3D2B] text-[#FAF8F3] font-label text-[14px] font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors'
+                                        : 'flex-1 h-[44px] px-4 rounded-full border border-[#1F3D2B]/28 bg-transparent text-[#1F3D2B] hover:bg-[#E8DCC4]/55 font-label text-[14px] font-medium inline-flex items-center justify-center whitespace-nowrap transition-colors'
+                                }
+                            >
+                                {t('common.login')}
+                            </Link>
+                        )}
                         {mobileCta}
                     </div>
                 )}

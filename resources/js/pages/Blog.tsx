@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CredixCtaBanner } from '../components/CredixCtaBanner';
@@ -157,6 +157,8 @@ const DEFAULT_ARTICLES: ArticleItem[] = [
     },
 ];
 
+const ALL_CATEGORY = '__all__';
+
 export default function Blog({
     signedIn,
     featured = DEFAULT_FEATURED_ARTICLE,
@@ -164,37 +166,84 @@ export default function Blog({
 }: BlogProps) {
     const { t } = useTranslation();
     const [entering, setEntering] = useState(false);
+    const [activeCategory, setActiveCategory] = useState<string>(ALL_CATEGORY);
 
     const enterSandbox = () => {
         setEntering(true);
         router.post('/sandbox/enter', { role: 'owner' }, { onFinish: () => setEntering(false) });
     };
 
+    const allArticles = useMemo(() => {
+        const seen = new Set<string>([featured.slug]);
+        return [featured, ...articles.filter((item) => !seen.has(item.slug))];
+    }, [featured, articles]);
+
+    const categoryCounts = useMemo(() => {
+        const map = new Map<string, number>();
+        for (const item of allArticles) {
+            map.set(item.category, (map.get(item.category) ?? 0) + 1);
+        }
+        return Array.from(map.entries());
+    }, [allArticles]);
+
+    const visibleGridArticles = useMemo(() => {
+        if (activeCategory === ALL_CATEGORY) {
+            return articles;
+        }
+        return allArticles.filter((item) => item.category === activeCategory);
+    }, [activeCategory, allArticles, articles]);
+
     const featuredWebp = featured.webp ?? featured.image.replace(/\.jpg$/, '.webp');
 
     return (
-        <div className="min-h-screen bg-[#FAF8F3] text-[#1F3D2B]">
-            <CredixNavbar mode="solid" activeRoute="blog" signedIn={signedIn} />
+        <div className="min-h-dvh bg-[#FAF8F3] text-[#1F3D2B] font-body overflow-x-clip">
+            <CredixNavbar mode="hero-overlay" activeRoute="blog" signedIn={signedIn} />
 
             <main>
-                {/* 1. Credix /blog Asymmetric 1.5fr 1fr Header */}
-                <section className="credix-container pt-[130px] sm:pt-[150px] pb-12 sm:pb-16">
-                    <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-6 lg:gap-[90px] items-end">
-                        <h1 className="kc-load-1 font-display text-[40px] sm:text-[52px] lg:text-[60px] font-medium leading-[1.12] tracking-[-0.025em]">
-                            {t('blog.title')}
+                {/* 1. Forest Canopy Hero (mirrors homepage hero palette & atmosphere) */}
+                <section className="relative bg-[#152B1E] pt-[124px] sm:pt-[144px] pb-24 sm:pb-32 lg:pb-36 overflow-x-clip">
+                    <picture>
+                        <source srcSet="/images/credix/hero-canopy.webp" type="image/webp" />
+                        <img
+                            src="/images/credix/hero-canopy.jpg"
+                            alt=""
+                            aria-hidden="true"
+                            width={1600}
+                            height={960}
+                            fetchPriority="high"
+                            className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-70"
+                        />
+                    </picture>
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                            background:
+                                'linear-gradient(180deg, rgba(19, 38, 27, 0.78) 0%, rgba(31, 61, 43, 0.62) 52%, rgba(21, 43, 30, 0.88) 100%)',
+                        }}
+                    />
+
+                    <div className="credix-container relative z-10 flex flex-col items-center text-center">
+                        <h1 className="font-display text-[32px] sm:text-[48px] lg:text-[60px] font-bold tracking-[-0.03em] leading-[1.15] text-[#FAF8F3] max-w-[820px]">
+                            <span className="kc-mask-line">
+                                <span className="kc-mask-rise kc-mask-rise-1">{t('blog.title')}</span>
+                            </span>
                         </h1>
-                        <p className="kc-load-2 font-body text-[16px] leading-[1.6] text-[#1F3D2B]/78">
+                        <p className="kc-load-2 mt-4 sm:mt-5 font-body text-[14.5px] sm:text-[16.5px] leading-[1.6] tracking-[0.015em] text-[#FAF8F3]/90 max-w-[640px]">
                             {t('blog.subtitle')}
                         </p>
                     </div>
                 </section>
 
-                {/* 2. Credix /blog Featured 50/50 Horizontal Split Card */}
-                <section className="credix-container pb-12">
-                    <article className="kc-load-3 rounded-[16px] bg-[#E8DCC4] border border-[#1F3D2B]/14 p-[6px] grid grid-cols-1 lg:grid-cols-2 items-stretch hover:border-[#1F3D2B]/45 transition-colors credix-shadow">
+                {/* 2. Featured Article Overlapping Split Card */}
+                <section className="credix-container relative z-10 -mt-14 sm:-mt-20 lg:-mt-24 pb-12 sm:pb-16">
+                    <article
+                        className="nw-drop-slot rounded-[24px] sm:rounded-[32px] bg-white border border-[#1F3D2B]/12 overflow-hidden grid grid-cols-1 lg:grid-cols-2 items-stretch credix-shadow hover:border-[#1F3D2B]/28 transition-colors"
+                        style={{ '--nw-slot-delay': '120ms' } as CSSProperties}
+                    >
                         <Link
                             href={`/blog/${featured.slug}`}
-                            className="rounded-[12px] overflow-hidden bg-[#13261B] block"
+                            className="group relative aspect-[16/10] lg:aspect-auto lg:min-h-[410px] overflow-hidden bg-[#13261B] block"
                         >
                             <picture>
                                 <source srcSet={featuredWebp} type="image/webp" />
@@ -204,21 +253,19 @@ export default function Blog({
                                     width={1200}
                                     height={800}
                                     fetchPriority="high"
-                                    className="w-full h-full min-h-[260px] lg:min-h-[400px] object-cover"
+                                    className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-500"
                                 />
                             </picture>
                         </Link>
 
-                        <div className="p-6 sm:p-[42px] flex flex-col justify-between gap-6">
+                        <div className="p-5 sm:p-8 lg:p-11 flex flex-col justify-between gap-5 sm:gap-6">
                             <div>
-                                <div className="flex flex-wrap items-center gap-3 font-mono text-[12px] text-[#355240]">
+                                <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px] sm:text-[12px] text-[#355240]">
                                     <time dateTime={featured.publishedAt}>{featured.date}</time>
-                                    <span>·</span>
-                                    <span className="font-semibold text-[#4A551F]">{featured.category}</span>
-                                    <span>·</span>
+                                    <span aria-hidden="true">·</span>
                                     <span>{featured.readTime}</span>
                                 </div>
-                                <h2 className="mt-4 font-display text-[26px] sm:text-[32px] font-medium leading-[1.22] tracking-[-0.02em]">
+                                <h2 className="mt-3 sm:mt-4 font-display text-[22px] sm:text-[28px] lg:text-[32px] font-semibold leading-[1.22] tracking-[-0.02em] text-[#1F3D2B]">
                                     <Link
                                         href={`/blog/${featured.slug}`}
                                         className="hover:text-[#4A551F] transition-colors"
@@ -226,13 +273,16 @@ export default function Blog({
                                         {featured.title}
                                     </Link>
                                 </h2>
-                                <p className="mt-4 font-body text-[16px] leading-[1.6] text-[#1F3D2B]/80">
+                                <p className="mt-3 sm:mt-4 font-body text-[14px] sm:text-[15.5px] leading-[1.6] text-[#1F3D2B]/80">
                                     {featured.excerpt}
                                 </p>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-4 pt-2">
-                                <Link href={`/blog/${featured.slug}`} className="credix-btn-solid">
+                            <div className="flex flex-wrap items-center gap-3 pt-1">
+                                <Link
+                                    href={`/blog/${featured.slug}`}
+                                    className="credix-btn-solid max-sm:h-[42px]! max-sm:px-5! max-sm:text-[13.5px]!"
+                                >
                                     {t('blog.readFeatured')}
                                 </Link>
                             </div>
@@ -240,19 +290,57 @@ export default function Blog({
                     </article>
                 </section>
 
-                {/* 3. Credix /blog 3-Column Boxed Post Grid */}
-                <section className="credix-container pt-6 pb-20 sm:pb-28">
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-[30px] gap-y-[42px]">
-                        {articles.map((article, idx) => {
+                {/* 3. Filterable Articles Grid */}
+                <section className="credix-container pt-2 sm:pt-4 pb-20 sm:pb-28">
+                    {/* Interactive Category Filter Strip */}
+                    <div
+                        role="group"
+                        aria-label="Filter kategori artikel"
+                        className="-mx-4 px-4 sm:mx-0 sm:px-0 flex sm:flex-wrap items-center sm:justify-center gap-2 overflow-x-auto sm:overflow-visible nw-snap-strip pb-1 max-sm:[mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-20px),transparent)] max-sm:[-webkit-mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-20px),transparent)]"
+                    >
+                        <button
+                            type="button"
+                            aria-pressed={activeCategory === ALL_CATEGORY}
+                            onClick={() => setActiveCategory(ALL_CATEGORY)}
+                            className={
+                                activeCategory === ALL_CATEGORY
+                                    ? 'shrink-0 h-9 px-4 rounded-full bg-[#1F3D2B] text-[#FAF8F3] border border-[#1F3D2B] font-label text-[12.5px] sm:text-[13px] font-semibold whitespace-nowrap transition-colors'
+                                    : 'shrink-0 h-9 px-4 rounded-full bg-[#E8DCC4]/65 text-[#1F3D2B] border border-[#1F3D2B]/14 hover:bg-[#E8DCC4] font-label text-[12.5px] sm:text-[13px] font-medium whitespace-nowrap transition-colors'
+                            }
+                        >
+                            {t('audit.filterAll', { count: allArticles.length })}
+                        </button>
+                        {categoryCounts.map(([category, count]) => {
+                            const active = activeCategory === category;
+                            return (
+                                <button
+                                    key={category}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => setActiveCategory(category)}
+                                    className={
+                                        active
+                                            ? 'shrink-0 h-9 px-4 rounded-full bg-[#1F3D2B] text-[#FAF8F3] border border-[#1F3D2B] font-label text-[12.5px] sm:text-[13px] font-semibold whitespace-nowrap transition-colors'
+                                            : 'shrink-0 h-9 px-4 rounded-full bg-[#E8DCC4]/65 text-[#1F3D2B] border border-[#1F3D2B]/14 hover:bg-[#E8DCC4] font-label text-[12.5px] sm:text-[13px] font-medium whitespace-nowrap transition-colors'
+                                    }
+                                >
+                                    {category} ({count})
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="mt-7 sm:mt-10 grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-7">
+                        {visibleGridArticles.map((article, idx) => {
                             const articleWebp = article.webp ?? article.image.replace(/\.jpg$/, '.webp');
                             return (
                                 <Reveal key={article.slug} delayMs={(idx % 3) * 60}>
                                     <article className="h-full">
                                         <Link
                                             href={`/blog/${article.slug}`}
-                                            className="group w-full h-full text-left rounded-[16px] p-[4px] bg-[#E8DCC4] border border-[#1F3D2B]/14 hover:-translate-y-[10px] hover:border-[#1F3D2B] transition-[transform,border-color] duration-300 flex flex-col"
+                                            className="group w-full h-full text-start rounded-[14px] sm:rounded-[24px] bg-white border border-[#1F3D2B]/12 overflow-hidden hover:-translate-y-1.5 hover:border-[#1F3D2B]/32 hover:shadow-[0_18px_40px_-20px_rgba(19,38,27,0.28)] transition-[transform,border-color,box-shadow] duration-300 flex flex-col"
                                         >
-                                            <div className="w-full aspect-[16/11] rounded-[12px] overflow-hidden bg-[#13261B]">
+                                            <div className="relative w-full aspect-[4/3] sm:aspect-[16/10] overflow-hidden bg-[#13261B]">
                                                 <picture>
                                                     <source srcSet={articleWebp} type="image/webp" />
                                                     <img
@@ -266,25 +354,47 @@ export default function Blog({
                                                 </picture>
                                             </div>
 
-                                            <div className="px-[14px] pt-[22px] pb-[16px] flex-1 flex flex-col justify-between gap-4">
-                                                <div>
-                                                    <div className="flex items-center justify-between gap-2 font-mono text-[11.5px] text-[#355240]">
-                                                        <time dateTime={article.publishedAt}>{article.date}</time>
-                                                        <span className="font-semibold text-[#4A551F]">
-                                                            {article.category}
-                                                        </span>
-                                                    </div>
-                                                    <h3 className="mt-3 font-display text-[20px] font-medium leading-[1.3] tracking-[-0.015em]">
-                                                        {article.title}
-                                                    </h3>
-                                                    <p className="mt-2.5 font-body text-[14.5px] leading-[1.58] text-[#1F3D2B]/78">
-                                                        {article.excerpt}
-                                                    </p>
+                                            <div className="p-3 sm:p-6 flex-1 flex flex-col">
+                                                <div className="flex flex-wrap items-center gap-1 sm:gap-2 font-mono text-[10px] sm:text-[11.5px] text-[#355240]">
+                                                    <time dateTime={article.publishedAt} className="truncate">
+                                                        {article.date}
+                                                    </time>
+                                                    <span aria-hidden="true" className="hidden sm:inline">
+                                                        ·
+                                                    </span>
+                                                    <span className="hidden sm:inline">{article.readTime}</span>
                                                 </div>
+                                                <h3 className="mt-1.5 sm:mt-2.5 font-display text-[13px] sm:text-[19px] lg:text-[20px] font-semibold leading-[1.3] tracking-[-0.015em] text-[#1F3D2B] line-clamp-3 sm:line-clamp-none group-hover:text-[#4A551F] transition-colors">
+                                                    {article.title}
+                                                </h3>
+                                                <p className="hidden sm:block mt-2 font-body text-[14.5px] leading-[1.58] text-[#1F3D2B]/78">
+                                                    {article.excerpt}
+                                                </p>
 
-                                                <span className="inline-flex items-center gap-1.5 font-label text-[13.5px] font-semibold text-[#1F3D2B] group-hover:text-[#4A551F] transition-colors">
-                                                    {t('blog.readMore')} · {article.readTime}
-                                                </span>
+                                                <div className="mt-auto pt-2.5 sm:pt-4">
+                                                    <div className="border-t border-[#1F3D2B]/10 pt-2.5 sm:pt-3.5 flex items-center justify-between gap-1.5 font-label text-[11px] sm:text-[13px] font-semibold text-[#1F3D2B] group-hover:text-[#4A551F] transition-colors">
+                                                        <span className="sm:hidden truncate text-[#355240]">
+                                                            {article.readTime}
+                                                        </span>
+                                                        <span className="hidden sm:inline">{t('blog.readMore')}</span>
+                                                        <svg
+                                                            width="18"
+                                                            height="10"
+                                                            viewBox="0 0 18 10"
+                                                            fill="none"
+                                                            aria-hidden="true"
+                                                            className="w-3.5 sm:w-[18px] shrink-0 transition-transform duration-200 group-hover:translate-x-1 rtl:rotate-180"
+                                                        >
+                                                            <path
+                                                                d="M1 5H16M16 5L12 1M16 5L12 9"
+                                                                stroke="currentColor"
+                                                                strokeWidth="1.6"
+                                                                strokeLinecap="round"
+                                                                strokeLinejoin="round"
+                                                            />
+                                                        </svg>
+                                                    </div>
+                                                </div>
                                             </div>
                                         </Link>
                                     </article>
