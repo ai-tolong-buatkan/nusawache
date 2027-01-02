@@ -1,12 +1,12 @@
 import { Link, router } from '@inertiajs/react';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CountUpNumber } from '../components/CountUpNumber';
 import { CredixCtaBanner } from '../components/CredixCtaBanner';
 import { CredixFooter } from '../components/CredixFooter';
 import { CredixNavbar } from '../components/CredixNavbar';
-import { useInViewReveal } from '../hooks/useScrollMotion';
+import { useInViewReveal, usePrefersReducedMotion } from '../hooks/useScrollMotion';
 import { normalizeLocale } from '../i18n';
 import {
     getCachedFeaturesContent,
@@ -80,8 +80,91 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
     const activeLocale = normalizeLocale(i18n.resolvedLanguage ?? i18n.language);
     const [content, setContent] = useState<FeaturesContent>(() => getCachedFeaturesContent(activeLocale));
     const [entering, setEntering] = useState(false);
+    const reduced = usePrefersReducedMotion();
     const [activePillar, setActivePillar] = useState<PillarTabKey>('tools');
     const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
+    const wsSlotRefs = useRef<(HTMLDivElement | null)[]>([]);
+    const wsCardRefs = useRef<(HTMLDivElement | null)[]>([]);
+    const wsLastTransformsRef = useRef<string[]>([]);
+
+    const workspaceCount = content.walkthrough.workspaces.length;
+
+    // Mobile-only (< 768px) sticky stacking depth animation; desktop stays flat and static.
+    useEffect(() => {
+        if (typeof window === 'undefined') {
+            return;
+        }
+        const clearTransforms = () => {
+            for (const el of wsCardRefs.current) {
+                if (el) {
+                    el.style.transform = '';
+                }
+            }
+            wsLastTransformsRef.current = [];
+        };
+        if (reduced) {
+            clearTransforms();
+            return;
+        }
+
+        let rafId: number | null = null;
+        const updateStackDepth = () => {
+            rafId = null;
+            if (window.innerWidth >= 768) {
+                clearTransforms();
+                return;
+            }
+            const baseTop = 82;
+            const stepOffset = 10;
+            const slotRects = wsSlotRefs.current.map((slot) => (slot ? slot.getBoundingClientRect() : null));
+
+            for (let i = 0; i < workspaceCount; i += 1) {
+                const cardEl = wsCardRefs.current[i];
+                const slotRect = slotRects[i];
+                if (!cardEl || !slotRect) {
+                    continue;
+                }
+                let depthSum = 0;
+                const pinTop = baseTop + i * stepOffset;
+                for (let j = i + 1; j < workspaceCount; j += 1) {
+                    const nextRect = slotRects[j];
+                    if (!nextRect) {
+                        continue;
+                    }
+                    const nextPinTop = baseTop + j * stepOffset;
+                    const travel = Math.max(120, slotRect.height + 20);
+                    const raw = (nextPinTop + travel - nextRect.top) / travel;
+                    const clamped = raw <= 0 ? 0 : raw >= 1 ? 1 : raw;
+                    if (clamped > 0 && slotRect.top <= pinTop + 2) {
+                        depthSum += clamped;
+                    }
+                }
+                const nextTransform =
+                    depthSum > 0.001
+                        ? `translate3d(0, ${(-Math.min(16, depthSum * 4)).toFixed(2)}px, 0) scale(${Math.max(0.9, 1 - depthSum * 0.028).toFixed(4)})`
+                        : '';
+                if (wsLastTransformsRef.current[i] !== nextTransform) {
+                    wsLastTransformsRef.current[i] = nextTransform;
+                    cardEl.style.transform = nextTransform;
+                }
+            }
+        };
+        const schedule = () => {
+            if (rafId === null) {
+                rafId = window.requestAnimationFrame(updateStackDepth);
+            }
+        };
+        updateStackDepth();
+        window.addEventListener('scroll', schedule, { passive: true });
+        window.addEventListener('resize', schedule, { passive: true });
+        return () => {
+            if (rafId !== null) {
+                window.cancelAnimationFrame(rafId);
+            }
+            window.removeEventListener('scroll', schedule);
+            window.removeEventListener('resize', schedule);
+        };
+    }, [reduced, workspaceCount]);
 
     const toggleChecklistItem = (code: string) => {
         setExpandedItems((prev) => ({ ...prev, [code]: !prev[code] }));
@@ -624,64 +707,69 @@ export default function Features({ signedIn, aiEngineMode, stats }: FeaturesProp
                             </figure>
                         </Reveal>
 
-                        <div className="relative border-t border-[#1F3D2B]/16 pt-4 md:pt-0 space-y-3.5 md:space-y-0">
-                            {content.walkthrough.workspaces.map((mod, idx) => {
-                                const hasNext = idx < content.walkthrough.workspaces.length - 1;
-
-                                return (
-                                    <Reveal
-                                        key={mod.route}
-                                        className="relative flex items-start gap-3.5 md:block md:border-b md:border-[#1F3D2B]/16 md:py-7"
+                        <div className="relative border-t border-[#1F3D2B]/16 pt-4 md:pt-0 space-y-4 md:space-y-0">
+                            {content.walkthrough.workspaces.map((mod, idx) => (
+                                <div
+                                    key={mod.route}
+                                    ref={(el) => {
+                                        wsSlotRefs.current[idx] = el;
+                                    }}
+                                    style={
+                                        {
+                                            '--nw-ws-top': `${82 + idx * 10}px`,
+                                            '--nw-ws-z': 10 + idx,
+                                        } as CSSProperties
+                                    }
+                                    className={`${
+                                        reduced ? 'relative' : 'max-md:sticky max-md:top-[var(--nw-ws-top)] max-md:z-[var(--nw-ws-z)]'
+                                    } scroll-mt-[90px] md:static md:border-b md:border-[#1F3D2B]/16 md:py-7`}
+                                >
+                                    <div
+                                        ref={(el) => {
+                                            wsCardRefs.current[idx] = el;
+                                        }}
+                                        className="rounded-2xl bg-white border border-[#1F3D2B]/14 p-4 shadow-[0_-6px_22px_rgba(31,61,43,0.06),0_12px_28px_rgba(31,61,43,0.09)] max-md:origin-top max-md:[backface-visibility:hidden] max-md:will-change-transform flex flex-col space-y-2.5 md:rounded-none md:bg-transparent md:border-0 md:p-0 md:shadow-none md:space-y-4"
                                     >
-                                        {hasNext && (
-                                            <span
-                                                aria-hidden="true"
-                                                className="md:hidden pointer-events-none absolute start-4 top-7 -bottom-[42px] w-[1.5px] -translate-x-1/2 rtl:translate-x-1/2 bg-[#1F3D2B]/18"
-                                            />
-                                        )}
-                                        <span className="md:hidden relative z-10 mt-3 h-8 w-8 shrink-0 rounded-full bg-[#1F3D2B] text-[#FAF8F3] ring-4 ring-[#FAF8F3] flex items-center justify-center font-mono text-xs font-bold tabular-nums">
+                                        <span className="hidden md:inline-flex w-fit items-center font-mono text-[12px] font-bold text-[#4A551F] tabular-nums shrink-0">
                                             {mod.step}
                                         </span>
-
-                                        <div className="flex-1 min-w-0 rounded-2xl bg-white/85 border border-black/10 p-4 shadow-sm flex flex-col space-y-2.5 md:rounded-none md:bg-transparent md:border-0 md:p-0 md:shadow-none md:space-y-4">
-                                            <span className="hidden md:inline-flex w-fit items-center font-mono text-[12px] font-bold text-[#4A551F] tabular-nums shrink-0">
-                                                {mod.step}
-                                            </span>
-                                            <div className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
-                                                <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
-                                                    <span
-                                                        className="material-symbols-outlined text-[20px] shrink-0 text-[#1F3D2B]"
-                                                        aria-hidden="true"
-                                                    >
-                                                        {mod.icon}
-                                                    </span>
-                                                    <h3 className="font-display text-[18.5px] sm:text-[22px] font-medium leading-tight md:leading-[1.25] text-[#1F3D2B]">
-                                                        {mod.title}
-                                                    </h3>
-                                                </div>
-                                                {signedIn ? (
-                                                    <Link
-                                                        href={mod.route}
-                                                        className="font-mono text-[12px] md:text-[12.5px] font-semibold underline underline-offset-4 transition-colors shrink-0 text-[#4A551F] hover:text-[#1F3D2B]"
-                                                    >
-                                                        {mod.route}
-                                                    </Link>
-                                                ) : (
-                                                    <span className="font-mono text-[12px] md:text-[12.5px] font-medium shrink-0 text-[#355240]">
-                                                        {mod.route}
-                                                    </span>
-                                                )}
+                                        <div className="flex flex-wrap items-center justify-between gap-2 md:gap-3">
+                                            <div className="flex items-center gap-2.5 md:gap-3 min-w-0">
+                                                <span className="md:hidden h-7 w-7 shrink-0 rounded-full bg-[#1F3D2B] text-[#FAF8F3] inline-flex items-center justify-center font-mono text-[11px] font-bold tabular-nums">
+                                                    {mod.step}
+                                                </span>
+                                                <span
+                                                    className="material-symbols-outlined text-[20px] shrink-0 text-[#1F3D2B]"
+                                                    aria-hidden="true"
+                                                >
+                                                    {mod.icon}
+                                                </span>
+                                                <h3 className="font-display text-[17.5px] sm:text-[22px] font-medium leading-tight md:leading-[1.25] text-[#1F3D2B]">
+                                                    {mod.title}
+                                                </h3>
                                             </div>
-                                            <p className="font-body text-[14.5px] md:text-[15.5px] leading-relaxed md:leading-[1.6] pl-0 sm:pl-[52px] text-[#1F3D2B]/80">
-                                                {mod.desc}
-                                            </p>
-                                            <p className="font-label text-[12.5px] md:text-[13px] leading-relaxed font-semibold pl-0 sm:pl-[52px] text-[#4A551F]">
-                                                {mod.points.join(' · ')}
-                                            </p>
+                                            {signedIn ? (
+                                                <Link
+                                                    href={mod.route}
+                                                    className="font-mono text-[12px] md:text-[12.5px] font-semibold underline underline-offset-4 transition-colors shrink-0 text-[#4A551F] hover:text-[#1F3D2B]"
+                                                >
+                                                    {mod.route}
+                                                </Link>
+                                            ) : (
+                                                <span className="font-mono text-[12px] md:text-[12.5px] font-medium shrink-0 text-[#355240]">
+                                                    {mod.route}
+                                                </span>
+                                            )}
                                         </div>
-                                    </Reveal>
-                                );
-                            })}
+                                        <p className="font-body text-[14px] md:text-[15.5px] leading-relaxed md:leading-[1.6] pl-0 sm:pl-[52px] text-[#1F3D2B]/80">
+                                            {mod.desc}
+                                        </p>
+                                        <p className="font-label text-[12px] md:text-[13px] leading-relaxed font-semibold pl-0 sm:pl-[52px] text-[#4A551F]">
+                                            {mod.points.join(' · ')}
+                                        </p>
+                                    </div>
+                                </div>
+                            ))}
                         </div>
                     </div>
 

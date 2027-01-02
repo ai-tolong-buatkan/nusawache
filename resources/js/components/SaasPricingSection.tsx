@@ -9,7 +9,6 @@ import {
     type MidtransClientProp,
     type SaasPlanProp,
 } from '../lib/midtransSnap';
-import { StatusBadge } from './StatusBadge';
 
 interface SaasPricingSectionProps {
     plans: SaasPlanProp[];
@@ -33,6 +32,24 @@ const PAYMENT_CHANNELS = [
     { icon: 'account_balance', label: 'Virtual Account BCA · Mandiri · BNI · BRI' },
     { icon: 'credit_card', label: 'Kartu Kredit / Debit 3DS' },
 ] as const;
+
+// Official brand logo files saved locally in public/images/payments/ (mobile < 640px marquee).
+const MOBILE_PAYMENT_MARKS: readonly { id: string; label: string; src: string; imgClass?: string }[] = [
+    { id: 'qris', label: 'QRIS', src: '/images/payments/qris.svg', imgClass: 'h-[17px]' },
+    { id: 'gopay', label: 'GoPay', src: '/images/payments/gopay.svg', imgClass: 'h-[16px]' },
+    { id: 'shopeepay', label: 'ShopeePay', src: '/images/payments/shopeepay.svg', imgClass: 'h-[22px] rounded-[4px]' },
+    { id: 'bca', label: 'BCA Virtual Account', src: '/images/payments/bca.svg', imgClass: 'h-[17px]' },
+    { id: 'mandiri', label: 'Mandiri Virtual Account', src: '/images/payments/mandiri.svg', imgClass: 'h-[16px]' },
+    { id: 'bni', label: 'BNI Virtual Account', src: '/images/payments/bni.svg', imgClass: 'h-[16px]' },
+    { id: 'bri', label: 'BRI Virtual Account', src: '/images/payments/bri.svg', imgClass: 'h-[17px]' },
+    { id: 'permata', label: 'Permata Bank Virtual Account', src: '/images/payments/permata.svg', imgClass: 'h-[15px]' },
+    { id: 'cimb', label: 'CIMB Niaga Virtual Account', src: '/images/payments/cimb.svg', imgClass: 'h-[13px]' },
+    { id: 'visa', label: 'Visa', src: '/images/payments/visa.svg', imgClass: 'h-[14px]' },
+    { id: 'mastercard', label: 'Mastercard', src: '/images/payments/mastercard.svg', imgClass: 'h-[20px]' },
+    { id: 'jcb', label: 'JCB', src: '/images/payments/jcb.svg', imgClass: 'h-[20px]' },
+    { id: 'alfamart', label: 'Alfamart', src: '/images/payments/alfamart.svg', imgClass: 'h-[18px]' },
+    { id: 'indomaret', label: 'Indomaret', src: '/images/payments/indomaret.svg', imgClass: 'h-[17px]' },
+];
 
 function formatRupiah(amount: number): string {
     return `Rp ${amount.toLocaleString('id-ID')}`;
@@ -123,7 +140,7 @@ export function SaasPricingSection({
     return (
         <div className="flex flex-col gap-6">
             {/* Billing Cycle Switcher */}
-            <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center justify-center">
                 <div
                     role="group"
                     aria-label={copy.cycleAria}
@@ -160,19 +177,6 @@ export function SaasPricingSection({
                         {copy.yearly}
                     </button>
                 </div>
-
-                {midtrans && (
-                    <StatusBadge
-                        tone={midtrans.configured ? 'ok' : 'warn'}
-                        icon={midtrans.configured ? 'verified' : 'warning'}
-                    >
-                        {midtrans.configured
-                            ? midtrans.isProduction
-                                ? copy.midtransLive
-                                : copy.midtransSandbox
-                            : copy.midtransUnconfigured}
-                    </StatusBadge>
-                )}
             </div>
 
             {localNotice && (
@@ -525,13 +529,63 @@ export function SaasPricingSection({
             </div>
 
             {/* Supported Midtrans Payment Channels */}
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center justify-between gap-2.5 sm:gap-3 border-t border-[#1F3D2B]/14 pt-4">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-center justify-between gap-3 border-t border-[#1F3D2B]/14 pt-4">
                 <span className="font-label text-[13px] font-semibold text-[#1F3D2B]">{copy.paymentMethodsLabel}</span>
-                <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-2 sm:gap-x-5 sm:gap-y-2">
+
+                {/* Mobile (< 640px): icon-only infinite marquee */}
+                <div
+                    dir="ltr"
+                    role="region"
+                    aria-label={copy.paymentMethodsLabel}
+                    className="sm:hidden w-full overflow-hidden py-0.5"
+                    style={{
+                        maskImage: 'linear-gradient(to right, transparent, black 8%, black 92%, transparent)',
+                        WebkitMaskImage: 'linear-gradient(to right, transparent, black 8%, black 92%, transparent)',
+                    }}
+                >
+                    <div className="credix-marquee-track" style={{ animationDuration: '26s' }}>
+                        <div className="flex items-center gap-2.5 pe-2.5">
+                            {MOBILE_PAYMENT_MARKS.map((item) => (
+                                <span
+                                    key={item.id}
+                                    title={item.label}
+                                    className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[#1F3D2B]/12 bg-white px-3 shadow-[0_1px_2px_rgba(31,61,43,0.06)]"
+                                >
+                                    <img
+                                        src={item.src}
+                                        alt={item.label}
+                                        loading="lazy"
+                                        decoding="async"
+                                        className={`w-auto max-w-[88px] object-contain ${item.imgClass ?? 'h-[16px]'}`}
+                                    />
+                                </span>
+                            ))}
+                        </div>
+                        <div className="credix-marquee-dup flex items-center gap-2.5 pe-2.5" aria-hidden="true">
+                            {MOBILE_PAYMENT_MARKS.map((item) => (
+                                <span
+                                    key={`dup-${item.id}`}
+                                    className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-[#1F3D2B]/12 bg-white px-3 shadow-[0_1px_2px_rgba(31,61,43,0.06)]"
+                                >
+                                    <img
+                                        src={item.src}
+                                        alt=""
+                                        loading="lazy"
+                                        decoding="async"
+                                        className={`w-auto max-w-[88px] object-contain ${item.imgClass ?? 'h-[16px]'}`}
+                                    />
+                                </span>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Tablet / Desktop (>= 640px): unchanged text + icon list */}
+                <div className="hidden sm:flex sm:flex-wrap items-center gap-x-5 gap-y-2">
                     {PAYMENT_CHANNELS.map((item) => (
                         <span
                             key={item.icon}
-                            className="inline-flex items-center gap-2 sm:gap-1.5 font-body text-[12.5px] text-[#355240]"
+                            className="inline-flex items-center gap-1.5 font-body text-[12.5px] text-[#355240]"
                         >
                             <span
                                 className="material-symbols-outlined shrink-0 text-[16px]! text-[#4A551F]"

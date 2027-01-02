@@ -364,36 +364,161 @@ export default function Landing({
     const [isDesktopCarousel, setIsDesktopCarousel] = useState<boolean>(() =>
         typeof window === 'undefined' ? true : window.matchMedia('(min-width: 1024px)').matches,
     );
+    const carouselRunwayRef = useRef<HTMLDivElement | null>(null);
+    const carouselStickyRef = useRef<HTMLDivElement | null>(null);
     const carouselViewportRef = useRef<HTMLDivElement | null>(null);
     const carouselTrackRef = useRef<HTMLDivElement | null>(null);
     const carouselCardRefs = useRef<(HTMLElement | null)[]>([]);
     const carouselScrollRafRef = useRef<number | null>(null);
+    const carouselProgrammaticTimerRef = useRef<number | null>(null);
     const isRtl =
         (i18n.language || '').toLowerCase().startsWith('ar') ||
         (typeof document !== 'undefined' && document.documentElement.dir === 'rtl');
+    const mobileScrollDriven = !isDesktopCarousel && !reducedMotion;
+    const maxSlideIndex = Math.max(1, carouselSlides.length - 1);
+
+    const clearCarouselLock = () => {
+        if (carouselProgrammaticTimerRef.current !== null) {
+            window.clearTimeout(carouselProgrammaticTimerRef.current);
+            carouselProgrammaticTimerRef.current = null;
+        }
+    };
+
+    const syncCarouselFromWindowScroll = () => {
+        const runwayEl = carouselRunwayRef.current;
+        const stickyEl = carouselStickyRef.current;
+        const viewportEl = carouselViewportRef.current;
+        const trackEl = carouselTrackRef.current;
+        if (!runwayEl || !stickyEl || !viewportEl || !trackEl) {
+            return;
+        }
+        const stickyTop = 70;
+        const rect = runwayEl.getBoundingClientRect();
+        const scrollable = Math.max(1, runwayEl.offsetHeight - stickyEl.offsetHeight);
+        const progress = Math.max(0, Math.min(1, (stickyTop - rect.top) / scrollable));
+        const maxShift = Math.max(0, trackEl.scrollWidth - viewportEl.clientWidth);
+        const tx = isRtl ? progress * maxShift : -progress * maxShift;
+        trackEl.style.transform = `translate3d(${tx.toFixed(2)}px, 0, 0)`;
+        if (carouselProgrammaticTimerRef.current === null) {
+            const nextIdx = Math.round(progress * maxSlideIndex);
+            setActiveSlide((prev) => (prev === nextIdx ? prev : nextIdx));
+        }
+    };
+
+    const syncCarouselActiveSlide = () => {
+        const viewportEl = carouselViewportRef.current;
+        if (!viewportEl) {
+            return;
+        }
+        const viewportRect = viewportEl.getBoundingClientRect();
+        const viewportCenter = viewportRect.left + viewportRect.width / 2;
+        let closestIdx = 0;
+        let closestDist = Number.POSITIVE_INFINITY;
+        carouselCardRefs.current.forEach((cardEl, idx) => {
+            if (!cardEl) {
+                return;
+            }
+            const cardRect = cardEl.getBoundingClientRect();
+            const dist = Math.abs(cardRect.left + cardRect.width / 2 - viewportCenter);
+            if (dist < closestDist) {
+                closestDist = dist;
+                closestIdx = idx;
+            }
+        });
+        setActiveSlide((prev) => (prev === closestIdx ? prev : closestIdx));
+    };
 
     useEffect(() => {
         if (typeof window === 'undefined' || !window.matchMedia) {
             return;
         }
         const mq = window.matchMedia('(min-width: 1024px)');
+        const viewportEl = carouselViewportRef.current;
         const sync = (matches: boolean) => {
             setIsDesktopCarousel(matches);
-            if (matches && carouselViewportRef.current) {
-                carouselViewportRef.current.scrollLeft = 0;
+            if (matches) {
+                clearCarouselLock();
+                if (carouselViewportRef.current) {
+                    carouselViewportRef.current.scrollLeft = 0;
+                }
             }
+        };
+        const onScrollEnd = () => {
+            if (carouselProgrammaticTimerRef.current === null) {
+                return;
+            }
+            clearCarouselLock();
+            syncCarouselActiveSlide();
         };
         sync(mq.matches);
         const onChange = (event: MediaQueryListEvent) => sync(event.matches);
         mq.addEventListener('change', onChange);
+        viewportEl?.addEventListener('scrollend', onScrollEnd);
         return () => {
             mq.removeEventListener('change', onChange);
+            viewportEl?.removeEventListener('scrollend', onScrollEnd);
+            clearCarouselLock();
             if (carouselScrollRafRef.current !== null) {
                 window.cancelAnimationFrame(carouselScrollRafRef.current);
                 carouselScrollRafRef.current = null;
             }
         };
     }, []);
+
+    // Mobile (< 1024px, non-reduced-motion): vertical scroll smoothly scrubs horizontal card track.
+    useEffect(() => {
+        if (typeof window === 'undefined') {
+            return;
+        }
+        const trackEl = carouselTrackRef.current;
+        if (!mobileScrollDriven) {
+            if (!isDesktopCarousel && trackEl) {
+                trackEl.style.transform = '';
+            }
+            return;
+        }
+
+        let rafId: number | null = null;
+        const run = () => {
+            rafId = null;
+            syncCarouselFromWindowScroll();
+        };
+        const schedule = () => {
+            if (rafId === null) {
+                rafId = window.requestAnimationFrame(run);
+            }
+        };
+        const onWindowScrollEnd = () => {
+            if (carouselProgrammaticTimerRef.current === null) {
+                return;
+            }
+            clearCarouselLock();
+            syncCarouselFromWindowScroll();
+        };
+        const onManualTakeover = () => {
+            clearCarouselLock();
+        };
+
+        run();
+        window.addEventListener('scroll', schedule, { passive: true });
+        window.addEventListener('resize', schedule, { passive: true });
+        window.addEventListener('scrollend', onWindowScrollEnd);
+        window.addEventListener('touchstart', onManualTakeover, { passive: true });
+        window.addEventListener('wheel', onManualTakeover, { passive: true });
+        window.addEventListener('pointerdown', onManualTakeover, { passive: true });
+        return () => {
+            if (rafId !== null) {
+                window.cancelAnimationFrame(rafId);
+            }
+            window.removeEventListener('scroll', schedule);
+            window.removeEventListener('resize', schedule);
+            window.removeEventListener('scrollend', onWindowScrollEnd);
+            window.removeEventListener('touchstart', onManualTakeover);
+            window.removeEventListener('wheel', onManualTakeover);
+            window.removeEventListener('pointerdown', onManualTakeover);
+            clearCarouselLock();
+        };
+    }, [mobileScrollDriven, isDesktopCarousel, isRtl, maxSlideIndex]);
 
     useLayoutEffect(() => {
         const viewportEl = carouselViewportRef.current;
@@ -423,7 +548,6 @@ export default function Landing({
         };
     }, [carouselSlides.length, i18n.language]);
 
-    const maxSlideIndex = Math.max(1, carouselSlides.length - 1);
     const carouselOffset = Math.min(maxCarouselOffset, Math.round((activeSlide / maxSlideIndex) * maxCarouselOffset));
     const carouselTranslateX = isRtl ? carouselOffset : -carouselOffset;
     const GATE_KEYS: readonly GateTabKey[] = ['GATE_A', 'GATE_B', 'GATE_C'];
@@ -776,6 +900,31 @@ export default function Landing({
     const workflowData = workflowTabs[activeWorkflow];
 
     const scrollCarouselToIndex = (index: number) => {
+        if (mobileScrollDriven) {
+            const runwayEl = carouselRunwayRef.current;
+            const stickyEl = carouselStickyRef.current;
+            if (!runwayEl || !stickyEl || typeof window === 'undefined') {
+                return;
+            }
+            const stickyTop = 70;
+            const scrollable = Math.max(1, runwayEl.offsetHeight - stickyEl.offsetHeight);
+            const targetTop =
+                runwayEl.getBoundingClientRect().top +
+                window.scrollY -
+                stickyTop +
+                (index / maxSlideIndex) * scrollable;
+            clearCarouselLock();
+            if (Math.abs(targetTop - window.scrollY) <= 2) {
+                syncCarouselFromWindowScroll();
+                return;
+            }
+            carouselProgrammaticTimerRef.current = window.setTimeout(() => {
+                carouselProgrammaticTimerRef.current = null;
+                syncCarouselFromWindowScroll();
+            }, 900);
+            window.scrollTo({ top: targetTop, behavior: 'smooth' });
+            return;
+        }
         const viewportEl = carouselViewportRef.current;
         const cardEl = carouselCardRefs.current[index];
         if (!viewportEl || !cardEl) {
@@ -784,39 +933,47 @@ export default function Landing({
         const viewportRect = viewportEl.getBoundingClientRect();
         const cardRect = cardEl.getBoundingClientRect();
         const deltaX = cardRect.left + cardRect.width / 2 - (viewportRect.left + viewportRect.width / 2);
-        viewportEl.scrollBy({ left: deltaX, behavior: reducedMotion ? 'auto' : 'smooth' });
+        const maxScroll = Math.max(0, viewportEl.scrollWidth - viewportEl.clientWidth);
+        const nextLeft = isRtl
+            ? Math.max(-maxScroll, Math.min(0, viewportEl.scrollLeft + deltaX))
+            : Math.min(maxScroll, Math.max(0, viewportEl.scrollLeft + deltaX));
+        clearCarouselLock();
+        if (Math.abs(nextLeft - viewportEl.scrollLeft) <= 2) {
+            return;
+        }
+        if (!reducedMotion && typeof window !== 'undefined') {
+            carouselProgrammaticTimerRef.current = window.setTimeout(() => {
+                carouselProgrammaticTimerRef.current = null;
+                syncCarouselActiveSlide();
+            }, 900);
+        }
+        viewportEl.scrollTo({ left: nextLeft, behavior: reducedMotion ? 'auto' : 'smooth' });
     };
 
     const handleCarouselScroll = () => {
-        if (isDesktopCarousel || typeof window === 'undefined' || carouselScrollRafRef.current !== null) {
+        if (
+            isDesktopCarousel ||
+            mobileScrollDriven ||
+            carouselProgrammaticTimerRef.current !== null ||
+            typeof window === 'undefined' ||
+            carouselScrollRafRef.current !== null
+        ) {
             return;
         }
         carouselScrollRafRef.current = window.requestAnimationFrame(() => {
             carouselScrollRafRef.current = null;
-            const viewportEl = carouselViewportRef.current;
-            if (!viewportEl) {
+            if (carouselProgrammaticTimerRef.current !== null) {
                 return;
             }
-            const viewportRect = viewportEl.getBoundingClientRect();
-            const viewportCenter = viewportRect.left + viewportRect.width / 2;
-            let closestIdx = 0;
-            let closestDist = Number.POSITIVE_INFINITY;
-            carouselCardRefs.current.forEach((cardEl, idx) => {
-                if (!cardEl) {
-                    return;
-                }
-                const cardRect = cardEl.getBoundingClientRect();
-                const dist = Math.abs(cardRect.left + cardRect.width / 2 - viewportCenter);
-                if (dist < closestDist) {
-                    closestDist = dist;
-                    closestIdx = idx;
-                }
-            });
-            setActiveSlide((prev) => (prev === closestIdx ? prev : closestIdx));
+            syncCarouselActiveSlide();
         });
     };
 
     const selectSlide = (nextIdx: number) => {
+        if (carouselScrollRafRef.current !== null) {
+            window.cancelAnimationFrame(carouselScrollRafRef.current);
+            carouselScrollRafRef.current = null;
+        }
         setActiveSlide(nextIdx);
         if (!isDesktopCarousel) {
             scrollCarouselToIndex(nextIdx);
@@ -908,9 +1065,12 @@ export default function Landing({
                                 value={heroEmail}
                                 onChange={(e) => setHeroEmail(e.target.value)}
                                 placeholder={t('common.emailPlaceholder')}
-                                className="credix-input-glass w-full pe-[164px]"
+                                className="credix-input-glass w-full max-sm:ps-4! max-sm:pe-[128px]! max-sm:text-[14px]! sm:pe-[164px]!"
                             />
-                            <button type="submit" className="credix-btn absolute end-[4px] h-[43px] px-5 text-[14px]">
+                            <button
+                                type="submit"
+                                className="credix-btn absolute end-[4px] max-sm:h-[42px]! max-sm:px-4! max-sm:text-[13px]! sm:h-[44px]! sm:px-6! sm:text-[14px]!"
+                            >
                                 {t('common.registerSme')}
                             </button>
                         </form>
@@ -935,27 +1095,27 @@ export default function Landing({
                                 {/* Left Secondary Hero Narrative */}
                                 <div
                                     ref={heroNarrativeRef}
-                                    className="nw-hero-narrative mt-6 lg:mt-0 lg:w-[33%] lg:max-w-[400px] lg:absolute lg:left-0 lg:top-1/2 z-20 text-left rounded-[24px] bg-[#13261B]/92 lg:bg-transparent border border-[#E8DCC4]/20 lg:border-0 p-6 lg:p-0 lg:will-change-[transform,opacity]"
+                                    className="nw-hero-narrative mt-5 lg:mt-0 lg:w-[33%] lg:max-w-[400px] lg:absolute lg:left-0 lg:top-1/2 z-20 text-center lg:text-left rounded-[20px] sm:rounded-[24px] bg-[#13261B]/92 lg:bg-transparent border border-[#E8DCC4]/20 lg:border-0 p-4 sm:p-6 lg:p-0 lg:will-change-[transform,opacity]"
                                 >
-                                    <h2 className="font-display text-[28px] sm:text-[36px] lg:text-[42px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#FAF8F3]">
+                                    <h2 className="font-display text-[21px] sm:text-[34px] lg:text-[42px] font-semibold tracking-[-0.02em] leading-[1.22] sm:leading-[1.2] text-[#FAF8F3]">
                                         {t('hero.sideTitle')}
                                     </h2>
-                                    <div className="h-px bg-[#E8DCC4]/30 my-4" />
-                                    <p className="font-body text-[16px] leading-[1.55] text-[#E8DCC4]/95">
+                                    <div className="h-px bg-[#E8DCC4]/30 my-3 sm:my-4" />
+                                    <p className="font-body text-[13.5px] sm:text-[15.5px] lg:text-[16px] leading-[1.5] sm:leading-[1.55] text-[#E8DCC4]/95">
                                         {t('hero.sideDesc')}
                                     </p>
-                                    <div className="mt-6 flex flex-wrap items-center gap-4">
+                                    <div className="mt-4 sm:mt-6 flex flex-wrap items-center justify-center lg:justify-start gap-3 sm:gap-4">
                                         <button
                                             type="button"
                                             disabled={enteringRole !== null}
                                             onClick={() => enterSandbox('owner')}
-                                            className="credix-btn"
+                                            className="credix-btn max-sm:h-[40px]! max-sm:px-5! max-sm:text-[13px]!"
                                         >
                                             {enteringRole === 'owner' ? t('common.loading') : t('hero.openAgentCmd')}
                                         </button>
                                         <a
                                             href="#gerbang"
-                                            className="font-label text-[14px] font-semibold text-[#ACBD5E] underline underline-offset-4 hover:text-[#FAF8F3] transition-colors"
+                                            className="font-label text-[13px] sm:text-[14px] font-semibold text-[#ACBD5E] underline underline-offset-4 hover:text-[#FAF8F3] transition-colors"
                                         >
                                             {t('hero.seeThreeGates')}
                                         </a>
@@ -1055,33 +1215,36 @@ export default function Landing({
                 {/* 4. Why Us — 4 Alternating Editorial Photo + Text Rows */}
                 <section id="keunggulan" className="py-[68px] scroll-mt-20">
                     <div className="credix-container flex flex-col gap-[48px]">
-                        <div className="flex flex-col items-center text-center gap-[9px]">
-                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                        <div className="flex flex-col items-center text-center gap-2 sm:gap-[10px]">
+                            <span className="font-label text-[12px] sm:text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
                                 {t('landing.whyEyebrow')}
                             </span>
-                            <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[780px]">
+                            <h2 className="font-display text-[26px] sm:text-[42px] lg:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[780px]">
                                 {t('landing.whyTitle')}
                             </h2>
-                            <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
+                            <p className="font-body text-[14px] sm:text-[16px] leading-[1.55] tracking-[0.01em] sm:tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
                                 {t('landing.whyDesc')}
                             </p>
                         </div>
 
-                        <div className="flex flex-col gap-[48px] sm:gap-[64px]">
+                        <div className="flex flex-col gap-7 sm:gap-[48px] lg:gap-[64px]">
                             {/* Row 1 */}
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-x-[120px] items-center">
-                                <Reveal variant="up" className="flex flex-col gap-[16px] max-w-[470px]">
-                                    <h3 className="font-display text-[30px] sm:text-[42px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
+                            <div className="grid grid-cols-2 gap-3.5 sm:gap-8 lg:gap-x-[120px] items-center">
+                                <Reveal
+                                    variant="up"
+                                    className="min-w-0 flex flex-col gap-2 sm:gap-[16px] max-w-[470px]"
+                                >
+                                    <h3 className="font-display text-[15px] sm:text-[30px] lg:text-[42px] font-semibold leading-[1.24] sm:leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
                                         {t('landing.why1Title')}
                                     </h3>
-                                    <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80">
+                                    <p className="font-body text-[11.5px] sm:text-[15px] lg:text-[16px] leading-[1.45] sm:leading-[1.55] tracking-[0.01em] sm:tracking-[0.02em] text-[#1F3D2B]/80">
                                         {t('landing.why1Desc')}
                                     </p>
                                 </Reveal>
 
                                 <Reveal
                                     variant="right"
-                                    className="relative aspect-[547/554] w-full max-w-[547px] lg:ml-auto rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
+                                    className="relative aspect-[547/554] w-full max-w-[547px] lg:ml-auto rounded-[16px] sm:rounded-[28px] lg:rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
                                 >
                                     <picture>
                                         <source srcSet="/images/credix/umkm-packing.webp" type="image/webp" />
@@ -1102,8 +1265,8 @@ export default function Landing({
                                                 'linear-gradient(0deg, rgba(31, 61, 43, 0.94) 0%, rgba(31, 61, 43, 0) 46%)',
                                         }}
                                     />
-                                    <div className="absolute inset-x-0 bottom-0 p-[32px] sm:p-[42px]">
-                                        <h4 className="font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
+                                    <div className="absolute inset-x-0 bottom-0 p-3 sm:p-[32px] lg:p-[42px]">
+                                        <h4 className="font-display text-[12px] sm:text-[24px] lg:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
                                             {t('landing.why1Caption')}
                                         </h4>
                                     </div>
@@ -1111,10 +1274,10 @@ export default function Landing({
                             </div>
 
                             {/* Row 2 */}
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-x-[120px] items-center">
+                            <div className="grid grid-cols-2 gap-3.5 sm:gap-8 lg:gap-x-[120px] items-center">
                                 <Reveal
                                     variant="left"
-                                    className="order-2 lg:order-1 relative aspect-[547/554] w-full max-w-[547px] rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
+                                    className="relative aspect-[547/554] w-full max-w-[547px] rounded-[16px] sm:rounded-[28px] lg:rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
                                 >
                                     <picture>
                                         <source srcSet="/images/credix/umkm-ledger.webp" type="image/webp" />
@@ -1135,8 +1298,8 @@ export default function Landing({
                                                 'linear-gradient(0deg, rgba(31, 61, 43, 0.94) 0%, rgba(31, 61, 43, 0) 46%)',
                                         }}
                                     />
-                                    <div className="absolute inset-x-0 bottom-0 p-[32px] sm:p-[42px]">
-                                        <h4 className="font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
+                                    <div className="absolute inset-x-0 bottom-0 p-3 sm:p-[32px] lg:p-[42px]">
+                                        <h4 className="font-display text-[12px] sm:text-[24px] lg:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
                                             {t('landing.why2Caption')}
                                         </h4>
                                     </div>
@@ -1144,31 +1307,34 @@ export default function Landing({
 
                                 <Reveal
                                     variant="up"
-                                    className="order-1 lg:order-2 flex flex-col gap-[16px] max-w-[470px] lg:ml-auto"
+                                    className="min-w-0 flex flex-col gap-2 sm:gap-[16px] max-w-[470px] lg:ml-auto"
                                 >
-                                    <h3 className="font-display text-[30px] sm:text-[42px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
+                                    <h3 className="font-display text-[15px] sm:text-[30px] lg:text-[42px] font-semibold leading-[1.24] sm:leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
                                         {t('landing.why2Title')}
                                     </h3>
-                                    <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80">
+                                    <p className="font-body text-[11.5px] sm:text-[15px] lg:text-[16px] leading-[1.45] sm:leading-[1.55] tracking-[0.01em] sm:tracking-[0.02em] text-[#1F3D2B]/80">
                                         {t('landing.why2Desc')}
                                     </p>
                                 </Reveal>
                             </div>
 
                             {/* Row 3 */}
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-x-[120px] items-center">
-                                <Reveal variant="up" className="flex flex-col gap-[16px] max-w-[470px]">
-                                    <h3 className="font-display text-[30px] sm:text-[42px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
+                            <div className="grid grid-cols-2 gap-3.5 sm:gap-8 lg:gap-x-[120px] items-center">
+                                <Reveal
+                                    variant="up"
+                                    className="min-w-0 flex flex-col gap-2 sm:gap-[16px] max-w-[470px]"
+                                >
+                                    <h3 className="font-display text-[15px] sm:text-[30px] lg:text-[42px] font-semibold leading-[1.24] sm:leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
                                         {t('landing.why3Title')}
                                     </h3>
-                                    <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80">
+                                    <p className="font-body text-[11.5px] sm:text-[15px] lg:text-[16px] leading-[1.45] sm:leading-[1.55] tracking-[0.01em] sm:tracking-[0.02em] text-[#1F3D2B]/80">
                                         {t('landing.why3Desc')}
                                     </p>
                                 </Reveal>
 
                                 <Reveal
                                     variant="right"
-                                    className="relative aspect-[547/554] w-full max-w-[547px] lg:ml-auto rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
+                                    className="relative aspect-[547/554] w-full max-w-[547px] lg:ml-auto rounded-[16px] sm:rounded-[28px] lg:rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
                                 >
                                     <picture>
                                         <source srcSet="/images/credix/courier-van-cod.webp" type="image/webp" />
@@ -1189,8 +1355,8 @@ export default function Landing({
                                                 'linear-gradient(0deg, rgba(31, 61, 43, 0.94) 0%, rgba(31, 61, 43, 0) 46%)',
                                         }}
                                     />
-                                    <div className="absolute inset-x-0 bottom-0 p-[32px] sm:p-[42px]">
-                                        <h4 className="font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
+                                    <div className="absolute inset-x-0 bottom-0 p-3 sm:p-[32px] lg:p-[42px]">
+                                        <h4 className="font-display text-[12px] sm:text-[24px] lg:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
                                             {t('landing.why3Caption')}
                                         </h4>
                                     </div>
@@ -1198,10 +1364,10 @@ export default function Landing({
                             </div>
 
                             {/* Row 4 */}
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-x-[120px] items-center">
+                            <div className="grid grid-cols-2 gap-3.5 sm:gap-8 lg:gap-x-[120px] items-center">
                                 <Reveal
                                     variant="left"
-                                    className="order-2 lg:order-1 relative aspect-[547/554] w-full max-w-[547px] rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
+                                    className="relative aspect-[547/554] w-full max-w-[547px] rounded-[16px] sm:rounded-[28px] lg:rounded-[32px] overflow-hidden credix-shadow bg-[#1F3D2B]"
                                 >
                                     <picture>
                                         <source srcSet="/images/credix/online-payment-laptop.webp" type="image/webp" />
@@ -1222,8 +1388,8 @@ export default function Landing({
                                                 'linear-gradient(0deg, rgba(31, 61, 43, 0.94) 0%, rgba(31, 61, 43, 0) 46%)',
                                         }}
                                     />
-                                    <div className="absolute inset-x-0 bottom-0 p-[32px] sm:p-[42px]">
-                                        <h4 className="font-display text-[26px] sm:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
+                                    <div className="absolute inset-x-0 bottom-0 p-3 sm:p-[32px] lg:p-[42px]">
+                                        <h4 className="font-display text-[12px] sm:text-[24px] lg:text-[32px] font-medium leading-[1.2] text-[#FAF8F3]">
                                             {t('landing.why4Caption')}
                                         </h4>
                                     </div>
@@ -1231,12 +1397,12 @@ export default function Landing({
 
                                 <Reveal
                                     variant="up"
-                                    className="order-1 lg:order-2 flex flex-col gap-[16px] max-w-[470px] lg:ml-auto"
+                                    className="min-w-0 flex flex-col gap-2 sm:gap-[16px] max-w-[470px] lg:ml-auto"
                                 >
-                                    <h3 className="font-display text-[30px] sm:text-[42px] font-semibold leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
+                                    <h3 className="font-display text-[15px] sm:text-[30px] lg:text-[42px] font-semibold leading-[1.24] sm:leading-[1.2] tracking-[-0.02em] text-[#1F3D2B]">
                                         {t('landing.why4Title')}
                                     </h3>
-                                    <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80">
+                                    <p className="font-body text-[11.5px] sm:text-[15px] lg:text-[16px] leading-[1.45] sm:leading-[1.55] tracking-[0.01em] sm:tracking-[0.02em] text-[#1F3D2B]/80">
                                         {t('landing.why4Desc')}
                                     </p>
                                 </Reveal>
@@ -1245,193 +1411,223 @@ export default function Landing({
                     </div>
                 </section>
 
-                {/* 5. Explore — True Horizontal Sliding Track Carousel (3 Archetypes) */}
-                <section id="fitur-tambahan" className="pt-[68px] pb-[88px] overflow-x-clip">
-                    <div className="credix-container">
-                        <div className="flex flex-col items-center text-center gap-[9px]">
-                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
-                                {t('landing.exploreEyebrow')}
-                            </span>
-                            <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[760px]">
-                                {t('landing.exploreTitle')}
-                            </h2>
-                            <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
-                                {t('landing.exploreDesc')}
-                            </p>
-                        </div>
-
+                {/* 5. Explore — Vertical-Scroll Horizontal Track on Mobile, Sliding Carousel on Desktop */}
+                <section id="fitur-tambahan" className="py-10 lg:pt-[68px] lg:pb-[88px] scroll-mt-[70px]">
+                    <div ref={carouselRunwayRef} className={mobileScrollDriven ? 'relative h-[230vh]' : 'relative'}>
                         <div
-                            ref={carouselViewportRef}
-                            onScroll={isDesktopCarousel ? undefined : handleCarouselScroll}
-                            className="mt-[36px] lg:mt-[48px] -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 overflow-x-auto lg:overflow-visible snap-x snap-mandatory lg:snap-none nw-snap-strip touch-pan-x lg:touch-auto py-6 lg:py-[44px]"
+                            ref={carouselStickyRef}
+                            className={
+                                mobileScrollDriven
+                                    ? 'sticky top-[70px] min-h-[calc(100dvh-70px)] flex flex-col justify-center overflow-x-clip py-4'
+                                    : 'overflow-x-clip'
+                            }
                         >
-                            <div
-                                ref={carouselTrackRef}
-                                className="flex w-max gap-4 sm:gap-5 lg:gap-[30px] lg:will-change-transform lg:transition-transform lg:duration-[720ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)]"
-                                style={
-                                    isDesktopCarousel
-                                        ? { transform: `translate3d(${carouselTranslateX}px, 0, 0)` }
-                                        : undefined
-                                }
-                            >
-                                {carouselSlides.map((slide, index) => {
-                                    const isActive = index === activeSlide;
-                                    const isFirst = index === 0;
-                                    const isLast = index === carouselSlides.length - 1;
-                                    const isSand = slide.archetype === 'sand';
-
-                                    const bgClass = isSand
-                                        ? 'bg-[#E8DCC4] text-[#1F3D2B]'
-                                        : 'bg-[#1F3D2B] text-[#FAF8F3]';
-
-                                    const subClass = isSand ? 'text-[#1F3D2B]/90' : 'text-[#FAF8F3]/95';
-
-                                    const accentClass = isSand ? 'text-[#3F4A17]' : 'text-[#C2D275]';
-                                    const originClass = isFirst
-                                        ? 'origin-left rtl:origin-right'
-                                        : isLast
-                                          ? 'origin-right rtl:origin-left'
-                                          : 'origin-center';
-                                    // Offset margin matches the +36px width growth of scale-[1.12] on a 300px card so every visual gap stays 30px.
-                                    const activeSpaceClass = isFirst
-                                        ? 'lg:me-[36px]'
-                                        : isLast
-                                          ? 'lg:ms-[36px]'
-                                          : 'lg:mx-[18px]';
-
-                                    return (
-                                        <article
-                                            key={slide.code}
-                                            ref={(el) => {
-                                                carouselCardRefs.current[index] = el;
-                                            }}
-                                            onClick={() => selectSlide(index)}
-                                            className={`relative w-[min(300px,82vw)] sm:w-[300px] snap-center lg:snap-align-none shrink-0 min-h-[440px] sm:min-h-[470px] rounded-[32px] p-[32px] flex flex-col justify-between overflow-hidden [backface-visibility:hidden] transition-[transform,margin,opacity] duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${originClass} ${bgClass} ${
-                                                isActive
-                                                    ? `lg:scale-[1.12] lg:-translate-y-4 ${activeSpaceClass} z-10 credix-shadow opacity-100`
-                                                    : 'opacity-100 lg:opacity-92 lg:hover:opacity-100'
-                                            }`}
-                                        >
-                                            <picture className="pointer-events-none absolute inset-0 block w-full h-full">
-                                                <source srcSet={slide.webp} type="image/webp" />
-                                                <img
-                                                    src={slide.image}
-                                                    alt={slide.imageAlt}
-                                                    loading="eager"
-                                                    decoding="async"
-                                                    width={1280}
-                                                    height={853}
-                                                    className={`pointer-events-none block w-full h-full object-cover text-transparent ${
-                                                        slide.objectPosition ?? 'object-center'
-                                                    }`}
-                                                />
-                                            </picture>
-                                            <div
-                                                aria-hidden="true"
-                                                className="pointer-events-none absolute inset-0"
-                                                style={{
-                                                    background: isSand
-                                                        ? 'linear-gradient(180deg, rgba(232, 220, 196, 0.92) 0%, rgba(232, 220, 196, 0.56) 46%, rgba(232, 220, 196, 0.94) 100%)'
-                                                        : 'linear-gradient(180deg, rgba(19, 38, 27, 0.88) 0%, rgba(19, 38, 27, 0.46) 46%, rgba(19, 38, 27, 0.90) 100%)',
-                                                }}
-                                            />
-
-                                            <div className="relative z-10 flex flex-col gap-3">
-                                                <div className="flex items-center justify-between">
-                                                    <span
-                                                        className={`material-symbols-outlined text-[32px] ${accentClass}`}
-                                                        aria-hidden="true"
-                                                    >
-                                                        {slide.icon}
-                                                    </span>
-                                                    <span className={`font-mono text-[12px] font-bold ${accentClass}`}>
-                                                        {slide.code}
-                                                    </span>
-                                                </div>
-                                                <h3 className="mt-2 font-display text-[25px] font-medium leading-[1.2]">
-                                                    {slide.title}
-                                                </h3>
-                                            </div>
-
-                                            <div className="relative z-10 pt-8">
-                                                <p className={`font-body text-[15.5px] leading-[1.55] ${subClass}`}>
-                                                    {slide.desc}
-                                                </p>
-                                                <p
-                                                    className={`mt-4 font-mono text-[12px] font-semibold ${accentClass}`}
-                                                >
-                                                    {slide.metric}
-                                                </p>
-                                            </div>
-                                        </article>
-                                    );
-                                })}
-                            </div>
-                        </div>
-
-                        <div className="mt-4 flex items-center justify-between">
-                            <button
-                                type="button"
-                                aria-label="Slide fitur sebelumnya"
-                                onClick={prevSlide}
-                                className="w-[76px] h-[46px] rounded-full bg-[#E8DCC4] border border-[#1F3D2B]/25 inline-flex items-center justify-center text-[#1F3D2B] hover:scale-105 transition-transform"
-                            >
-                                <svg width="26" height="12" viewBox="0 0 26 12" fill="none" aria-hidden="true">
-                                    <path
-                                        d="M25 6H2M2 6L7 1M2 6L7 11"
-                                        stroke="currentColor"
-                                        strokeWidth="1.6"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                    />
-                                </svg>
-                            </button>
-
-                            <div className="flex flex-col items-center gap-2">
-                                <div
-                                    className="flex lg:hidden items-center gap-1.5"
-                                    role="group"
-                                    aria-label="Pilih slide fitur"
-                                >
-                                    {carouselSlides.map((slide, idx) => {
-                                        const active = idx === activeSlide;
-                                        return (
-                                            <button
-                                                key={slide.code}
-                                                type="button"
-                                                aria-label={`Slide ${idx + 1}: ${slide.title}`}
-                                                aria-current={active ? 'true' : undefined}
-                                                onClick={() => selectSlide(idx)}
-                                                className={
-                                                    active
-                                                        ? 'h-2 w-6 rounded-full bg-[#1F3D2B] transition-[width,background-color] duration-250'
-                                                        : 'h-2 w-2 rounded-full bg-[#1F3D2B]/28 hover:bg-[#1F3D2B]/50 transition-[width,background-color] duration-250'
-                                                }
-                                            />
-                                        );
-                                    })}
+                            <div className="credix-container">
+                                <div className="flex flex-col items-center text-center gap-2 sm:gap-[10px]">
+                                    <span className="font-label text-[12px] sm:text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                                        {t('landing.exploreEyebrow')}
+                                    </span>
+                                    <h2 className="font-display text-[26px] sm:text-[42px] lg:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[760px]">
+                                        {t('landing.exploreTitle')}
+                                    </h2>
+                                    <p className="font-body text-[14px] sm:text-[16px] leading-[1.55] tracking-[0.01em] sm:tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
+                                        {t('landing.exploreDesc')}
+                                    </p>
                                 </div>
-                                <span className="font-mono text-[13px] text-[#1F3D2B]/75 tabular-nums">
-                                    {activeSlide + 1} / {carouselSlides.length}
-                                </span>
-                            </div>
 
-                            <button
-                                type="button"
-                                aria-label="Slide fitur berikutnya"
-                                onClick={nextSlide}
-                                className="w-[76px] h-[46px] rounded-full bg-[#E8DCC4] border border-[#1F3D2B]/25 inline-flex items-center justify-center text-[#1F3D2B] hover:scale-105 transition-transform"
-                            >
-                                <svg width="26" height="12" viewBox="0 0 26 12" fill="none" aria-hidden="true">
-                                    <path
-                                        d="M1 6H24M24 6L19 1M24 6L19 11"
-                                        stroke="currentColor"
-                                        strokeWidth="1.6"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                    />
-                                </svg>
-                            </button>
+                                <div
+                                    ref={carouselViewportRef}
+                                    onScroll={
+                                        isDesktopCarousel || mobileScrollDriven ? undefined : handleCarouselScroll
+                                    }
+                                    onTouchStart={
+                                        isDesktopCarousel || mobileScrollDriven ? undefined : clearCarouselLock
+                                    }
+                                    onPointerDown={
+                                        isDesktopCarousel || mobileScrollDriven ? undefined : clearCarouselLock
+                                    }
+                                    onWheel={isDesktopCarousel || mobileScrollDriven ? undefined : clearCarouselLock}
+                                    className={`mt-5 sm:mt-8 lg:mt-[48px] -mx-4 sm:-mx-6 lg:mx-0 lg:px-0 py-3 sm:py-5 lg:py-[44px] ${
+                                        mobileScrollDriven
+                                            ? 'overflow-hidden'
+                                            : 'px-4 sm:px-6 overflow-x-auto lg:overflow-visible snap-x snap-mandatory lg:snap-none nw-snap-strip touch-pan-x lg:touch-auto'
+                                    }`}
+                                >
+                                    <div
+                                        ref={carouselTrackRef}
+                                        className={`flex w-max gap-4 sm:gap-5 lg:gap-[30px] lg:will-change-transform lg:transition-transform lg:duration-[720ms] lg:ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                                            mobileScrollDriven ? 'px-4 sm:px-6 lg:px-0 will-change-transform' : ''
+                                        }`}
+                                        style={
+                                            isDesktopCarousel
+                                                ? { transform: `translate3d(${carouselTranslateX}px, 0, 0)` }
+                                                : undefined
+                                        }
+                                    >
+                                        {carouselSlides.map((slide, index) => {
+                                            const isActive = index === activeSlide;
+                                            const isFirst = index === 0;
+                                            const isLast = index === carouselSlides.length - 1;
+                                            const isSand = slide.archetype === 'sand';
+
+                                            const bgClass = isSand
+                                                ? 'bg-[#E8DCC4] text-[#1F3D2B]'
+                                                : 'bg-[#1F3D2B] text-[#FAF8F3]';
+
+                                            const subClass = isSand ? 'text-[#1F3D2B]/90' : 'text-[#FAF8F3]/95';
+
+                                            const accentClass = isSand ? 'text-[#3F4A17]' : 'text-[#C2D275]';
+                                            const originClass = isFirst
+                                                ? 'origin-left rtl:origin-right'
+                                                : isLast
+                                                  ? 'origin-right rtl:origin-left'
+                                                  : 'origin-center';
+                                            // Offset margin matches the +36px width growth of scale-[1.12] on a 300px card so every visual gap stays 30px.
+                                            const activeSpaceClass = isFirst
+                                                ? 'lg:me-[36px]'
+                                                : isLast
+                                                  ? 'lg:ms-[36px]'
+                                                  : 'lg:mx-[18px]';
+
+                                            return (
+                                                <article
+                                                    key={slide.code}
+                                                    ref={(el) => {
+                                                        carouselCardRefs.current[index] = el;
+                                                    }}
+                                                    onClick={() => selectSlide(index)}
+                                                    className={`relative w-[min(300px,82vw)] sm:w-[300px] snap-center lg:snap-align-none shrink-0 min-h-[340px] sm:min-h-[420px] lg:min-h-[470px] rounded-[24px] sm:rounded-[32px] p-5 sm:p-[32px] flex flex-col justify-between overflow-hidden [backface-visibility:hidden] transition-[transform,margin,opacity] duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${originClass} ${bgClass} ${
+                                                        isActive
+                                                            ? `lg:scale-[1.12] lg:-translate-y-4 ${activeSpaceClass} z-10 credix-shadow opacity-100`
+                                                            : 'opacity-100 lg:opacity-92 lg:hover:opacity-100'
+                                                    }`}
+                                                >
+                                                    <picture className="pointer-events-none absolute inset-0 block w-full h-full">
+                                                        <source srcSet={slide.webp} type="image/webp" />
+                                                        <img
+                                                            src={slide.image}
+                                                            alt={slide.imageAlt}
+                                                            loading="eager"
+                                                            decoding="async"
+                                                            width={1280}
+                                                            height={853}
+                                                            className={`pointer-events-none block w-full h-full object-cover text-transparent ${
+                                                                slide.objectPosition ?? 'object-center'
+                                                            }`}
+                                                        />
+                                                    </picture>
+                                                    <div
+                                                        aria-hidden="true"
+                                                        className="pointer-events-none absolute inset-0"
+                                                        style={{
+                                                            background: isSand
+                                                                ? 'linear-gradient(180deg, rgba(232, 220, 196, 0.92) 0%, rgba(232, 220, 196, 0.56) 46%, rgba(232, 220, 196, 0.94) 100%)'
+                                                                : 'linear-gradient(180deg, rgba(19, 38, 27, 0.88) 0%, rgba(19, 38, 27, 0.46) 46%, rgba(19, 38, 27, 0.90) 100%)',
+                                                        }}
+                                                    />
+
+                                                    <div className="relative z-10 flex flex-col gap-2 sm:gap-3">
+                                                        <div className="flex items-center justify-between">
+                                                            <span
+                                                                className={`material-symbols-outlined text-[28px] sm:text-[32px] ${accentClass}`}
+                                                                aria-hidden="true"
+                                                            >
+                                                                {slide.icon}
+                                                            </span>
+                                                            <span
+                                                                className={`font-mono text-[12px] font-bold ${accentClass}`}
+                                                            >
+                                                                {slide.code}
+                                                            </span>
+                                                        </div>
+                                                        <h3 className="mt-1 sm:mt-2 font-display text-[20px] sm:text-[25px] font-medium leading-[1.2]">
+                                                            {slide.title}
+                                                        </h3>
+                                                    </div>
+
+                                                    <div className="relative z-10 pt-5 sm:pt-8">
+                                                        <p
+                                                            className={`font-body text-[13.5px] sm:text-[15.5px] leading-[1.5] sm:leading-[1.55] ${subClass}`}
+                                                        >
+                                                            {slide.desc}
+                                                        </p>
+                                                        <p
+                                                            className={`mt-3 sm:mt-4 font-mono text-[12px] font-semibold ${accentClass}`}
+                                                        >
+                                                            {slide.metric}
+                                                        </p>
+                                                    </div>
+                                                </article>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                <div className="mt-3 sm:mt-4 flex items-center justify-between">
+                                    <button
+                                        type="button"
+                                        aria-label="Slide fitur sebelumnya"
+                                        onClick={prevSlide}
+                                        className="w-[76px] h-[46px] rounded-full bg-[#E8DCC4] border border-[#1F3D2B]/25 inline-flex items-center justify-center text-[#1F3D2B] hover:scale-105 transition-transform"
+                                    >
+                                        <svg width="26" height="12" viewBox="0 0 26 12" fill="none" aria-hidden="true">
+                                            <path
+                                                d="M25 6H2M2 6L7 1M2 6L7 11"
+                                                stroke="currentColor"
+                                                strokeWidth="1.6"
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                            />
+                                        </svg>
+                                    </button>
+
+                                    <div className="flex flex-col items-center gap-2">
+                                        <div
+                                            className="flex lg:hidden items-center gap-1.5"
+                                            role="group"
+                                            aria-label="Pilih slide fitur"
+                                        >
+                                            {carouselSlides.map((slide, idx) => {
+                                                const active = idx === activeSlide;
+                                                return (
+                                                    <button
+                                                        key={slide.code}
+                                                        type="button"
+                                                        aria-label={`Slide ${idx + 1}: ${slide.title}`}
+                                                        aria-current={active ? 'true' : undefined}
+                                                        onClick={() => selectSlide(idx)}
+                                                        className={
+                                                            active
+                                                                ? 'h-2 w-6 rounded-full bg-[#1F3D2B] transition-[width,background-color] duration-250'
+                                                                : 'h-2 w-2 rounded-full bg-[#1F3D2B]/28 hover:bg-[#1F3D2B]/50 transition-[width,background-color] duration-250'
+                                                        }
+                                                    />
+                                                );
+                                            })}
+                                        </div>
+                                        <span className="font-mono text-[13px] text-[#1F3D2B]/75 tabular-nums whitespace-nowrap">
+                                            {activeSlide + 1} / {carouselSlides.length}
+                                        </span>
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        aria-label="Slide fitur berikutnya"
+                                        onClick={nextSlide}
+                                        className="w-[76px] h-[46px] rounded-full bg-[#E8DCC4] border border-[#1F3D2B]/25 inline-flex items-center justify-center text-[#1F3D2B] hover:scale-105 transition-transform"
+                                    >
+                                        <svg width="26" height="12" viewBox="0 0 26 12" fill="none" aria-hidden="true">
+                                            <path
+                                                d="M1 6H24M24 6L19 1M24 6L19 11"
+                                                stroke="currentColor"
+                                                strokeWidth="1.6"
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                            />
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -1619,14 +1815,14 @@ export default function Landing({
                 {/* 7. Interactive 4-Tab Underline Showcase (Exact 1066x336 Panel + Text Below) */}
                 <section id="cara-kerja" className="py-[76px] sm:py-[96px] scroll-mt-20">
                     <div className="credix-container flex flex-col gap-[40px]">
-                        <div className="flex flex-col items-center text-center gap-[9px]">
-                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                        <div className="flex flex-col items-center text-center gap-2 sm:gap-[10px]">
+                            <span className="font-label text-[12px] sm:text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
                                 {t('landing.wfEyebrow')}
                             </span>
-                            <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[760px]">
+                            <h2 className="font-display text-[26px] sm:text-[42px] lg:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[760px]">
                                 {t('landing.wfTitle')}
                             </h2>
-                            <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
+                            <p className="font-body text-[14px] sm:text-[16px] leading-[1.55] tracking-[0.01em] sm:tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
                                 {t('landing.wfDesc')}
                             </p>
                         </div>
@@ -1834,16 +2030,16 @@ export default function Landing({
                     </div>
                 </section>
 
-                {/* 8. Staggered 3-Col RBAC Grid (Exact Credix Testimonials Geometry) */}
-                <section id="peran" className="py-[68px] scroll-mt-20">
+                {/* 8. Staggered 3-Col RBAC Grid (2x2 on mobile, Credix Testimonials Geometry on desktop) */}
+                <section id="peran" className="py-12 md:py-[68px] scroll-mt-20">
                     <div className="credix-container">
-                        <h2 className="text-center font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
+                        <h2 className="text-center font-display text-[26px] sm:text-[42px] lg:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
                             {t('landing.rolesTitle')}
                         </h2>
 
-                        <div className="mt-[56px] grid grid-cols-1 md:grid-cols-3 gap-[16px]">
-                            <div className="p-4 sm:p-6 flex flex-col justify-between">
-                                <p className="font-body text-[16px] leading-[1.55] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[280px]">
+                        <div className="mt-8 md:mt-[56px] grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-[16px]">
+                            <div className="col-span-2 md:col-span-1 px-1 pb-2 md:p-6 flex flex-col justify-between items-center md:items-start text-center md:text-left">
+                                <p className="font-body text-[13.5px] md:text-[16px] leading-[1.5] md:leading-[1.55] tracking-[0.01em] md:tracking-[0.02em] text-[#1F3D2B]/80 max-w-[420px] md:max-w-[280px]">
                                     {t('landing.rolesIntro')}
                                 </p>
                                 <div className="hidden md:block pt-6">
@@ -1859,35 +2055,46 @@ export default function Landing({
                                     key={card.role}
                                     variant="up"
                                     delayMs={(idx % 2) * 65}
-                                    className="min-h-[380px] lg:min-h-[450px] rounded-[16px] bg-[#E8DCC4] border border-[#D8CBB0] p-[32px] flex flex-col justify-between"
+                                    className="min-h-0 md:min-h-[380px] lg:min-h-[450px] rounded-[14px] md:rounded-[16px] bg-[#E8DCC4] border border-[#D8CBB0] p-3.5 md:p-[32px] flex flex-col text-center md:text-left"
                                 >
-                                    <div className="flex flex-col gap-3">
-                                        <div className="w-[46px] h-[46px] rounded-full bg-[#1F3D2B] text-[#FAF8F3] flex items-center justify-center">
-                                            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                                    <div className="flex flex-col items-center md:items-start gap-1.5 md:gap-3">
+                                        <div className="w-9 h-9 md:w-[46px] md:h-[46px] rounded-full bg-[#1F3D2B] text-[#FAF8F3] flex items-center justify-center shrink-0">
+                                            <span
+                                                className="material-symbols-outlined text-[18px]! md:text-[22px]!"
+                                                aria-hidden="true"
+                                            >
                                                 {card.icon}
                                             </span>
                                         </div>
-                                        <h3 className="font-display text-[24px] font-semibold leading-[1.2] text-[#1F3D2B]">
+                                        <h3 className="font-display text-[14.5px] md:text-[24px] font-semibold leading-[1.22] md:leading-[1.2] text-[#1F3D2B]">
                                             {card.title}
                                         </h3>
-                                        <span className="font-mono text-[12px] font-semibold text-[#4A551F]">
+                                        <span className="min-h-[29px] md:min-h-0 font-mono text-[10.5px] md:text-[12px] font-semibold leading-[1.35] text-[#4A551F] flex items-center md:items-start">
                                             {card.scope}
                                         </span>
                                     </div>
 
-                                    <div className="pt-6 flex flex-col gap-5">
-                                        <p className="font-body text-[16px] leading-[1.55] tracking-[0.015em] text-[#1F3D2B]/82">
+                                    <div className="flex-1 pt-2.5 md:pt-6 flex flex-col items-center md:items-stretch gap-3 md:gap-5">
+                                        <p className="font-body text-[11.5px] md:text-[16px] leading-[1.45] md:leading-[1.55] tracking-[0.005em] md:tracking-[0.015em] text-[#1F3D2B]/82 text-pretty">
                                             {card.desc}
                                         </p>
                                         <button
                                             type="button"
                                             disabled={enteringRole !== null}
+                                            aria-label={t('landing.enterAs', { role: card.title })}
                                             onClick={() => enterSandbox(card.role)}
-                                            className="credix-btn-solid w-full"
+                                            className="credix-btn-solid mt-auto w-full max-md:h-[38px]! max-md:px-3! max-md:text-[12.5px]! max-md:whitespace-nowrap!"
                                         >
-                                            {enteringRole === card.role
-                                                ? t('landing.loadingSandbox')
-                                                : t('landing.enterAs', { role: card.title })}
+                                            {enteringRole === card.role ? (
+                                                t('landing.loadingSandbox')
+                                            ) : (
+                                                <>
+                                                    <span className="md:hidden">{t('common.login')}</span>
+                                                    <span className="hidden md:inline">
+                                                        {t('landing.enterAs', { role: card.title })}
+                                                    </span>
+                                                </>
+                                            )}
                                         </button>
                                     </div>
                                 </Reveal>
@@ -1906,14 +2113,14 @@ export default function Landing({
                 {plans.length > 0 && (
                     <section id="harga" className="pt-[60px] pb-10 sm:py-[72px] scroll-mt-20">
                         <div className="credix-container flex flex-col gap-[36px]">
-                            <div className="flex flex-col items-center text-center gap-[9px]">
-                                <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                            <div className="flex flex-col items-center text-center gap-2 sm:gap-[10px]">
+                                <span className="font-label text-[12px] sm:text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
                                     {t('landing.pricingEyebrow')}
                                 </span>
-                                <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
+                                <h2 className="font-display text-[26px] sm:text-[42px] lg:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
                                     {t('landing.pricingTitle')}
                                 </h2>
-                                <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[580px]">
+                                <p className="font-body text-[14px] sm:text-[16px] leading-[1.55] tracking-[0.01em] sm:tracking-[0.02em] text-[#1F3D2B]/80 max-w-[580px]">
                                     {t('landing.pricingDesc')}
                                 </p>
                             </div>
@@ -1935,14 +2142,14 @@ export default function Landing({
                 {/* 9. FAQ Stacking Cards */}
                 <section id="faq" className="pt-10 pb-[60px] sm:py-[76px] scroll-mt-20">
                     <div className="credix-container flex flex-col gap-[40px]">
-                        <div className="flex flex-col items-center text-center gap-[9px]">
-                            <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+                        <div className="flex flex-col items-center text-center gap-2 sm:gap-[10px]">
+                            <span className="font-label text-[12px] sm:text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
                                 {t('contact.faqEyebrow')}
                             </span>
-                            <h2 className="font-display text-[32px] sm:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
+                            <h2 className="font-display text-[26px] sm:text-[42px] lg:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B]">
                                 {t('landing.faqTitle')}
                             </h2>
-                            <p className="font-body text-[16px] leading-[1.5] tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
+                            <p className="font-body text-[14px] sm:text-[16px] leading-[1.55] tracking-[0.01em] sm:tracking-[0.02em] text-[#1F3D2B]/80 max-w-[540px]">
                                 {t('landing.faqDesc')}
                             </p>
                         </div>

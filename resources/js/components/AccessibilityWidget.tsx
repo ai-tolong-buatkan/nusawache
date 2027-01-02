@@ -46,7 +46,50 @@ interface A11yPrefs {
 }
 
 const STORAGE_KEY = 'nusawache-a11y-prefs';
+const STORAGE_POS_KEY = 'nusawache-a11y-pos';
+const A11Y_BTN_SIZE = 48;
+const A11Y_EDGE_MARGIN = 12;
 const TEXT_STEPS = [90, 100, 112, 125, 140, 155] as const;
+
+interface TriggerPos {
+    x: number;
+    y: number;
+}
+
+function clampTriggerPos(pos: TriggerPos): TriggerPos {
+    if (typeof window === 'undefined') {
+        return pos;
+    }
+    const maxX = Math.max(A11Y_EDGE_MARGIN, window.innerWidth - A11Y_BTN_SIZE - A11Y_EDGE_MARGIN);
+    const bottomReserve = document.querySelector('[data-nw-bottom-nav]') ? 74 : A11Y_EDGE_MARGIN;
+    const maxY = Math.max(A11Y_EDGE_MARGIN, window.innerHeight - A11Y_BTN_SIZE - bottomReserve);
+    return {
+        x: Math.round(Math.min(maxX, Math.max(A11Y_EDGE_MARGIN, pos.x))),
+        y: Math.round(Math.min(maxY, Math.max(A11Y_EDGE_MARGIN, pos.y))),
+    };
+}
+
+function readStoredTriggerPos(): TriggerPos | null {
+    if (typeof window === 'undefined') {
+        return null;
+    }
+    try {
+        const raw = window.localStorage.getItem(STORAGE_POS_KEY);
+        if (!raw) {
+            return null;
+        }
+        const parsed = JSON.parse(raw) as Partial<TriggerPos>;
+        if (typeof parsed.x !== 'number' || typeof parsed.y !== 'number') {
+            return null;
+        }
+        if (!Number.isFinite(parsed.x) || !Number.isFinite(parsed.y)) {
+            return null;
+        }
+        return clampTriggerPos({ x: parsed.x, y: parsed.y });
+    } catch {
+        return null;
+    }
+}
 
 const DEFAULT_PREFS: A11yPrefs = {
     textScale: 100,
@@ -297,6 +340,41 @@ export function AccessibilityWidget() {
     const [dockRight, setDockRight] = useState<boolean>(() =>
         typeof window !== 'undefined' ? isAuthenticatedAppPath(window.location.pathname) : false,
     );
+    const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+        typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 1023px)').matches : false,
+    );
+    const [mobilePos, setMobilePos] = useState<TriggerPos | null>(readStoredTriggerPos);
+    const [isDragging, setIsDragging] = useState(false);
+
+    const dragRef = useRef<{
+        pointerId: number;
+        startX: number;
+        startY: number;
+        origLeft: number;
+        origTop: number;
+        moved: boolean;
+    } | null>(null);
+    const suppressClickRef = useRef(false);
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || !window.matchMedia) {
+            return;
+        }
+        const mq = window.matchMedia('(max-width: 1023px)');
+        const syncViewport = () => {
+            setIsMobileViewport(mq.matches);
+            if (mq.matches) {
+                setMobilePos((prev) => (prev ? clampTriggerPos(prev) : prev));
+            }
+        };
+        syncViewport();
+        mq.addEventListener('change', syncViewport);
+        window.addEventListener('resize', syncViewport, { passive: true });
+        return () => {
+            mq.removeEventListener('change', syncViewport);
+            window.removeEventListener('resize', syncViewport);
+        };
+    }, []);
 
     const pageLocale = normalizeLocale(i18n.resolvedLanguage || i18n.language);
     const targetLocale: SupportedLocale = prefs.voiceLang === 'auto' ? pageLocale : prefs.voiceLang;
@@ -1326,15 +1404,120 @@ export function AccessibilityWidget() {
                 </div>
             )}
 
-            {/* Floating Bottom-Left Trigger Button */}
+            {/* Floating Trigger Button (draggable on mobile < 1024px) */}
             <button
                 ref={triggerRef}
                 type="button"
+                data-nw-dragged={isMobileViewport && mobilePos ? 'true' : undefined}
                 aria-label={t('a11y.openLabel')}
                 aria-expanded={open}
                 aria-controls="nw-a11y-panel"
                 title={`${t('a11y.openLabel')} (Alt + A)`}
+                style={
+                    isMobileViewport && mobilePos
+                        ? {
+                              left: `${mobilePos.x}px`,
+                              top: `${mobilePos.y}px`,
+                              right: 'auto',
+                              bottom: 'auto',
+                          }
+                        : undefined
+                }
+                onPointerDown={(event) => {
+                    if (!isMobileViewport || (event.pointerType === 'mouse' && event.button !== 0)) {
+                        return;
+                    }
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    dragRef.current = {
+                        pointerId: event.pointerId,
+                        startX: event.clientX,
+                        startY: event.clientY,
+                        origLeft: rect.left,
+                        origTop: rect.top,
+                        moved: false,
+                    };
+                    try {
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                    } catch {
+                        // Ignore capture failures on synthetic or unsupported pointers.
+                    }
+                }}
+                onPointerMove={(event) => {
+                    const drag = dragRef.current;
+                    if (!drag || drag.pointerId !== event.pointerId) {
+                        return;
+                    }
+                    const dx = event.clientX - drag.startX;
+                    const dy = event.clientY - drag.startY;
+                    if (!drag.moved && Math.hypot(dx, dy) < 6) {
+                        return;
+                    }
+                    if (!drag.moved) {
+                        drag.moved = true;
+                        setIsDragging(true);
+                    }
+                    const next = clampTriggerPos({ x: drag.origLeft + dx, y: drag.origTop + dy });
+                    event.currentTarget.style.left = `${next.x}px`;
+                    event.currentTarget.style.top = `${next.y}px`;
+                    event.currentTarget.style.right = 'auto';
+                    event.currentTarget.style.bottom = 'auto';
+                }}
+                onPointerUp={(event) => {
+                    const drag = dragRef.current;
+                    if (!drag || drag.pointerId !== event.pointerId) {
+                        return;
+                    }
+                    dragRef.current = null;
+                    try {
+                        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                            event.currentTarget.releasePointerCapture(event.pointerId);
+                        }
+                    } catch {
+                        // Ignore capture release errors.
+                    }
+                    if (!drag.moved) {
+                        return;
+                    }
+                    suppressClickRef.current = true;
+                    window.setTimeout(() => {
+                        suppressClickRef.current = false;
+                    }, 0);
+                    const next = clampTriggerPos({
+                        x: drag.origLeft + (event.clientX - drag.startX),
+                        y: drag.origTop + (event.clientY - drag.startY),
+                    });
+                    setIsDragging(false);
+                    setMobilePos(next);
+                    try {
+                        window.localStorage.setItem(STORAGE_POS_KEY, JSON.stringify(next));
+                    } catch {
+                        // Ignore storage quota errors.
+                    }
+                }}
+                onPointerCancel={(event) => {
+                    const drag = dragRef.current;
+                    if (!drag || drag.pointerId !== event.pointerId) {
+                        return;
+                    }
+                    dragRef.current = null;
+                    setIsDragging(false);
+                    if (mobilePos) {
+                        event.currentTarget.style.left = `${mobilePos.x}px`;
+                        event.currentTarget.style.top = `${mobilePos.y}px`;
+                        event.currentTarget.style.right = 'auto';
+                        event.currentTarget.style.bottom = 'auto';
+                    } else {
+                        event.currentTarget.style.left = '';
+                        event.currentTarget.style.top = '';
+                        event.currentTarget.style.right = '';
+                        event.currentTarget.style.bottom = '';
+                    }
+                }}
                 onClick={() => {
+                    if (suppressClickRef.current) {
+                        suppressClickRef.current = false;
+                        return;
+                    }
                     setOpen((prev) => {
                         const next = !prev;
                         if (next) {
@@ -1343,8 +1526,14 @@ export function AccessibilityWidget() {
                         return next;
                     });
                 }}
-                className={`nw-a11y-trigger fixed bottom-4 sm:bottom-5 z-[9994] w-12 h-12 rounded-full bg-[#1F3D2B] text-[#FAF8F3] border-2 border-[#E8DCC4] shadow-[0_8px_24px_rgba(19,38,27,0.3)] inline-flex items-center justify-center hover:bg-[#162E20] hover:scale-105 transition-[transform,bottom,background-color,border-color,color] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ACBD5E] ${
-                    dockRight ? 'right-4 sm:right-5' : 'left-4 sm:left-5'
+                className={`nw-a11y-trigger fixed z-[9994] w-12 h-12 rounded-full bg-[#1F3D2B] text-[#FAF8F3] border-2 border-[#E8DCC4] shadow-[0_8px_24px_rgba(19,38,27,0.3)] inline-flex items-center justify-center max-lg:touch-none max-lg:select-none hover:bg-[#162E20] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ACBD5E] ${
+                    isDragging
+                        ? 'scale-105 cursor-grabbing transition-none'
+                        : 'hover:scale-105 transition-[transform,bottom,background-color,border-color,color] duration-200'
+                } ${
+                    isMobileViewport && mobilePos
+                        ? ''
+                        : `bottom-4 sm:bottom-5 ${dockRight ? 'right-4 sm:right-5' : 'left-4 sm:left-5'}`
                 }`}
             >
                 <AccessibilityIcon />

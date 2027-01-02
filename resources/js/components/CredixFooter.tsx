@@ -30,7 +30,7 @@ export function CredixFooter({ withOverlapOffset = false, onEnterSandbox }: Cred
 
     return (
         <footer
-            className={`bg-[#E8DCC4] text-[#1F3D2B] pb-[64px] ${
+            className={`bg-[#E8DCC4] text-[#1F3D2B] pb-7 sm:pb-[64px] ${
                 withOverlapOffset ? 'pt-[240px] lg:pt-[250px]' : 'pt-[72px]'
             }`}
         >
@@ -202,8 +202,8 @@ export function CredixFooter({ withOverlapOffset = false, onEnterSandbox }: Cred
                 </div>
             </div>
 
-            <div className="credix-container mt-12 pt-6 border-t border-[#1F3D2B]/16 font-body text-[13px] text-[#1F3D2B]/78">
-                <p>© 2026 Nusawache</p>
+            <div className="credix-container mt-7 sm:mt-12 pt-5 sm:pt-6 border-t border-[#1F3D2B]/16 text-center font-body text-[13px] text-[#1F3D2B]/78">
+                <p>© {new Date().getFullYear()} Nusawache</p>
             </div>
         </footer>
     );

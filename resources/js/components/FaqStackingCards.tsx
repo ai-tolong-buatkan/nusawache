@@ -231,13 +231,13 @@ export function FaqStackingCards({
                                     type="button"
                                     aria-expanded={isOpen}
                                     onClick={() => handleToggleCard(idx)}
-                                    className="w-full p-[22px] sm:p-[32px] flex items-center justify-between gap-4 text-start"
+                                    className="w-full p-[18px] sm:p-[32px] flex items-center justify-between gap-3 sm:gap-4 text-start"
                                 >
-                                    <span className="flex items-start sm:items-center gap-3.5 sm:gap-5 min-w-0">
-                                        <span className="font-mono text-[12px] sm:text-[13px] font-bold text-[#4A551F] shrink-0 pt-1 sm:pt-0 tabular-nums">
+                                    <span className="flex items-start sm:items-center gap-3 sm:gap-5 min-w-0">
+                                        <span className="font-mono text-[11.5px] sm:text-[13px] font-bold text-[#4A551F] shrink-0 pt-0.5 sm:pt-0 tabular-nums">
                                             {numberLabel}
                                         </span>
-                                        <span className="font-display text-[18px] sm:text-[22px] font-medium leading-[1.3] text-[#1F3D2B]">
+                                        <span className="font-display text-[15px] sm:text-[22px] font-medium leading-[1.35] sm:leading-[1.3] text-[#1F3D2B]">
                                             {item.q}
                                         </span>
                                     </span>
@@ -247,7 +247,7 @@ export function FaqStackingCards({
                                         viewBox="0 0 24 24"
                                         fill="none"
                                         aria-hidden="true"
-                                        className={`shrink-0 text-[#1F3D2B] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                                        className={`w-5 h-5 sm:w-6 sm:h-6 shrink-0 text-[#1F3D2B] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                                             isOpen ? 'rotate-[225deg]' : 'rotate-0'
                                         }`}
                                     >
@@ -261,7 +261,7 @@ export function FaqStackingCards({
                                 </button>
                                 <div className="credix-faq-content" data-open={isOpen ? 'true' : 'false'}>
                                     <div className="credix-faq-inner">
-                                        <p className="ps-[22px] sm:ps-[68px] pe-[22px] sm:pe-[32px] pb-[24px] sm:pb-[32px] font-body text-[16px] sm:text-[17px] leading-[1.6] text-[#1F3D2B]/84 max-w-[94%] text-start">
+                                        <p className="ps-[18px] sm:ps-[68px] pe-[18px] sm:pe-[32px] pb-[18px] sm:pb-[32px] font-body text-[13.5px] sm:text-[17px] leading-[1.55] sm:leading-[1.6] text-[#1F3D2B]/84 max-w-[94%] text-start">
                                             {item.a}
                                         </p>
                                     </div>

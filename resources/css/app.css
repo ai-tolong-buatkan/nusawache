@@ -637,6 +637,12 @@
     will-change: transform, opacity;
 }
 
+/* Hold drop-into-place slots hidden behind the splash screen so the animation plays once revealed. */
+html[data-nw-splash='active'] .nw-drop-slot {
+    animation: none;
+    opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .nw-drop-slot {
         animation: none !important;
@@ -693,6 +699,21 @@
 
 .nw-fan-item:not(:first-child) {
     margin-inline-start: -11px;
+}
+
+@media (max-width: 639px) {
+    .nw-avatar-fan {
+        --fan-part: 5px;
+    }
+
+    .nw-fan-item:not(:first-child) {
+        margin-inline-start: -9px;
+    }
+
+    .nw-fan-item svg {
+        width: 12px;
+        height: 12px;
+    }
 }
 
 /* Initial collapsed deck before card enters viewport */
@@ -1623,7 +1644,7 @@ html[data-nw-motion='ready'] .kc-wf-stage[data-active='true'] .kc-wf-desc {
 
 /* Paket 2: Offset AccessibilityWidget above workspace bottom navigation / active toast */
 @media (max-width: 1023px) {
-    html:has([data-nw-bottom-nav]) .nw-a11y-trigger {
+    html:has([data-nw-bottom-nav]) .nw-a11y-trigger:not([data-nw-dragged='true']) {
         bottom: calc(74px + env(safe-area-inset-bottom, 0px));
     }
 
@@ -1634,11 +1655,11 @@ html[data-nw-motion='ready'] .kc-wf-stage[data-active='true'] .kc-wf-desc {
 }
 
 @media (max-width: 639px) {
-    html:has([data-nw-toast-active='true']) .nw-a11y-trigger {
+    html:has([data-nw-toast-active='true']) .nw-a11y-trigger:not([data-nw-dragged='true']) {
         transform: translate3d(0, -64px, 0);
     }
 
-    html:has(.nw-mobile-drawer-shell[data-open='true']) .nw-a11y-trigger.left-4 {
+    html:has(.nw-mobile-drawer-shell[data-open='true']) .nw-a11y-trigger.left-4:not([data-nw-dragged='true']) {
         transform: translate3d(calc(100vw - 80px), 0, 0);
     }
 }

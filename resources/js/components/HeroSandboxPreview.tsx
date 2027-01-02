@@ -1,7 +1,8 @@
 import { Link } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useInViewReveal } from '../hooks/useScrollMotion';
 import { translateBackendText } from '../i18n/backendMapper';
 import { NusawacheLogo } from './NusawacheLogo';
 import { LandingHeroBodySkeleton, LandingHeroPreviewSkeleton } from './PreviewSkeletons';
@@ -186,6 +187,11 @@ export function HeroSandboxPreview({
     const [activeTab, setActiveTab] = useState<SandboxTabKey>('dashboard');
     const [channel, setChannel] = useState<ChannelKey>('all');
     const [channelSwitching, setChannelSwitching] = useState(false);
+    const { ref: dashboardDropRef, visible: dashboardInView } = useInViewReveal<HTMLDivElement>({
+        threshold: 0.12,
+        rootMargin: '0px 0px -32px 0px',
+    });
+    const dropSlotClass = reducedMotion || dashboardInView ? 'nw-drop-slot' : 'opacity-0';
     const switchTimerRef = useRef<number | null>(null);
 
     useEffect(() => {
@@ -348,7 +354,12 @@ export function HeroSandboxPreview({
 
             <div className="flex-1 min-w-0 bg-[#FAF8F3] md:m-2.5 md:ms-0 md:rounded-[24px] md:border md:border-[#1F3D2B]/10 p-3 sm:p-4 flex flex-col gap-2 sm:gap-3 overflow-hidden text-left">
                 <div
-                    className="flex md:hidden items-center gap-1.5 overflow-x-auto snap-x snap-proximity nw-snap-strip pb-0.5"
+                    className="flex md:hidden items-center gap-1.5 -mx-3 px-3 sm:-mx-4 sm:px-4 overflow-x-auto snap-x snap-proximity nw-snap-strip pb-0.5"
+                    style={{
+                        maskImage: 'linear-gradient(to right, transparent, black 12px, black calc(100% - 28px), transparent)',
+                        WebkitMaskImage:
+                            'linear-gradient(to right, transparent, black 12px, black calc(100% - 28px), transparent)',
+                    }}
                     role="tablist"
                     aria-label={t('nav.mobileAria')}
                 >
@@ -422,7 +433,11 @@ export function HeroSandboxPreview({
                 </div>
 
                 {activeTab === 'dashboard' && (
-                    <div key="tab-dashboard" className="kc-tab-enter flex-1 flex flex-col gap-2 sm:gap-2.5 min-h-0">
+                    <div
+                        key="tab-dashboard"
+                        ref={dashboardDropRef}
+                        className="kc-tab-enter flex-1 flex flex-col gap-2 sm:gap-2.5 min-h-0"
+                    >
                         {/* Page header matching real Dashboard */}
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
@@ -462,7 +477,10 @@ export function HeroSandboxPreview({
                         </div>
 
                         {/* Empty-state banner matching real Dashboard */}
-                        <div className="rounded-[12px] sm:rounded-[14px] bg-[#E8DCC4]/70 border border-[#1F3D2B]/14 px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div
+                            className={`${dropSlotClass} rounded-[12px] sm:rounded-[14px] bg-[#E8DCC4]/70 border border-[#1F3D2B]/14 px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2`}
+                            style={{ '--nw-slot-delay': '120ms' } as CSSProperties}
+                        >
                             <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 min-w-0">
                                 <span
                                     className="material-symbols-outlined text-[16px]! sm:text-[18px]! text-[#1F3D2B] shrink-0 mt-0.5 sm:mt-0"
@@ -490,7 +508,10 @@ export function HeroSandboxPreview({
 
                         {/* 4 Core KPI Cards */}
                         <div className="grid grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_1fr] gap-2 sm:gap-2.5">
-                            <div className="col-span-2 lg:col-span-1 rounded-[13px] sm:rounded-[16px] bg-gradient-to-br from-[#13261B] via-[#1F3D2B] to-[#264A34] text-[#FAF8F3] p-2.5 sm:p-3 flex flex-col justify-between shadow-[0_8px_18px_rgba(19,38,27,0.16)] min-h-[84px] sm:min-h-[104px]">
+                            <div
+                                className={`${dropSlotClass} col-span-2 lg:col-span-1 rounded-[13px] sm:rounded-[16px] bg-gradient-to-br from-[#13261B] via-[#1F3D2B] to-[#264A34] text-[#FAF8F3] p-2.5 sm:p-3 flex flex-col justify-between shadow-[0_8px_18px_rgba(19,38,27,0.16)] min-h-[84px] sm:min-h-[104px]`}
+                                style={{ '--nw-slot-delay': '190ms' } as CSSProperties}
+                            >
                                 <div className="flex items-center justify-between gap-2">
                                     <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-[8px] sm:rounded-[9px] bg-white/12 text-[#C2D275] inline-flex items-center justify-center shrink-0">
                                         <span
@@ -521,7 +542,10 @@ export function HeroSandboxPreview({
                                 </div>
                             </div>
 
-                            <div className="rounded-[13px] sm:rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-2.5 sm:p-3 flex flex-col justify-between min-h-[82px] sm:min-h-[104px]">
+                            <div
+                                className={`${dropSlotClass} rounded-[13px] sm:rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-2.5 sm:p-3 flex flex-col justify-between min-h-[82px] sm:min-h-[104px]`}
+                                style={{ '--nw-slot-delay': '260ms' } as CSSProperties}
+                            >
                                 <div className="flex items-center justify-between gap-1">
                                     <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-[8px] sm:rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
                                         <span
@@ -548,7 +572,10 @@ export function HeroSandboxPreview({
                                 </div>
                             </div>
 
-                            <div className="rounded-[13px] sm:rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-2.5 sm:p-3 flex flex-col justify-between min-h-[82px] sm:min-h-[104px]">
+                            <div
+                                className={`${dropSlotClass} rounded-[13px] sm:rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-2.5 sm:p-3 flex flex-col justify-between min-h-[82px] sm:min-h-[104px]`}
+                                style={{ '--nw-slot-delay': '330ms' } as CSSProperties}
+                            >
                                 <div className="flex items-center justify-between gap-1">
                                     <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-[8px] sm:rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
                                         <span
@@ -575,7 +602,10 @@ export function HeroSandboxPreview({
                                 </div>
                             </div>
 
-                            <div className="col-span-2 lg:col-span-1 rounded-[13px] sm:rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-2.5 sm:p-3 flex flex-col justify-between min-h-[82px] sm:min-h-[104px]">
+                            <div
+                                className={`${dropSlotClass} col-span-2 lg:col-span-1 rounded-[13px] sm:rounded-[16px] bg-[#E8DCC4]/65 border border-[#1F3D2B]/10 p-2.5 sm:p-3 flex flex-col justify-between min-h-[82px] sm:min-h-[104px]`}
+                                style={{ '--nw-slot-delay': '400ms' } as CSSProperties}
+                            >
                                 <div className="flex items-center justify-between gap-1">
                                     <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-[8px] sm:rounded-[9px] bg-[#1F3D2B] text-[#C2D275] inline-flex items-center justify-center shrink-0">
                                         <span
@@ -604,7 +634,10 @@ export function HeroSandboxPreview({
                         </div>
 
                         {/* Priority Tasks Card */}
-                        <div className="rounded-[13px] sm:rounded-[16px] bg-white border border-[#1F3D2B]/10 px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-col gap-1.5 sm:gap-2">
+                        <div
+                            className={`${dropSlotClass} rounded-[13px] sm:rounded-[16px] bg-white border border-[#1F3D2B]/10 px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-col gap-1.5 sm:gap-2`}
+                            style={{ '--nw-slot-delay': '470ms' } as CSSProperties}
+                        >
                             <div className="flex items-start sm:items-center justify-between gap-2 pb-1.5 border-b border-[#1F3D2B]/10">
                                 <div className="flex items-center gap-1.5 min-w-0">
                                     <span

@@ -157,6 +157,11 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     });
 }
 
+const showInitialSplash = typeof document !== 'undefined' && shouldShowSplash();
+if (showInitialSplash) {
+    document.documentElement.dataset.nwSplash = 'active';
+}
+
 void createInertiaApp({
     serverHead: true,
     progress: {
@@ -190,7 +195,7 @@ if (typeof document !== 'undefined') {
     }
     createRoot(a11yContainer).render(<AccessibilityWidget />);
 
-    if (shouldShowSplash()) {
+    if (showInitialSplash) {
         const splashContainer = document.createElement('div');
         splashContainer.id = 'nw-splash-root';
         splashContainer.setAttribute('data-nw-a11y-ui', 'true');
@@ -203,6 +208,7 @@ if (typeof document !== 'undefined') {
                 return;
             }
             unmounted = true;
+            delete document.documentElement.dataset.nwSplash;
             splashRoot.unmount();
             splashContainer.remove();
         };

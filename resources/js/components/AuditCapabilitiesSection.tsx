@@ -233,7 +233,7 @@ function MarketplaceBrandRow({ visible }: { visible: boolean }) {
                     key={brand.id}
                     title={brand.label}
                     style={{ '--fan-i': idx } as CSSProperties}
-                    className={`nw-fan-item flex h-[30px] w-[30px] items-center justify-center rounded-[8px] ring-2 ring-white ${brand.bg}`}
+                    className={`nw-fan-item flex h-[22px] w-[22px] sm:h-[30px] sm:w-[30px] items-center justify-center rounded-[6px] sm:rounded-[8px] ring-[1.5px] sm:ring-2 ring-white ${brand.bg}`}
                 >
                     {brand.icon}
                     <span className="nw-fan-tip" aria-hidden="true">
@@ -421,32 +421,38 @@ function CapabilityCardItem({ item, delayMs }: { item: CapabilityCardMeta; delay
             style={delayMs > 0 ? { transitionDelay: `${delayMs}ms` } : undefined}
             className="kc-reveal kc-reveal-up h-full"
         >
-            <article className="h-full flex flex-col rounded-[16px] bg-white border border-[#1F3D2B]/16 p-6 sm:p-7 transition-colors duration-200 hover:border-[#1F3D2B]/38">
+            <article className="h-full flex flex-col rounded-[14px] sm:rounded-[16px] bg-white border border-[#1F3D2B]/16 p-3.5 sm:p-7 transition-colors duration-200 hover:border-[#1F3D2B]/38">
                 {/* Top row: solid forest icon circle (+ real marketplace icons on F1) */}
-                <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-[48px] h-[48px] shrink-0 rounded-full bg-[#1F3D2B] border border-[#13261B] flex items-center justify-center">
+                <div
+                    className={`flex min-w-0 ${
+                        item.code === 'F1'
+                            ? 'flex-col items-center gap-2 sm:flex-row sm:items-center sm:gap-3'
+                            : 'items-center justify-center sm:justify-start gap-3'
+                    }`}
+                >
+                    <div className="w-9 h-9 sm:w-[48px] sm:h-[48px] shrink-0 rounded-full bg-[#1F3D2B] border border-[#13261B] flex items-center justify-center [&>svg]:w-[18px] [&>svg]:h-[18px] sm:[&>svg]:w-[22px] sm:[&>svg]:h-[22px]">
                         <CardCoreIcon code={item.code} />
                     </div>
 
                     {item.code === 'F1' && <MarketplaceBrandRow visible={visible} />}
                 </div>
 
-                <div className="mt-5 flex flex-col gap-2.5">
-                    <h3 className="font-display text-[20px] sm:text-[21px] font-semibold tracking-[-0.015em] leading-[1.3] text-[#1F3D2B]">
+                <div className="mt-3 sm:mt-5 flex flex-col gap-1.5 sm:gap-2.5">
+                    <h3 className="font-display text-[14.5px] sm:text-[21px] font-semibold tracking-[-0.015em] leading-[1.28] sm:leading-[1.3] text-[#1F3D2B]">
                         {t(item.titleKey)}
                     </h3>
-                    <p className="font-body text-[14.5px] sm:text-[15px] leading-[1.6] text-[#355240]">
+                    <p className="font-body text-[12px] sm:text-[15px] leading-[1.45] sm:leading-[1.6] text-[#355240]">
                         {t(item.descKey)}
                     </p>
                 </div>
 
-                <div className="mt-auto pt-5 flex flex-col">
-                    <div className="border-t border-[#1F3D2B]/12 mb-4" />
-                    <span className="self-center inline-flex items-center justify-center gap-1.5 rounded-[8px] bg-[#FAF8F3] border border-[#1F3D2B]/14 px-3 py-1.5 font-label text-[12px] font-semibold text-[#1F3D2B] leading-[1.25] text-center">
-                        <span className="shrink-0 text-[#4A551F]">
+                <div className="mt-auto pt-3 sm:pt-5 flex flex-col">
+                    <div className="border-t border-[#1F3D2B]/12 mb-2.5 sm:mb-4" />
+                    <span className="self-stretch sm:self-center min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1 sm:gap-1.5 rounded-[7px] sm:rounded-[8px] bg-[#FAF8F3] border border-[#1F3D2B]/14 px-2 sm:px-3 py-1 sm:py-1.5 font-label text-[10.5px] sm:text-[12px] font-semibold text-[#1F3D2B] leading-[1.25] text-center">
+                        <span className="shrink-0 text-[#4A551F] [&>svg]:w-[11px] [&>svg]:h-[11px] sm:[&>svg]:w-[13px] sm:[&>svg]:h-[13px]">
                             <MicroBadgeIcon code={item.code} />
                         </span>
-                        <span>{t(item.badgeKey, { defaultValue: item.badgeFallback })}</span>
+                        <span className="min-w-0">{t(item.badgeKey, { defaultValue: item.badgeFallback })}</span>
                     </span>
                 </div>
             </article>
@@ -458,20 +464,23 @@ export function AuditCapabilitiesSection() {
     const { t } = useTranslation();
 
     return (
-        <section id="fitur" className="bg-[#FAF8F3] pt-8 pb-[56px] sm:py-[92px] scroll-mt-20 border-b border-[#1F3D2B]/12">
-            <div className="credix-container flex flex-col gap-[40px] sm:gap-[48px]">
-                <div className="flex flex-col items-center text-center gap-[12px]">
-                    <span className="font-label text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
+        <section
+            id="fitur"
+            className="bg-[#FAF8F3] pt-8 pb-[56px] sm:py-[92px] scroll-mt-20 border-b border-[#1F3D2B]/12"
+        >
+            <div className="credix-container flex flex-col gap-7 sm:gap-[48px]">
+                <div className="flex flex-col items-center text-center gap-2 sm:gap-[10px]">
+                    <span className="font-label text-[12px] sm:text-[13px] font-semibold tracking-[0.06em] uppercase text-[#4A551F]">
                         {t('landing.featuresEyebrow', { defaultValue: 'Fitur Inti' })}
                     </span>
 
-                    <h2 className="font-display text-[32px] sm:text-[44px] lg:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[780px]">
+                    <h2 className="font-display text-[26px] sm:text-[42px] lg:text-[48px] font-semibold tracking-[-0.02em] leading-[1.2] text-[#1F3D2B] max-w-[780px]">
                         {t('landing.featuresTitle', {
                             defaultValue: 'Audit Pencairan yang Jelas & Terkendali',
                         })}
                     </h2>
 
-                    <p className="font-body text-[15.5px] sm:text-[16px] leading-[1.6] text-[#355240] max-w-[600px]">
+                    <p className="font-body text-[14px] sm:text-[16px] leading-[1.55] tracking-[0.01em] sm:tracking-[0.02em] text-[#1F3D2B]/80 max-w-[600px]">
                         {t('landing.featuresDesc', {
                             defaultValue:
                                 'Enam modul utama di backend Rust menghitung ulang setiap selisih, pajak, dan margin sebelum Anda menyetujui.',
@@ -479,7 +488,7 @@ export function AuditCapabilitiesSection() {
                     </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6 items-stretch">
+                <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5 lg:gap-6 items-stretch">
                     {CAPABILITY_CARDS.map((item, idx) => (
                         <CapabilityCardItem key={item.code} item={item} delayMs={(idx % 3) * 60} />
                     ))}
