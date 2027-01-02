@@ -147,31 +147,20 @@ export default function BlogShow({ signedIn, article, related }: BlogShowProps) 
                             </section>
                         )}
 
-                        <div className="mt-10 pt-6 border-t border-[#1F3D2B]/14 flex flex-wrap items-center justify-between gap-4">
-                            <div className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-3 sm:gap-5">
-                                <Link
-                                    href="/blog"
-                                    className="font-label text-[13px] sm:text-[14px] font-semibold text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F] whitespace-nowrap"
-                                >
-                                    ← {t('common.back')} ke {t('nav.blog')}
-                                </Link>
-                                <Link
-                                    href="/features"
-                                    className="font-label text-[13px] sm:text-[14px] font-semibold text-[#4A551F] underline underline-offset-4 hover:text-[#1F3D2B] whitespace-nowrap"
-                                >
-                                    <span className="sm:hidden">{t('nav.features')}</span>
-                                    <span className="hidden sm:inline">Lihat modul terkait di Fitur Nusawache</span>
-                                </Link>
-                            </div>
-
-                            <button
-                                type="button"
-                                disabled={entering}
-                                onClick={enterSandbox}
-                                className="credix-btn-solid"
+                        <div className="mt-10 pt-6 border-t border-[#1F3D2B]/14 flex items-center justify-between gap-3 sm:gap-5">
+                            <Link
+                                href="/blog"
+                                className="font-label text-[13px] sm:text-[14px] font-semibold text-[#1F3D2B] underline underline-offset-4 hover:text-[#4A551F] whitespace-nowrap"
                             >
-                                {entering ? t('common.loading') : t('about.trySandbox450')}
-                            </button>
+                                ← {t('common.back')} ke {t('nav.blog')}
+                            </Link>
+                            <Link
+                                href="/features"
+                                className="font-label text-[13px] sm:text-[14px] font-semibold text-[#4A551F] underline underline-offset-4 hover:text-[#1F3D2B] whitespace-nowrap"
+                            >
+                                <span className="sm:hidden">{t('nav.features')}</span>
+                                <span className="hidden sm:inline">Lihat modul terkait di Fitur Nusawache</span>
+                            </Link>
                         </div>
                     </div>
                 </article>
